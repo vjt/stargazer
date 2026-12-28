@@ -85,7 +85,7 @@ function site(name = 'GEOGRAPHIC_COORDINATES') {
 const height = (at, when = new Date()) => horizon(today(at, when), site(), when);
 const same = (a, b, within = 0.1) => Boolean(a && b) && distance(a, b) < within;
 const title = o => o.names[0];
-const goalName = goal => same(saved.goal, goal) ? title(saved.goal) : text.somewhere;
+const goalName = goal => same(saved.goal, goal) ? title(saved.goal) : goal ? text.coords(goal, true) : text.somewhere;
 
 // ---- orders. INDIGO is silent when it refuses, so each one has its own limit, and says what did not happen
 
@@ -272,7 +272,7 @@ const app = {
   indigo, mount, site, saved, save, ask, draw, here, padWords,
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
-  goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
+  goalName: () => goalName(mount().goal),
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : 'cielo',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
   write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = (value || '').toUpperCase(); draw(); },
@@ -306,6 +306,7 @@ function drawNow() {
     : now.parked ? text.parked : busyWords() || (now.tracking ? text.tracking : text.still);
   put($('state'), state, s => s);
   put($('aim'), now.at && site() ? text.aim(height(now.at)) : '', s => s);
+  put($('coords'), now.at ? text.coords(now.at) : '', s => s);
 
   const alarm = alarmWords(now);
   $('alarm').hidden = !alarm;

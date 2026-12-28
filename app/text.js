@@ -25,6 +25,13 @@ function span(seconds) {
   return `${number(s / 86400)} giorni`;
 }
 
+// Hours or degrees as an atlas writes them, to the second or, for a title, to the minute.
+const sixty = (x, [whole, minute, second], brief) => {
+  const n = Math.round(Math.abs(x) * (brief ? 60 : 3600)), two = v => String(v).padStart(2, '0');
+  return brief ? `${two(Math.floor(n / 60))}${whole} ${two(n % 60)}${minute}`
+    : `${two(Math.floor(n / 3600))}${whole} ${two(Math.floor(n / 60) % 60)}${minute} ${two(n % 60)}${second}`;
+};
+
 export const text = {
   search: 'Cerca', menu: 'Altro', close: 'Chiudi', center: 'Telescopio',
 
@@ -54,6 +61,7 @@ export const text = {
   height: ({ altitude, azimuth }, rising) => altitude > 0
     ? `Alto ${number(altitude)}° a ${wind(azimuth)}, ${rising ? 'sale' : 'scende'}`
     : `Sotto l’orizzonte${rising ? ', sale' : ''}`,
+  coords: ({ ra, dec }, brief) => `${brief ? '' : 'AR '}${sixty(ra, ['h', 'm', 's'], brief).replace(/^24/, '00')}, ${brief ? '' : 'dec '}${dec < 0 ? '−' : '+'}${sixty(dec, ['°', '′', '″'], brief)}`,
   aim: ({ altitude, azimuth }) => `${number(altitude)}° a ${wind(azimuth)}`,
   short: altitude => altitude > 0 ? `${number(altitude)}°` : 'sotto',
   size: minutes => minutes >= 60 ? `largo ${(minutes / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : `largo ${number(minutes)}′`,

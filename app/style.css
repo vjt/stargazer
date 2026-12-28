@@ -28,10 +28,11 @@ button.main { background: var(--fore); color: var(--back); border-color: var(--f
 #sky.nowhere { visibility: hidden; }
 
 header {
-  position: fixed; inset: 0 0 auto; display: flex; justify-content: space-between; gap: 12px;
+  position: fixed; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto; column-gap: 12px;
   padding: 8px 18px; background: var(--back); border-bottom: 1px solid var(--line);
 }
-header span { color: var(--dim); }
+header span, header small { color: var(--dim); }
+header small { grid-column: 1 / -1; font-size: 15px; font-variant-numeric: tabular-nums; }
 
 /* What sits above the bar: only its own boxes take a finger, the sky gets the rest. */
 #low { position: fixed; inset: auto 0 var(--bar); padding: 0 12px 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
