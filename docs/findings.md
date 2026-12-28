@@ -228,9 +228,36 @@ on every network with no option to restrict it, announces itself, and has no con
 What is left: we still run a program that we did not build. The step beyond is to build it from the source at a fixed commit, which moves the trust from their package to their source. It is work
 (the 32-bit ARM build is long), and some camera drivers contain closed libraries of the makers in any case (READ).
 
+## The drivers of the real devices, read before use
+
+READ only, INDIGO 3.0-12 (tag `3.0-12`, commit 85730cbd): the parts of `indigo_mount_lx200` that a StarGO uses, and the Canon parts of `indigo_ccd_ptp`. No device was attached. The driver of the guide camera is
+not chosen yet.
+
+**Safety.** Both are plain source with no closed library. Neither starts a program nor opens a file. The mount driver opens a serial port, or a network address if the port is written as `lx200://`; the camera
+driver talks through libusb. The symbols that the two published armhf files import say the same. What this does not prove: that the published files were built from this source.
+
+**StarGO**
+
+- It is recognised by its answer to `:GVP#`, which must start with `Avalon`. The serial port has to be given: the driver looks for only two other makers by itself.
+- When it connects it moves nothing: it reads the state and the guide rates, switches the ST4 port on (`:TTSFh#`), and sets the sidereal time.
+- **The StarGO has no clock.** The driver works out the sidereal time from the clock of the machine and its longitude, and sends it again every 22 seconds when no goto is running. So a wrong clock points the telescope at the wrong place,
+  and a clock that is corrected later moves the sky under it. The time and the place must be right **before** the mount is connected.
+- STOP is `:Q#`; tracking on and off are `:X122#` and `:X120#`. Whether `:Q#` alone stops the tracking of a real StarGO is to be measured first.
+- When the driver disconnects it sends `:Q#`. When INDIGO dies it sends nothing.
+- The limits and the meridian flip are left as they are set in the controller.
+
+**Canon 6D**
+
+- It is in the table of the driver (04a9:3250). It is not among the models that the authors say they tested (1000D, 1100D, 600D).
+- **The pictures do not stay on the card of the camera**, for two reasons, and both are defaults. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
+  `DSLR_DELETE_IMAGE` is `ON`: with the card as destination, each picture is deleted from it after the download. To keep a second copy on the card, set 2 or 6 and `DSLR_DELETE_IMAGE.OFF` after every connection. Which of them the 6D offers is to be seen.
+- The codes for formatting the card and updating the firmware have a name in the source; the Canon code never sends them.
+
+`mount_lx200_simulator.c`, next to the driver, can answer as a StarGO: the app can meet the real driver before the real mount.
+
 ## What was not tried
 
-- Real hardware: StarGO, the guide camera, the Canon 6D. Whether INDIGO's Canon driver knows the 6D is as open as before.
+- Real hardware: StarGO, the guide camera, the Canon 6D. INDIGO's Canon driver lists the 6D (READ), nothing more is known.
 - The packages for 32-bit ARM and i386, and INDIGO on a machine with little memory.
 - A real phone, Safari, a real WiFi.
 - Polar alignment, plate solving, autofocus, the planner, scripts.
