@@ -274,7 +274,18 @@ It has some lines for people (camera, coordinates, settings, calibration), a lin
 "2026-12-27 21:30:07.449",-0.044,0.083,0.083,0.045,1.000,0.539,0.057,0.029,0.687,0.355,-0.159,0.057,0
 ```
 
-## Polar alignment (READ, nothing tried)
+## A PoleMaster, without an agent
+
+The device is `QHY PoleMaster`: 1280 x 960 points of 3.75 µm, 8 bits, gain 1 to 60 (8 at the start), exposure up to 22 s. MEASURED on the real one, cap on: a picture of 1 s is there after 1.8 s, its darkness is 14 of 255 with a
+noise of 0.8, and 135 dead points shine over 50 in 4 s.
+
+| Step | Message to `QHY PoleMaster` |
+|---|---|
+| connect, and disconnect at the end | `CONNECTION` `CONNECTED`, `DISCONNECTED` |
+| a JPEG of each picture | `CCD_PREVIEW` `ENABLED`, `CCD_JPEG_SETTINGS` `QUALITY` |
+| a picture | `CCD_EXPOSURE` `EXPOSURE` (seconds); the address comes in `CCD_PREVIEW_IMAGE` `IMAGE` |
+
+## Polar alignment by INDIGO (READ, nothing tried)
 
 Source: `indigo_docs/POLAR_ALIGNMENT.md`, `indigo_docs/mcp/agents/platesolver.md`, `indigo_drivers/agent_platesolver/README.md`.
 

@@ -13,6 +13,9 @@
 | `parts.js` | the pieces that the pages are made of; `view`, a picture from INDIGO |
 | `picture-worker.js` | gets a picture, makes it small and finds its stars, in a thread of its own |
 | `shift.js` | the stars in a picture, and how far they moved. No page in it |
+| `pole.js` | the axis to the pole: its page, its turning, its pictures |
+| `axis.js`, `axis-worker.js` | which stars are in a picture of the pole, and where the axis is. No page in the first |
+| `pole-stars.js` | the 165 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
 | `text.js` | every word that he reads, and the Italian names of the objects |
 | `sky.js`, `sky-worker.js` | the sky, in a thread of its own |
 | `sky/` | not in git: `./stargazer sky` builds it from `docker/sky` |
@@ -110,6 +113,22 @@ why, nor whether each single picture is sharp. To know that for every picture so
 **What sinks.** What it follows goes down to the lowest height in the end. The card says at what hour, and in the last fifteen minutes there is an alarm, on every page.
 It says "fermalo tu", because the page cannot: a phone that sleeps sends nothing. The way of a slew past the Sun is not judged: it depends on the mount (which axis is faster, which side of the pier),
 and a line on the sky would be a guess. By day the card says to keep the cap on until the telescope has arrived.
+
+**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
+which point of the camera stays still, and that is the axis. From then on one picture is enough: "Alza 12′, verso destra 5′", again and again while he turns the knobs, without another turn of the mount.
+The page talks to the camera itself, not to an agent, so the guider and the pictures keep theirs.
+
+- *Which stars.* Two points of the picture are as far from each other as two stars of the list: each such pair is a guess, the other points vote, and seven that agree are enough. The focal length is fitted (25 mm and 3.75 µm is what the maker says).
+  Nobody has to show it Polaris, and Polaris need not be in the picture. Precession, nutation and aberration are in it; refraction is not, so it aims at the pole as it is seen.
+- *How exact.* Made-up skies, 380 of them in seven conditions (noise, stars missing, a camera that looks 5 degrees away): the error is 3 to 10 seconds of arc in the middle and 37 at the worst; one was not recognised, none was wrong.
+- *On true noise.* Stars of a known brightness on dark pictures of the real camera, then INDIGO's own stretch and JPEG: with up to 135 dead points in the picture it recognises every one of 48 when a star of magnitude 5 gives 20 units of 255 in one second, also
+  under a bright sky; at 8 units it needs four seconds, and the page goes from one to two to four by itself. MEASURED with the cap on; how much light a true star gives is not measured yet.
+- *The turning* is the hand's own (`move.js`), with the brake, STOP, and the same refusals; a finger elsewhere on the page does not end it. If it ends early, or there are no stars, the page says so and nothing moves any more.
+- *He took the camera off?* The page remembers how it sits on the axis ("Riprendi") as long as the page is open, and says when that is no longer true.
+
+`app_pole.py` tries it with pictures made for where the simulated mount is.
+
+**Who ended the last movement** is a line in the menu: the finger, the controller, STOP, a page that was put away, a line that was cut, and after how long. A movement that stops by itself can be asked why.
 
 **The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
 not the way to it, and not where it will be in two hours.

@@ -195,6 +195,8 @@ All nine fit the width; nothing is cut off at the side. The buttons are 40 point
 
 ## Polar alignment
 
+The app has its own, with a PoleMaster (`docs/app.md`, "The axis to the pole"), because INDIGO's wants a field away from the pole and an index of hundreds of megabytes. What follows is INDIGO's.
+
 READ, not tried; the messages are in `protocol.md`. The `Platesolver Agent`, which is in the package that we have, takes three pictures at three hour angles through the main or the guide camera,
 solves them and says how far to turn the two knobs, in degrees; after each turn it takes one more picture. It wants a field away from the pole and the zenith.
 
