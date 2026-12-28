@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
 
-usage: app_walk.py [PART ...]     parts: way, hand, align, here, truth, follow, refuse, night   (all of them if none is given)
+usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, follow, refuse, night   (all of them if none is given)
 
   way     say where we are, connect, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
+  park    in and out of the park: each asks once, no is no, and out of it the mount counts again from the pole
   hand    the arrows: a movement ends with the finger, with the page, with a phone that sleeps, with the line, with STOP
   align   the star is in the middle: said on the page, after one question
   here    the same with a button of the controller, at once
@@ -97,7 +98,7 @@ async def way(i, b):
     await asyncio.sleep(2)
     await b.picture("app-6-chosen")
     print("chosen:", await b.words())
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('.big')", 5)
     await asyncio.sleep(2)
     first = await left(b)
@@ -111,7 +112,7 @@ async def way(i, b):
     assert i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") == where, "it still moves"
     print(f"STOP with {first} left:", await b.words())
     await b.picture("app-8-stopped")
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('.big')", 5)
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
     await asyncio.sleep(1)
@@ -148,11 +149,73 @@ async def way(i, b):
     await b.press("Altro")
     await b.picture("app-11-menu")
     await b.press("Parcheggia")
-    await b.until("document.querySelector('.big')", 5)
+    await b.press("Sì, parcheggia", "#acts")
+    await b.until("document.querySelector('#card h1').innerText === 'il parcheggio'", 5)
     await b.picture("app-12-parking")
     await b.until("document.querySelector('#state').innerText === 'Parcheggiato'", 40)
     assert i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok"
     print("parked:", await b.words())
+
+
+async def park(i, b):
+    def orders():
+        sent = [json.loads(p["response"]["payloadData"]) for kind, p in b.wire if kind == "webSocketFrameSent"]
+        return [(o["name"], {x["name"]: x["value"] for x in o["items"]}) for message in sent for kind, o in message.items() if kind != "getProperties"]
+
+    async def buttons():
+        return await b.js("[...document.querySelectorAll('#acts button')].map(e => e.innerText)")
+
+    await calm(i)
+    await b.go()
+    await state(b, "Parcheggiato", 10)
+    name = next(n for n, h in await up(b) if h > 25 and n in FAR)
+    await search(b, name.split()[-1].upper()[:5], name)
+    assert await buttons() == ["Togli dal parcheggio"], await buttons()  # a goto would leave the park without a question
+    b.wire.clear()
+    await b.press("Togli dal parcheggio", "#acts")
+    print("out of the park:", await b.words())
+    await b.picture("app-15-unpark")
+    await b.press("Lascialo lì", "#acts")
+    await asyncio.sleep(1)
+    assert not orders() and await buttons() == ["Togli dal parcheggio"], (orders(), await buttons())
+    await b.press("Altro")
+    await b.press("Togli dal parcheggio", "#page")
+    await b.press("Sì, è al polo", "#acts")
+    await b.until("[...document.querySelectorAll('#acts button')].some(e => e.innerText === 'Vai')", 12)
+    await i.until(lambda: i.state(M, "MOUNT_HOME_SET") == "Ok" and len(orders()) == 3, 5, "the home")
+    assert orders() == [("MOUNT_PARK", {"UNPARKED": True}), ("MOUNT_TRACKING", {"OFF": True}), ("MOUNT_HOME_SET", {"CURRENT": True})], orders()
+    assert i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok"
+    assert not i.get(M, "MOUNT_TRACKING", "ON"), "it follows the stars, and nobody has asked for that"
+    print("  no is no; after the yes the mount was told, in this order:", orders(), "and the star is still chosen:", await b.words())
+
+    await b.vai()
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 60)
+    b.wire.clear()
+    await b.press("Altro")
+    await b.press("Parcheggia", "#page")
+    print("into the park:", await b.words())
+    await b.picture("app-16-park")
+    await b.press("Resta qui", "#acts")
+    await asyncio.sleep(1)
+    assert not orders() and i.get(M, "MOUNT_TRACKING", "ON"), orders()
+    await b.press("Altro")
+    await b.press("Parcheggia", "#page")
+    await i.change(M, "AGENT_START_PROCESS", {"PARK": True})  # another phone, while the question is here
+    await state(b, "Si parcheggia", 10)
+    assert "Lo parcheggio?" not in await b.words(), await b.words()
+    await state(b, "Parcheggiato", 60)
+    await b.press("Togli dal parcheggio", "#acts")
+    await b.press("Sì, è al polo", "#acts")
+    await state(b, "Fermo", 12)
+    await asyncio.sleep(1)
+    assert "Lo parcheggio?" not in await b.words(), "an old question"
+    await b.vai()
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 60)
+    await b.park()
+    await b.until("document.querySelector('#card h1').innerText === 'il parcheggio'", 10)
+    assert not await left(b), "a number of degrees, and nobody knows where the park is"
+    await state(b, "Parcheggiato", 60)
+    print("  no is no; a question that another phone has answered goes away; and then it parks:", await b.words())
 
 
 async def follow(i, b):
@@ -161,7 +224,7 @@ async def follow(i, b):
     await state(b, "Parcheggiato", 5)
     target = next(n for n, h in await up(b) if h > 25 and n in FAR)
     await search(b, target.split()[-1].upper()[:5], target)
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
     await state(b, "Segue le stelle", 3)
     print("arrived:", await b.words())
@@ -193,13 +256,12 @@ async def follow(i, b):
     await state(b, "Fermo", 2)
     print("STOP while it follows:", await b.words())
     await b.picture("app-20-still")
-    await b.press("Vai")
+    await b.vai()
     await i.until(lambda: i.get(M, "MOUNT_TRACKING", "ON"), 20, "the tracking to begin again")
     await state(b, "Segue le stelle", 20)
     print("go again:", await b.words())
     assert await b.js("document.querySelector('#alarm').hidden")
-    await b.press("Altro")
-    await b.press("Parcheggia")
+    await b.park()
     await state(b, "Parcheggiato", 40)
     assert await b.js("document.querySelector('#alarm').hidden")
 
@@ -332,7 +394,7 @@ async def refuse(i, b):
     await b.press("Cerca")
     await b.press(good, "#page")
     await b.js("{ const send = WebSocket.prototype.send; WebSocket.prototype.send = function (t) { if (!t.includes('SLEW')) send.call(this, t); } }")
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('#words .loud')", 6)
     print("an order that gets lost:", await b.words())
 
@@ -394,7 +456,7 @@ async def hand(i, b):
     await b.press("Chiudi")
     target = next(n for n, h in await up(b) if h > 25 and n in FAR)
     await search(b, target.split()[-1].upper()[:5], target)
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
     await b.press("Sposta")
     moves = lambda: [n for p in ("MOUNT_MOTION_RA", "MOUNT_MOTION_DEC") for n, v in i.props[(M, p)]["items"].items() if v["value"]]
@@ -513,8 +575,7 @@ async def hand(i, b):
     await i.until(lambda: not i.get(M, "MOUNT_TRACKING", "ON"), 5, "the STOP of the pad")
     await button(1, False)
     print("without the page of the arrows the cross moves too, L1 says the speed, and B is STOP")
-    await b.press("Altro")
-    await b.press("Parcheggia")
+    await b.park()
     await state(b, "Parcheggiato", 40)
 
 
@@ -591,7 +652,7 @@ async def here(i, b):
     await press("È parcheggiato")
     name, other = [n for n, h in await up(b) if h > 25 and n in FAR][:2]
     await search(b, name.split()[-1].upper()[:5], name)
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
     star = at()
     assert f"✕ (o A): {name} è al centro." in await b.words(), await b.words()
@@ -635,7 +696,7 @@ async def here(i, b):
     print("without a star, parked, or still moving: it only says why not")
 
 
-PARTS = {"way": way, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+PARTS = {"way": way, "park": park, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
 
 
 async def main():

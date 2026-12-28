@@ -43,7 +43,7 @@ async def go_to(b, number=0, least=30):
     target = [n for n, h in await up(b) if h > least and n not in PLANETS][number]
     await b.press("Cerca")
     await b.press(target, "#page")
-    await b.press("Vai", "#acts")
+    await b.vai()
     return target
 
 
