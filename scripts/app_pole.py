@@ -68,12 +68,15 @@ LATE = r"""(() => { const real = Object.getOwnPropertyDescriptor(WebSocket.proto
 
 async def begin(b, **how):
     """The app, with the axis wrong by so much, at its page for the pole."""
-    await b.call("Page.addScriptToEvaluateOnNewDocument", source=SKY)
+    # Before the page's own scripts: a page that runs writes its memory again, and the camera would be forgotten.
+    kept = f"if (location.protocol.startsWith('http')) localStorage.stargazer = JSON.stringify({{ ...JSON.parse(localStorage.stargazer || '{{}}'), pole: {CAMERA!r} }});"
+    await b.call("Page.addScriptToEvaluateOnNewDocument", source=kept + SKY)
     await b.call("Page.navigate", url=URL)
-    await b.until("document.readyState === 'complete' && globalThis.fake?.lon", 20)
-    await b.js(f"localStorage.stargazer = JSON.stringify({{ ...JSON.parse(localStorage.stargazer || '{{}}'), pole: {CAMERA!r} }}); location.reload()")
-    await asyncio.sleep(1)
     await b.until("document.readyState === 'complete' && globalThis.fake?.lon && document.querySelector('#menu').innerText", 20)
+    for _ in range(50):  # the page starts its reader of pictures a moment after it is drawn
+        if b.readers:
+            break
+        await asyncio.sleep(0.1)
     for reader in b.readers:
         await b.worker(READER, reader)
     for name, value in how.items():
