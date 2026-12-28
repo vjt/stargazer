@@ -122,10 +122,11 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
+| `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 
-The last eight need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+The last nine need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
 `node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions,
 the past of the graph against a log of INDIGO, and the movement of the stars on pictures made there.
