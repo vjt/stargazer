@@ -488,8 +488,6 @@ async def hand(i, b):
     await stick(0, 0)
     await i.until(lambda: not moves(), 5, "the end")
     print("after STOP it must be let go first")
-    await b.js("globalThis.kept = WebSocket.prototype.send; WebSocket.prototype.send = () => {}; 0")  # the phone thinks that it speaks
-    await b.js("WebSocket.prototype.send = kept; 0")
     await button(12, True)
     await i.until(lambda: moves(), 5, "the pad to move")
     await b.js("pad = null; 0")
