@@ -230,7 +230,7 @@ What is left: we still run a program that we did not build. The step beyond is t
 
 ## The drivers of the real devices, read before use
 
-READ only, INDIGO 3.0-12 (tag `3.0-12`, commit 85730cbd): the parts of `indigo_mount_lx200` that a StarGO uses, and the Canon parts of `indigo_ccd_ptp`. No device was attached. The driver of the guide camera is
+READ, INDIGO 3.0-12 (tag `3.0-12`, commit 85730cbd): the parts of `indigo_mount_lx200` that a StarGO uses, and the Canon parts of `indigo_ccd_ptp`. No real device was attached. The driver of the guide camera is
 not chosen yet.
 
 **Safety.** Both are plain source with no closed library. Neither starts a program nor opens a file. The mount driver opens a serial port, or a network address if the port is written as `lx200://`; the camera
@@ -249,11 +249,17 @@ driver talks through libusb. The symbols that the two published armhf files impo
 **Canon 6D**
 
 - It is in the table of the driver (04a9:3250). It is not among the models that the authors say they tested (1000D, 1100D, 600D).
-- **The pictures do not stay on the card of the camera**, for two reasons, and both are defaults. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
+- The pictures go to this machine and **do not stay on the card of the camera**, for two reasons, and both are defaults. We leave it so. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
   `DSLR_DELETE_IMAGE` is `ON`: with the card as destination, each picture is deleted from it after the download. To keep a second copy on the card, set 2 or 6 and `DSLR_DELETE_IMAGE.OFF` after every connection. Which of them the 6D offers is to be seen.
+- Its README says that the driver does not work with a camera without a card. The source uses the memory of the camera when there is no room on a card, so this is worth a try.
 - The codes for formatting the card and updating the firmware have a name in the source; the Canon code never sends them.
 
-`mount_lx200_simulator.c`, next to the driver, can answer as a StarGO: the app can meet the real driver before the real mount.
+**The real mount driver with a fake StarGO.** `mount_lx200_simulator.c`, next to the driver, can answer as a StarGO. MEASURED with it, over a pseudo-terminal, so without the time that a real serial line takes:
+
+- It is recognised, takes the place that we set, and goes where it is told.
+- STOP in the middle of a slew, `AGENT_ABORT_PROCESS`: the answer after 53 to 57 ms, four times (3 ms with INDIGO's own simulated mount). The slew ended short of the target each time.
+- After `:Q#` alone the fake mount goes on tracking. `MOUNT_TRACKING.OFF`, which the app sends together with STOP, ends it.
+- When it connects, the driver first sets the sidereal time for longitude 0, and again as soon as it has the place: 50 minutes of difference in ours.
 
 ## What was not tried
 
