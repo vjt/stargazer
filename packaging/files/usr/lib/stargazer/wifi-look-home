@@ -1,9 +1,7 @@
 #!/bin/sh
-# Every three minutes. Our own network is up and nobody is on it: look for the home network again.
+# Our own network is up and nobody is on it: look for the home network again.
 radio=wlanusb
 systemctl -q is-active stargazer-wifi@$radio || radio=wlan0
-# The stick has been pulled out: the radio of the board takes its place.
-systemctl -q is-active stargazer-wifi@$radio || exec systemctl start stargazer-wifi@wlan0
 [ "$(wpa_cli -i $radio status | sed -n 's/^mode=//p')" = AP ] || exit 0
 [ -z "$(iw dev $radio station dump)" ] || exit 0
 exec systemctl restart stargazer-wifi@$radio

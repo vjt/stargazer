@@ -48,7 +48,7 @@ and sees no device until the drivers of the real ones are in the package. The sa
 |---|---|
 | `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
 | `/etc/stargazer/web/*.conf` | lines for nginx's `server`: `listen 443 ssl sndbuf=64k` and the certificate; as it comes, only http |
-| `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later |
+| `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
 | `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
 
 A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
