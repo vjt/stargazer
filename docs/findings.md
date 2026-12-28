@@ -230,8 +230,8 @@ What is left: we still run a program that we did not build. The step beyond is t
 
 ## The drivers of the real devices, read before use
 
-READ, INDIGO 3.0-12 (tag `3.0-12`, commit 85730cbd): the parts of `indigo_mount_lx200` that a StarGO uses, and the Canon parts of `indigo_ccd_ptp`. No real device was attached. The driver of the guide camera is
-not chosen yet.
+READ, INDIGO 3.0-12 (tag `3.0-12`, commit 85730cbd): the parts of `indigo_mount_lx200` that a StarGO uses, and the Canon parts of `indigo_ccd_ptp`. What they do with the real
+devices is in the next section.
 
 **Safety.** Both are plain source with no closed library. Neither starts a program nor opens a file. The mount driver opens a serial port, or a network address if the port is written as `lx200://`; the camera
 driver talks through libusb. The symbols that the two published armhf files import say the same. What this does not prove: that the published files were built from this source.
@@ -261,10 +261,40 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - After `:Q#` alone the fake mount goes on tracking. `MOUNT_TRACKING.OFF`, which the app sends together with STOP, ends it.
 - When it connects, the driver first sets the sidereal time for longitude 0, and again as soon as it has the place: 50 minutes of difference in ours.
 
+## The real devices on the EAGLE CORE
+
+MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (Orange Pi PC Plus, 32-bit ARM), INDIGO 3.0-12, lids on.
+
+**StarGO**
+
+- It is recognised (`Avalon StarGO`) and it connects. It was never moved.
+- **It tracks from the moment it is switched on**: the right ascension stays the same. After `MOUNT_TRACKING.OFF` it advances with the sidereal time.
+
+**Canon 6D**
+
+- It connects with the dial on M and on B. Two connections failed before the camera was switched off and on; the cause was not found, the dial is not it.
+- Without a card only the memory of the camera is accepted as destination (4); 6 is refused. With a card: still to be tried. `DSLR_DELETE_IMAGE.OFF` is accepted.
+- On M an exposure lasts 30 s at most. On B 40 s were asked for, the file says 40 s, and it was on the machine after 41.7 s. A picture is about 20 MB and takes about 1.5 s.
+
+**The QHY cameras**, QHY5L-II-M (guide) and PoleMaster. Plugged in, both wait for a firmware; with it they come back as 1618:0921 and 1618:0941.
+
+- **The closed library of QHY never delivers a picture on 32-bit ARM**: tried with INDIGO's `indigo_ccd_qhy2` and `indigo_ccd_qhy`, and alone, with single pictures and with a stream. The camera does send whole frames,
+  as the USB traffic shows. So there is a driver of ours, `drivers/ccd_qhy5l`, with no closed part.
+- The sensor is an Aptina MT9M034, 1280 × 960. Its registers are written with the vendor request 0xbb (index = address, two bytes, the high one first) and read with 0xb7. Request 0xcd chooses 8 bits (0) or 16 (1), 0xb3 with
+  the value 100 means "from the next frame on"; both do nothing while the sensor is stopped. Pictures come from endpoint 0x82; each ends with `aa 11 cc ee` and one more byte.
+- A frame takes 342 ms. A picture is ready 0.37 s after the end of its exposure. The longest exposure is 22 s.
+- **The sensor takes the time of an exposure only where a frame begins.** Written 10 ms too late, it counts from the next frame, and the one before is a whole and good-looking picture, but dark. Bit 0 of register 0x303c
+  tells when it was taken: the driver waits for it.
+- **With 16 bits a line (2560 bytes) is longer than what the camera can hold**: 4 pictures out of 39 lost a piece while the Canon was sending its own. With 8 bits none did, so the driver uses 8 bits.
+- **Cancelling USB transfers makes the other devices on the same hub lose data**, 1024 bytes at a time. The first version of the driver cancelled those that were left at the end of each exposure: with the guide camera running the
+  Canon lost 2 pictures out of 13, and each took 10 s to fail; alone it lost none out of 8. The error counters of the USB controller did not move. Now the transfers stay queued as long as the camera is connected. With this
+  version, the three cameras at once: 15 of 15 from the Canon, 45 of 45 from the guide camera, 45 of 45 from the PoleMaster. Canon and guide camera: 14 of 14 and 36 of 36. What loses the data, the controller or its
+  driver in the kernel (6.18.71), is not known. Connecting and disconnecting a camera still cancels: not while another one is sending a picture.
+
 ## What was not tried
 
-- Real hardware: StarGO, the guide camera, the Canon 6D. INDIGO's Canon driver lists the 6D (READ), nothing more is known.
-- The packages for 32-bit ARM and i386, and INDIGO on a machine with little memory.
+- The mount in movement, and stars: every picture was taken with the lid on.
+- The package for i386.
 - A real phone, Safari, a real WiFi.
 - Polar alignment, plate solving, autofocus, the planner, scripts.
 - The other guiding methods, backlash, dithering during a sequence.

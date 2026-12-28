@@ -46,7 +46,7 @@ and sees only its USB devices. The same commit makes the same bytes.
 
 | Where | What |
 |---|---|
-| `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators. In the package there are also `indigo_mount_lx200` (StarGO and other mounts that speak LX200) and `indigo_ccd_ptp` (Canon) |
+| `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators. In the package there are also `indigo_mount_lx200` (StarGO and other mounts that speak LX200), `indigo_ccd_ptp` (Canon) and `indigo_ccd_qhy5l`, ours (QHY5L-II-M and PoleMaster, source in `drivers/`) |
 | `/etc/stargazer/name` | optional, one line: one more name for the telescope, `telescope.example.org`, in its certificate and in the DNS of its own network. Elsewhere it is up to your DNS |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |

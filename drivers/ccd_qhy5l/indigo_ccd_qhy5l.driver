@@ -1,0 +1,340 @@
+// The QHY5L-II-M and the PoleMaster without QHY's library, which on 32-bit ARM never delivers a picture.
+// Part of Stargazer: AGPL-3.0, see LICENSE. How it was found out: docs/findings.md.
+
+// version history
+// 3.0 Stargazer
+
+driver qhy5l {
+	label = "QHY5L-II-M and PoleMaster Camera";
+	author = "Stargazer";
+	copyright = "Copyright (c) 2026 Marcello Barnaba";
+	version = 1;
+	libusb {
+		hotplug = true;
+	}
+	include {
+		#include <pthread.h>
+		#include <stdatomic.h>
+		#include <stdint.h>
+
+		#include "indigo_ccd_qhy5l_sensor.h"
+	}
+	define {
+		#define QHY_VENDOR_ID                    0x1618
+		#define QHY5L_PRODUCT_ID                 0x0921
+		#define POLEMASTER_PRODUCT_ID            0x0941
+		#define USB_TIMEOUT                      1000
+		#define PICTURE_ENDPOINT                 0x82
+		#define IMAGE_WIDTH                      1280
+		#define IMAGE_HEIGHT                     960
+		#define IMAGE_SIZE                       (IMAGE_WIDTH * IMAGE_HEIGHT)
+		// after each picture: aa 11 cc ee and one byte
+		#define TAIL_SIZE                        5
+		#define TRANSFER_SIZE                    16384
+		#define TRANSFERS                        64
+		// line_length_pck / 12 MHz, and frame_length_lines of them
+		#define LINE_TIME                        (0x1036 / 12e6)
+		#define FRAME_TIME                       (0x03de * LINE_TIME)
+		#define STANDBY                          0x10d8
+		#define STREAM                           0x10dc
+	}
+	data {
+		libusb_device_handle *handle;
+		struct libusb_transfer *transfers[TRANSFERS];
+		unsigned char *buffer;
+		size_t received;
+		_Atomic double taken;
+		bool ready;
+		bool reading;
+		pthread_t reader;
+		atomic_int queued;
+		atomic_bool closing;
+		atomic_bool wanted;
+		bool complete;
+	}
+	code {
+		static bool qhy5l_match(libusb_device *dev, const char **name) {
+			static char device_name[INDIGO_NAME_SIZE];
+			struct libusb_device_descriptor descriptor;
+			if (libusb_get_device_descriptor(dev, &descriptor) < 0 || descriptor.idVendor != QHY_VENDOR_ID) {
+				return false;
+			}
+			if (descriptor.idProduct == QHY5L_PRODUCT_ID) {
+				strcpy(device_name, "QHY5L-II-M");
+			} else if (descriptor.idProduct == POLEMASTER_PRODUCT_ID) {
+				strcpy(device_name, "QHY PoleMaster");
+			} else {
+				return false;
+			}
+			char usb_path[INDIGO_NAME_SIZE];
+			indigo_get_usb_path(dev, usb_path);
+			indigo_make_name_unique(device_name, "%s", usb_path);
+			*name = device_name;
+			return true;
+		}
+
+		static bool qhy5l_request(indigo_device *device, uint8_t request, uint16_t index, const uint8_t *data, int length) {
+			int rc = libusb_control_transfer(PRIVATE_DATA->handle, 0x40, request, 0, index, (unsigned char *)data, length, USB_TIMEOUT);
+			if (rc != length) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "request %02x, index %04x -> %s", request, index, rc < 0 ? libusb_error_name(rc) : "short transfer");
+			}
+			return rc == length;
+		}
+
+		static bool qhy5l_write(indigo_device *device, uint16_t address, uint16_t value) {
+			uint8_t data[2] = { (uint8_t)(value >> 8), (uint8_t)value };
+			return qhy5l_request(device, 0xbb, address, data, sizeof(data));
+		}
+
+		// What the sensor says of itself: bit 0 is on until it takes what was written to it, bit 1 while it is stopped.
+		static bool qhy5l_wait_status(indigo_device *device, int bit, int value) {
+			for (double end = indigo_monotonic_time() + 2 * FRAME_TIME; indigo_monotonic_time() < end; indigo_usleep(5000)) {
+				uint8_t status[2] = { 0 };
+				if (libusb_control_transfer(PRIVATE_DATA->handle, 0xc0, 0xb7, 0, 0x303c, status, sizeof(status), USB_TIMEOUT) != sizeof(status)) {
+					return false;
+				}
+				if ((status[1] >> bit & 1) == value) {
+					return true;
+				}
+			}
+			INDIGO_DRIVER_ERROR(DRIVER_NAME, "Bit %d of the status of the sensor does not become %d", bit, value);
+			return false;
+		}
+
+		// "Begin": the camera throws away what it holds and gives the pictures from the next frame on. This and the number of bits
+		// need the clock of the sensor: they do nothing while it is stopped.
+		static bool qhy5l_begin(indigo_device *device) {
+			static const uint8_t begin = 100;
+			return qhy5l_request(device, 0xb3, 0, &begin, 1);
+		}
+
+		static bool qhy5l_setup(indigo_device *device) {
+			static const uint8_t zero[4] = { 0 };
+			indigo_set_handler_max_run_time(3);
+			PRIVATE_DATA->ready = false;
+			bool ok = qhy5l_request(device, 0xc8, 0, zero, 1) && qhy5l_request(device, 0xc1, 0, zero, 4);
+			ok = ok && qhy5l_write(device, 0x30d4, 0xe00f) && qhy5l_write(device, 0x301a, 0x0001) && qhy5l_write(device, 0x301a, STANDBY);
+			indigo_usleep(100000);
+			ok = ok && qhy5l_write(device, 0x3088, 0x8000);
+			for (unsigned i = 0; ok && i < sizeof(sequencer) / sizeof(sequencer[0]); i++) {
+				ok = qhy5l_write(device, 0x3086, sequencer[i]);
+			}
+			for (unsigned i = 0; ok && i < sizeof(registers) / sizeof(registers[0]); i++) {
+				ok = qhy5l_write(device, registers[i].address, registers[i].value);
+			}
+			// 8 bits: with 16 a line is longer than what the camera can hold, and a piece of one picture in ten is lost while the Canon
+			// sends its own
+			ok = ok && qhy5l_write(device, 0x3012, 1) && qhy5l_write(device, 0x301a, STREAM) && qhy5l_request(device, 0xcd, 0, zero, 1) && qhy5l_begin(device);
+			ok = ok && qhy5l_write(device, 0x301a, STANDBY) && qhy5l_wait_status(device, 1, 1);
+			PRIVATE_DATA->ready = ok;
+			return ok;
+		}
+
+		static void ccd_exposure_finalizer(indigo_device *device);
+
+		// Each frame ends with a transfer that is not full.
+		static void LIBUSB_CALL qhy5l_received(struct libusb_transfer *transfer) {
+			indigo_device *device = (indigo_device *)transfer->user_data;
+			if (transfer->status != LIBUSB_TRANSFER_COMPLETED || PRIVATE_DATA->closing) {
+				PRIVATE_DATA->queued--;
+				return;
+			}
+			size_t length = transfer->actual_length;
+			if (PRIVATE_DATA->wanted && PRIVATE_DATA->received + length <= IMAGE_SIZE + TRANSFER_SIZE) {
+				memcpy(PRIVATE_DATA->buffer + FITS_HEADER_SIZE + PRIVATE_DATA->received, transfer->buffer, length);
+			}
+			PRIVATE_DATA->received += length;
+			if (length < TRANSFER_SIZE) {
+				double age = indigo_monotonic_time() - PRIVATE_DATA->taken;
+				INDIGO_DRIVER_DEBUG(DRIVER_NAME, "%zu bytes after %.2f s", PRIVATE_DATA->received, age);
+				// The picture comes one frame time after its exposure, the last short frame well before.
+				if (PRIVATE_DATA->wanted && PRIVATE_DATA->taken > 0 && age > fmax(CCD_EXPOSURE_ITEM->number.target, FRAME_TIME) + FRAME_TIME / 2) {
+					PRIVATE_DATA->complete = PRIVATE_DATA->received == IMAGE_SIZE + TAIL_SIZE && !memcmp(PRIVATE_DATA->buffer + FITS_HEADER_SIZE + IMAGE_SIZE, "\xaa\x11\xcc\xee", 4);
+					PRIVATE_DATA->wanted = false;
+					indigo_execute_handler(device, ccd_exposure_finalizer);
+				}
+				PRIVATE_DATA->received = 0;
+			}
+			if (libusb_submit_transfer(transfer) < 0) {
+				PRIVATE_DATA->queued--;
+			}
+		}
+
+		// INDIGO has no thread of its own for these transfers.
+		static void *qhy5l_reader(void *data) {
+			indigo_device *device = (indigo_device *)data;
+			while (PRIVATE_DATA->queued > 0) {
+				struct timeval timeout = { 1, 0 };
+				libusb_handle_events_timeout(NULL, &timeout);
+			}
+			return NULL;
+		}
+
+		// The transfers stay queued from here to the end, also while the sensor is stopped: on the EAGLE CORE, when some are cancelled
+		// another device on the same hub can lose 1024 bytes, and the Canon a whole picture.
+		static bool qhy5l_start_reading(indigo_device *device) {
+			int rc = 0;
+			for (int i = 0; rc >= 0 && i < TRANSFERS; i++) {
+				PRIVATE_DATA->queued++;
+				rc = libusb_submit_transfer(PRIVATE_DATA->transfers[i]);
+				if (rc < 0) {
+					PRIVATE_DATA->queued--;
+					INDIGO_DRIVER_ERROR(DRIVER_NAME, "libusb_submit_transfer -> %s", libusb_error_name(rc));
+				}
+			}
+			PRIVATE_DATA->reading = pthread_create(&PRIVATE_DATA->reader, NULL, qhy5l_reader, device) == 0;
+			return rc >= 0 && PRIVATE_DATA->reading;
+		}
+
+		static void qhy5l_close(indigo_device *device) {
+			if (PRIVATE_DATA->handle != NULL) {
+				PRIVATE_DATA->closing = true;
+				for (int i = 0; i < TRANSFERS && PRIVATE_DATA->reading; i++) {
+					libusb_cancel_transfer(PRIVATE_DATA->transfers[i]);
+				}
+				if (PRIVATE_DATA->reading) {
+					pthread_join(PRIVATE_DATA->reader, NULL);
+					PRIVATE_DATA->reading = false;
+				}
+				libusb_release_interface(PRIVATE_DATA->handle, 0);
+				libusb_close(PRIVATE_DATA->handle);
+				PRIVATE_DATA->handle = NULL;
+			}
+			for (int i = 0; i < TRANSFERS; i++) {
+				if (PRIVATE_DATA->transfers[i] != NULL) {
+					free(PRIVATE_DATA->transfers[i]->buffer);
+					libusb_free_transfer(PRIVATE_DATA->transfers[i]);
+					PRIVATE_DATA->transfers[i] = NULL;
+				}
+			}
+			free(PRIVATE_DATA->buffer);
+			PRIVATE_DATA->buffer = NULL;
+		}
+
+		static bool qhy5l_open(indigo_device *device) {
+			int rc = libusb_open(PRIVATE_DATA->usbdev, &PRIVATE_DATA->handle);
+			if (rc >= 0) {
+				rc = libusb_claim_interface(PRIVATE_DATA->handle, 0);
+			}
+			if (rc < 0) {
+				INDIGO_DRIVER_ERROR(DRIVER_NAME, "The camera cannot be opened: %s", libusb_error_name(rc));
+				qhy5l_close(device);
+				return false;
+			}
+			PRIVATE_DATA->buffer = (unsigned char *)indigo_alloc_blob_buffer(FITS_HEADER_SIZE + IMAGE_SIZE + TRANSFER_SIZE);
+			for (int i = 0; i < TRANSFERS; i++) {
+				PRIVATE_DATA->transfers[i] = libusb_alloc_transfer(0);
+				libusb_fill_bulk_transfer(PRIVATE_DATA->transfers[i], PRIVATE_DATA->handle, PICTURE_ENDPOINT, (unsigned char *)indigo_safe_malloc(TRANSFER_SIZE), TRANSFER_SIZE, qhy5l_received, device, 0);
+			}
+			PRIVATE_DATA->closing = PRIVATE_DATA->wanted = false;
+			PRIVATE_DATA->received = 0;
+			if (!qhy5l_start_reading(device) || !qhy5l_setup(device)) {
+				qhy5l_close(device);
+				return false;
+			}
+			return true;
+		}
+
+		// How many times the light is multiplied: 1, 2, 4 or 8 before it is measured, the rest after, in 32nds.
+		static bool qhy5l_write_gain(indigo_device *device, double gain) {
+			int analog = gain >= 8 ? 3 : gain >= 4 ? 2 : gain >= 2 ? 1 : 0;
+			return qhy5l_write(device, 0x30b0, 0x5300 | analog << 4) && qhy5l_write(device, 0x305e, (uint16_t)lround(gain / (1 << analog) * 32));
+		}
+
+		// The first frame after a start is thrown away by the camera. So it is made as short as the sensor can, and the exposure that
+		// was asked for begins while it is read: the picture is ready one frame time after its exposure. The sensor takes the time of
+		// the exposure only where a frame begins, and there are 8 ms to write it before the first one: later, there is one more short
+		// frame. That one looks like a good picture and is dark: only the sensor can say when it took the time.
+		static bool qhy5l_start_exposure(indigo_device *device) {
+			if (!PRIVATE_DATA->ready && !qhy5l_setup(device)) {
+				return false;
+			}
+			uint16_t lines = (uint16_t)fmax(1, lround(CCD_EXPOSURE_ITEM->number.target / LINE_TIME));
+			PRIVATE_DATA->taken = 0;
+			PRIVATE_DATA->complete = false;
+			PRIVATE_DATA->wanted = true;
+			double started = indigo_monotonic_time();
+			bool ok = qhy5l_write_gain(device, CCD_GAIN_ITEM->number.target) && qhy5l_write(device, 0x3012, 1);
+			ok = ok && qhy5l_write(device, 0x301a, STREAM) && qhy5l_begin(device) && qhy5l_write(device, 0x3012, lines) && qhy5l_wait_status(device, 0, 0);
+			PRIVATE_DATA->taken = indigo_monotonic_time();
+			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "exposure of %d lines taken after %.3f s", lines, PRIVATE_DATA->taken - started);
+			PRIVATE_DATA->ready = PRIVATE_DATA->wanted = ok;
+			return ok;
+		}
+	}
+	ccd {
+		name = "%s";
+		code {
+			// The frame that is wanted has begun: the sensor stops at its end, and does not begin another one.
+			static void ccd_last_frame_handler(indigo_device *device) {
+				if (!qhy5l_write(device, 0x301a, STANDBY)) {
+					PRIVATE_DATA->ready = false;
+				}
+			}
+
+			static void ccd_exposure_finalizer(indigo_device *device) {
+				if (CCD_EXPOSURE_PROPERTY->state != INDIGO_BUSY_STATE) {
+					return;
+				}
+				indigo_cancel_pending_handler(device, ccd_last_frame_handler);
+				indigo_cancel_pending_handler(device, ccd_exposure_finalizer);
+				PRIVATE_DATA->wanted = false;
+				PRIVATE_DATA->ready = PRIVATE_DATA->ready && qhy5l_wait_status(device, 1, 1);
+				CCD_EXPOSURE_ITEM->number.value = 0;
+				if (PRIVATE_DATA->complete) {
+					indigo_process_image(device, PRIVATE_DATA->buffer, IMAGE_WIDTH, IMAGE_HEIGHT, 8, true, true, NULL, false);
+					INDIGO_UPDATE_PROPERTY_STATE(CCD_EXPOSURE_PROPERTY, INDIGO_OK_STATE, NULL);
+				} else {
+					indigo_ccd_failure_cleanup(device);
+					INDIGO_UPDATE_PROPERTY_STATE(CCD_EXPOSURE_PROPERTY, INDIGO_ALERT_STATE, "The camera gave no whole picture");
+				}
+			}
+		}
+		on_attach {
+			CCD_INFO_WIDTH_ITEM->number.value = CCD_FRAME_WIDTH_ITEM->number.value = CCD_FRAME_WIDTH_ITEM->number.max = CCD_FRAME_LEFT_ITEM->number.max = IMAGE_WIDTH;
+			CCD_INFO_HEIGHT_ITEM->number.value = CCD_FRAME_HEIGHT_ITEM->number.value = CCD_FRAME_HEIGHT_ITEM->number.max = CCD_FRAME_TOP_ITEM->number.max = IMAGE_HEIGHT;
+			CCD_INFO_PIXEL_SIZE_ITEM->number.value = CCD_INFO_PIXEL_WIDTH_ITEM->number.value = CCD_INFO_PIXEL_HEIGHT_ITEM->number.value = 3.75;
+			CCD_INFO_MAX_HORIZONAL_BIN_ITEM->number.value = CCD_INFO_MAX_VERTICAL_BIN_ITEM->number.value = 1;
+			CCD_INFO_BITS_PER_PIXEL_ITEM->number.value = CCD_FRAME_BITS_PER_PIXEL_ITEM->number.value = CCD_FRAME_BITS_PER_PIXEL_ITEM->number.min = CCD_FRAME_BITS_PER_PIXEL_ITEM->number.max = 8;
+			CCD_FRAME_PROPERTY->perm = INDIGO_RO_PERM;
+			CCD_BIN_HORIZONTAL_ITEM->number.value = CCD_BIN_HORIZONTAL_ITEM->number.target = CCD_BIN_HORIZONTAL_ITEM->number.min = CCD_BIN_HORIZONTAL_ITEM->number.max = 1;
+			CCD_BIN_VERTICAL_ITEM->number.value = CCD_BIN_VERTICAL_ITEM->number.target = CCD_BIN_VERTICAL_ITEM->number.min = CCD_BIN_VERTICAL_ITEM->number.max = 1;
+			CCD_EXPOSURE_ITEM->number.min = LINE_TIME;
+			CCD_EXPOSURE_ITEM->number.max = floor(0xffff * LINE_TIME);
+			CCD_GAIN_ITEM->number.min = 1;
+			CCD_GAIN_ITEM->number.max = 60;
+			CCD_GAIN_ITEM->number.value = CCD_GAIN_ITEM->number.target = 8;
+		}
+		inherited CCD_EXPOSURE {
+			on_change {
+				indigo_use_shortest_exposure_if_bias(device);
+				if (qhy5l_start_exposure(device)) {
+					indigo_ccd_exposure_setup(device);
+					indigo_execute_handler_in(device, 1.3 * FRAME_TIME, ccd_last_frame_handler);
+					indigo_execute_handler_in(device, CCD_EXPOSURE_ITEM->number.target + 4 * FRAME_TIME, ccd_exposure_finalizer);
+				} else {
+					indigo_ccd_failure_cleanup(device);
+					INDIGO_UPDATE_PROPERTY_STATE(CCD_EXPOSURE_PROPERTY, INDIGO_ALERT_STATE, "The exposure does not start");
+				}
+			}
+		}
+		inherited CCD_ABORT_EXPOSURE {
+			on_change {
+				if (CCD_EXPOSURE_PROPERTY->state == INDIGO_BUSY_STATE) {
+					indigo_cancel_pending_handler(device, ccd_last_frame_handler);
+					indigo_cancel_pending_handler(device, ccd_exposure_finalizer);
+					PRIVATE_DATA->wanted = false;
+					// nothing cuts an exposure short but a reset of the sensor
+					PRIVATE_DATA->ready = false;
+				}
+				indigo_ccd_abort_exposure_cleanup(device);
+				INDIGO_UPDATE_PROPERTY_STATE(CCD_ABORT_EXPOSURE_PROPERTY, INDIGO_OK_STATE, NULL);
+			}
+		}
+		inherited CCD_GAIN {
+			hidden = false;
+			on_change {
+			}
+		}
+	}
+}

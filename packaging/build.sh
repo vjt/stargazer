@@ -8,20 +8,22 @@ cd "$(dirname "$0")/.."
 ARCH=${1:-armhf}
 INDIGO=3.0-12
 case $ARCH in
-armhf) SHA256=485f6903fd5bf3706fb1d1968a2ea43d2f94677f8c8362348bfd05548a72f231 ;;
-arm64) SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71 ;;
+armhf) SHA256=485f6903fd5bf3706fb1d1968a2ea43d2f94677f8c8362348bfd05548a72f231 TRIPLET=arm-linux-gnueabihf ;;
+arm64) SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71 TRIPLET=aarch64-linux-gnu ;;
 *) echo "no INDIGO known for $ARCH" >&2; exit 2 ;;
 esac
 # The server, its two libraries, the agents, the simulators, and the drivers of real devices that were read before (docs/findings.md).
 FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
     lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so
-    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so lib/indigo_ccd_qhy2.so lib/libqhyccd.so"
+    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so"
+# Ours, from drivers/, compiled in a container against the INDIGO of that package.
+DRIVERS=ccd_qhy5l
 # What two QHY cameras are given by udev each time they are plugged in: without it they are not cameras yet.
 FIRMWARE="QHY5II.HEX POLEMASTER.HEX"
 
 [ -d app/sky ] || { echo "app/sky is not there: ./stargazer sky" >&2; exit 1; }
-[ -z "$(git status --porcelain -- app packaging)" ] || { echo "app or packaging has changes that are not committed" >&2; exit 1; }
+[ -z "$(git status --porcelain -- app packaging drivers docker/drivers)" ] || { echo "app, packaging or drivers have changes that are not committed" >&2; exit 1; }
 # The hour of the commit: it only grows, and a clone without history gives the same.
 VERSION=0.$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd).g$(git rev-parse --short=7 HEAD)
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct); export SOURCE_DATE_EPOCH
@@ -35,6 +37,12 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/indigo/bin" "$root/usr/lib/stargazer/indigo/lib"
 dpkg-deb -x "$deb" "$work/indigo"
 for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
+docker build -q -t stargazer-drivers docker/drivers >/dev/null
+for d in $DRIVERS; do
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers/$d:/driver:ro" -v "$work/indigo/usr:/indigo:ro" -v "$root/usr/lib/stargazer/indigo/lib:/out" -w /driver stargazer-drivers \
+        $TRIPLET-gcc -std=gnu11 -O2 -s -fPIC -shared -Wall -Wno-unknown-pragmas -Werror -DINDIGO_LINUX -I/indigo/include -I/indigo/include/indigo \
+        "indigo_$d.c" -o "/out/indigo_$d.so" -L/indigo/lib -lindigo -lusb-1.0 -lm -Wl,--allow-shlib-undefined
+done
 cp -r packaging/files/. "$root/"
 mkdir -p "$root/usr/lib/firmware/qhy"
 for f in $FIRMWARE; do cp "$work/indigo/lib/firmware/qhy/$f" "$root/usr/lib/firmware/qhy/$f"; done

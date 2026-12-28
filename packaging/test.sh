@@ -15,7 +15,9 @@ apt-get -qq install -y --no-install-recommends curl /stargazer.deb >/tmp/apt.log
 
 unit=/usr/lib/systemd/system/stargazer-indigo.service
 DRIVERS=$(sed -n 's/^DRIVERS=//p' /etc/stargazer/indigo.conf)
-command=$(sed -n 's/^ExecStart=//p' $unit | sed "s/\$DRIVERS/$DRIVERS/")
+# With the drivers of the real devices too: there are none here, but each must be able to load.
+real=$(cd /usr/lib/stargazer/indigo/lib; ls indigo_mount_*.so indigo_ccd_*.so | grep -v simulator | sed 's/\.so$//' | tr '\n' ' ')
+command=$(sed -n 's/^ExecStart=//p' $unit | sed "s/\$DRIVERS/$DRIVERS $real/")
 install -d -o stargazer /var/lib/stargazer/indigo_image_cache /var/lib/stargazer
 cd /var/lib/stargazer
 HOME=/var/lib/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $command >/tmp/indigo.log 2>&1 &
@@ -27,6 +29,7 @@ n=0; until ask -f -o /dev/null http://localhost/mng.html; do
     n=$((n + 1)); [ $n -lt 60 ] || { echo "INDIGO does not answer"; cat /tmp/indigo.log; exit 1; }; sleep 1
 done
 echo "INDIGO answers after $n s"
+for d in $real; do grep -o "Driver $d .* loaded" /tmp/indigo.log || { echo "$d does not load"; cat /tmp/indigo.log; exit 1; }; done
 for f in "" main.js sky/stellarium-web-engine.wasm; do
     code=$(ask -o /dev/null -w '%{http_code}' "http://localhost/app/$f"); echo "/app/$f $code"
     [ "$code" = 200 ]
