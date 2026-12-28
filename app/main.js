@@ -196,6 +196,17 @@ const home = () => {
   return ask(text.asking, () => indigo.change('MOUNT_HOME_SET', { CURRENT: true }),
     () => m().at('MOUNT_HOME_SET') !== before && m().state('MOUNT_HOME_SET') === 'Ok' && mount().known, 5, text.lost.failed);
 };
+// A mount may begin to follow the stars by itself, when it is switched on or as soon as it is out of the park: nobody has asked for that.
+const still = () => ask(text.asking, () => indigo.change('MOUNT_TRACKING', { OFF: true }), () => !mount().tracking, 5, text.failed.follows);
+const out = () => ask(text.asking, () => indigo.change('MOUNT_PARK', { UNPARKED: true }), () => m().value('MOUNT_PARK', 'UNPARKED') && m().state('MOUNT_PARK') === 'Ok', 10, text.failed.unpark);
+// A StarGO that has just been switched on says that it is parked, and does not know where it looks. Its home takes it out of the park; before a star,
+// and before he moves it by hand, the app does.
+const lostHome = async () => { if (await home()) await still(); };
+const answer = async what => {
+  if (mount().parked && !(await out() && await still())) return;
+  lost = what;
+  draw();
+};
 
 // Both ask, always. When pictures would be lost the question of the pictures is enough.
 async function park(sure) {
@@ -220,9 +231,7 @@ async function unpark(sure) {
     return draw();
   }
   question = null;
-  if (!await ask(text.asking, () => indigo.change('MOUNT_PARK', { UNPARKED: true }), () => m().value('MOUNT_PARK', 'UNPARKED') && m().state('MOUNT_PARK') === 'Ok', 10, text.failed.unpark)) return;
-  // Some mounts begin to follow the stars as soon as they are out (the simulated one does): nobody has asked for that.
-  if (!await ask(text.asking, () => indigo.change('MOUNT_TRACKING', { OFF: true }), () => !mount().tracking, 5, text.failed.follows)) return;
+  if (!await out() || !await still()) return;
   if (m().state('MOUNT_HOME_SET')) await home();
 }
 
@@ -365,10 +374,10 @@ function card(now) {
     return { title: sure.title, lines: [sure.text], acts: [[sure.yes, act], [sure.no, () => { question = null; draw(); }, true]] };
   }
   if (!now.connected) lost = '';
-  if (!now.known && !lost && !now.moving && !now.parked) {  // the way out of the park tells it too
+  if (!now.known && (!lost || now.parked) && !now.moving) {
     return { title: text.lost.ask, lines: [text.lost.askText], acts: [
-      ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, home, true]] : []),
-      [text.lost.star, () => { lost = 'star'; draw(); }], [text.lost.skip, () => { lost = 'skip'; draw(); }]] };
+      ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, lostHome, true]] : []),
+      [text.lost.star, () => answer('star')], [text.lost.skip, () => answer('skip')]] };
   }
   if (question?.align && !now.moving && !now.parked) {
     const star = question.align;
@@ -391,7 +400,7 @@ function card(now) {
     };
   }
   if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
-  if (!now.known && !now.parked) {
+  if (!now.known) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
   }
@@ -590,7 +599,7 @@ const pages = {
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
       const lowest = by => () => save({ lowest: Math.min(60, Math.max(0, saved.lowest + by)) });
       return h('div', { className: 'rows' },
-        connected && (known || parked) && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
+        connected && known && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         h('section', {}, h('div', {}, button(text.best.open, () => open('best')), button(text.gear.open, () => open('gear')))),
