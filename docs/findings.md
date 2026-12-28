@@ -250,8 +250,11 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - The limits and the meridian flip are left as they are set in the controller.
 - **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
   gotos at once (why, the driver does not say), and the tracking was on afterwards. Our patch
-  (`docker/drivers/mount_lx200.patch`) asks at every poll, and gives the home of the StarGO (`:X31` with the sidereal time: the pole, with the counterweights down) to `MOUNT_HOME_SET`. MEASURED on the mount: `PX#`. On a simulated one only: that a
-  home or a sync ends it.
+  (`docker/drivers/mount_lx200.patch`) asks at every poll, and gives the home of the StarGO (`:X31` with the sidereal time: the pole, with the counterweights down) to `MOUNT_HOME_SET`. MEASURED on the mount: `PX#`, and that the home ends it (answer `a00`, then a side)
+  and a goto and the parking work from there. On a simulated one only: that a sync ends it.
+- **`:Mn#` and `:Ms#` turn the motor, not the sky.** MEASURED on the mount, `:Mn#` for some seconds: with the telescope in the east of the meridian (`:X39#` `PE#`) the declination grew from 70.6 to 88.2 degrees; in the west (`PW#`) it fell from
+  89.2 to 82.8. Going over the pole changes the side, and so the way. East and west need nothing. `NORTH` of INDIGO is north in the sky, so our patch asks for the side when a movement begins from rest and gives the order that fits. A movement that
+  goes over the pole goes on as it began, also when it is given a new speed. Tried on a simulated StarGO that turns its motor like the real one. Measured in the northern hemisphere only.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 

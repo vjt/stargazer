@@ -1,8 +1,16 @@
 diff --git a/indigo_drivers/mount_lx200/indigo_mount_lx200.c b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
-index cccbb04..9a8c17f 100644
+index cccbb04..6f900ec 100644
 --- a/indigo_drivers/mount_lx200/indigo_mount_lx200.c
 +++ b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
-@@ -1147,6 +1147,7 @@ static bool meade_get_site(indigo_device *device, double *latitude, double *long
+@@ -459,6 +459,7 @@ typedef struct {
+ 	int gemini_level;
+ 	// StarGO: when the sidereal time was last given to the controller.
+ 	double stargo_lst_synced;
++	bool stargo_turned;
+ 	// ZWO AM: the firmware version from :GV# as 0xMMmmpp, and the last :GAT# error code.
+ 	int zwo_firmware, zwo_tracking_error;
+ 	// ZWO AM park: 1 while the home slew that precedes :hP# runs, 2 once :hP# is sent; whether
+@@ -1147,6 +1148,7 @@ static bool meade_get_site(indigo_device *device, double *latitude, double *long
  	return true;
  }
  
@@ -10,7 +18,43 @@ index cccbb04..9a8c17f 100644
  static void stargo_sync_lst(indigo_device *device, double longitude);
  
  static bool meade_set_site(indigo_device *device, double latitude, double longitude, double elevation) {
-@@ -2325,6 +2326,13 @@ static bool meade_home_set(indigo_device *device) {
+@@ -1977,8 +1979,19 @@ static bool meade_set_slew_rate(indigo_device *device) {
+ 	return true;
+ }
+ 
++// The side of the meridian a StarGO points to: E, W, or X as long as it has not been told where it points, by a sync or at home.
++static char stargo_side(indigo_device *device) {
++	return meade_command(device, ":X39#") ? PRIVATE_DATA->response[1] : 0;
++}
++
+ static bool meade_motion_dec(indigo_device *device) {
+ 	bool stopped = true;
++	if (MOUNT_TYPE_STARGO_ITEM->sw.value && PRIVATE_DATA->lastMotionNS == 0) {
++		// :Mn# turns the motor of a StarGO always the same way: to the north in the east of the meridian, to the south in the
++		// west. A movement that goes over the pole goes on as it began.
++		PRIVATE_DATA->stargo_turned = stargo_side(device) == 'W';
++	}
++	char north = MOUNT_TYPE_STARGO_ITEM->sw.value && PRIVATE_DATA->stargo_turned ? 's' : 'n', south = north == 'n' ? 's' : 'n';
+ 	if (PRIVATE_DATA->lastMotionNS == 'n') {
+ 		stopped = meade_no_reply_command(device, ":Qn#");
+ 	} else if (PRIVATE_DATA->lastMotionNS == 's') {
+@@ -1986,11 +1999,11 @@ static bool meade_motion_dec(indigo_device *device) {
+ 	}
+ 	if (stopped) {
+ 		if (MOUNT_MOTION_NORTH_ITEM->sw.value) {
+-			PRIVATE_DATA->lastMotionNS = 'n';
+-			return meade_no_reply_command(device, ":Mn#");
++			PRIVATE_DATA->lastMotionNS = north;
++			return meade_no_reply_command(device, ":M%c#", north);
+ 		} else if (MOUNT_MOTION_SOUTH_ITEM->sw.value) {
+-			PRIVATE_DATA->lastMotionNS = 's';
+-			return meade_no_reply_command(device, ":Ms#");
++			PRIVATE_DATA->lastMotionNS = south;
++			return meade_no_reply_command(device, ":M%c#", south);
+ 		} else {
+ 			PRIVATE_DATA->lastMotionNS = 0;
+ 		}
+@@ -2325,6 +2338,13 @@ static bool meade_home_set(indigo_device *device) {
  	if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
  		return meade_no_reply_command(device, ":hS#");
  	}
@@ -24,7 +68,7 @@ index cccbb04..9a8c17f 100644
  	return false;
  }
  
-@@ -2971,16 +2979,23 @@ static void meade_update_gemini_state(indigo_device *device) {
+@@ -2971,16 +2991,23 @@ static void meade_update_gemini_state(indigo_device *device) {
  
  // A StarGO has no calendar and no clock command; it keeps the local sidereal time, which
  // :X32HHMMSS# sets, and the longitude it computes the sidereal time on from.
@@ -50,14 +94,13 @@ index cccbb04..9a8c17f 100644
  	MOUNT_INFO_PROPERTY->count = 2;
  	strcpy(MOUNT_INFO_VENDOR_ITEM->text.value, "Avalon");
  	strcpy(MOUNT_INFO_MODEL_ITEM->text.value, "Avalon StarGO");
-@@ -3014,6 +3029,14 @@ static void meade_update_stargo_state(indigo_device *device) {
+@@ -3014,6 +3041,13 @@ static void meade_update_stargo_state(indigo_device *device) {
  		// Each StarGO motor has its own status digit; RA tracking also continues during DEC motion (m15).
  		PRIVATE_DATA->tracking = PRIVATE_DATA->response[1] == '1';
  	}
-+	if (meade_command(device, ":X39#")) {
-+		// The side of the meridian the telescope points to, so the pier is on the other one. X: it has not been told yet
-+		// where it points, by a sync or at home, and its coordinates mean nothing.
-+		char side = PRIVATE_DATA->response[1];
++	char side = stargo_side(device);
++	if (side) {
++		// The pier is on the other side of the meridian. X: the coordinates mean nothing yet.
 +		MOUNT_SIDE_OF_PIER_EAST_ITEM->sw.value = side == 'W';
 +		MOUNT_SIDE_OF_PIER_WEST_ITEM->sw.value = side == 'E';
 +		MOUNT_SIDE_OF_PIER_PROPERTY->state = side == 'W' || side == 'E' ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
