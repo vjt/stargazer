@@ -35,7 +35,7 @@ async def main():
         await b.go()
         name = next(n for n, h in await up(b) if h > 30 and n in FAR)
         await search(b, name[:4].upper(), name)
-        await b.press("Vai")
+        await b.vai()
         await i.until(lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") == "Busy", 5, "the departure")
         going = lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") == "Busy" or i.get(M, "MOUNT_TRACKING", "ON")  # or it has arrived, and follows
 
