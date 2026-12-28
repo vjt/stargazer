@@ -10,12 +10,13 @@ set -euo pipefail
 etc=/etc/stargazer own=/etc/stargazer/own run=/run/stargazer-web field=10.42.0.1
 die(){ echo "web-setup: $1" >&2; exit 1; }
 
-# Every machine answers to its own name with .local, by itself. Another name needs a DNS that knows it: on our own network that is us.
+# The address asks nothing of any DNS, and is the same everywhere (22-stargazer-everywhere.network). Every machine also answers to its own name
+# with .local, by itself. Another name needs a DNS that knows it: on our own network that is us.
 host=$(uname -n); host=${host%%.*}; host=${host,,}.local name=
 if [ -s $etc/name ]; then read -r name < $etc/name || [ -n "$name" ]; fi
 name=${name:-$host}
 [[ $name =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "$etc/name: a name in small letters, like telescope.example.org"
-names=DNS:$host; [ "$name" = "$host" ] || names=DNS:$name,$names
+names=DNS:$host,IP:$field; [ "$name" = "$host" ] || names=DNS:$name,$names
 
 hosts=$(sed '/# stargazer$/d' /etc/hosts; [ "$name" = "$host" ] || echo "$field $name # stargazer")
 [ "$hosts" = "$(cat /etc/hosts)" ] || printf '%s\n' "$hosts" > /etc/hosts
@@ -49,4 +50,5 @@ else
 	install -m 644 $own/ca.crt $run/www/ca.crt
 fi
 ln -s "$cert" $run/fullchain.pem; ln -s "$key" $run/privkey.pem
-printf '{"app": "https://%s/app/", "ca": %s}\n' "$name" $ca > $run/www/https.json
+called=$(openssl x509 -in "$cert" -noout -ext subjectAltName | tr ',' '\n' | sed -nE 's/^ *(DNS|IP Address):(.*)$/"\2"/p' | paste -sd,)
+printf '{"names": [%s], "ca": %s}\n' "$called" $ca > $run/www/https.json

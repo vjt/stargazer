@@ -42,8 +42,9 @@ web=/run/stargazer-web own=/etc/stargazer/own me=$(uname -n).local
 over() { ask -o /dev/null -w '%{http_code}' --cacert "$1" --connect-to "::localhost:443" "https://$2/app/"; }
 again() { /usr/lib/stargazer/web-setup 2>/dev/null; nginx -c /usr/share/stargazer/nginx.conf -s reload; sleep 1; }
 ask http://localhost/ca.crt -o /tmp/ca.crt -w '/ca.crt %{http_code} %{content_type}\n'
-echo "https://$me $(over /tmp/ca.crt "$me"), $(ask http://localhost/https.json)"
-[ "$(over /tmp/ca.crt "$me")" = 200 ]
+echo "https://$me $(over /tmp/ca.crt "$me"), https://10.42.0.1 $(over /tmp/ca.crt 10.42.0.1), $(ask http://localhost/https.json)"
+[ "$(over /tmp/ca.crt "$me")$(over /tmp/ca.crt 10.42.0.1)$(over /tmp/ca.crt 10.42.0.2)" = 200200000 ]
+[ "$(ask http://localhost/https.json)" = "{\"names\": [\"$me\",\"10.42.0.1\"], \"ca\": true}" ]
 for f in "$own"/2*.pem; do
     from=$(date -d "$(openssl x509 -in "$f" -noout -startdate | cut -d= -f2)" +%s) to=$(date -d "$(openssl x509 -in "$f" -noout -enddate | cut -d= -f2)" +%s)
     [ $(((to - from) / 86400)) -le 825 ]

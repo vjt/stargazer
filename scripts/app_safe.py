@@ -11,7 +11,7 @@ from app_browser import NETWORK, Phone
 async def main():
     async with Phone(NETWORK) as b:
         await b.call("Page.addScriptToEvaluateOnNewDocument", source="""(() => { const real = window.fetch;
-            window.fetch = (url, o) => url === '/https.json' ? Promise.resolve(new Response(JSON.stringify({ app: 'https://telescope.example.org/app/', ca: !location.hash }))) : real(url, o); })()""")
+            window.fetch = (url, o) => url === '/https.json' ? Promise.resolve(new Response(JSON.stringify({ names: ['telescope.example.org', '10.42.0.1'], ca: !location.hash }))) : real(url, o); })()""")
         trusted = app_browser.URL
         for hash, ways in (("", ["Scarica", "Apri la pagina protetta"]), ("#ours", ["Apri la pagina protetta"])):
             app_browser.URL = "http://gate:8080/app/?" + hash.strip("#") + hash

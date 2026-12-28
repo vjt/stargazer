@@ -41,7 +41,7 @@ let asking = '';         // an order on its way that INDIGO has not taken yet
 let stopFailed = false;
 let question = null;     // what must be asked once: { yes, act } before an order that ends the pictures, { off } before switching off
 let canOff = false;      // the machine on the telescope has a door for it: the simulators have none
-let safe = null;         // where this same app is on https: { app, ca }. Only looked for when this page is not: then a phone gives no GPS
+let safe = null;         // where this same app is on https: { names, ca }, the names of the certificate. Only looked for when this page is not: then a phone gives no GPS
 let offAt = null;        // when it said that it switches itself off, or null
 let clock = null;        // seconds by which INDIGO's machine is ahead of this phone
 let sky = null, skyState = text.loadingSky, following = true, planets = [];
@@ -448,7 +448,7 @@ const pages = {
       const step = (words, ...acts) => h('section', {}, words, acts.length && h('div', {}, ...acts));
       return h('div', { className: 'rows' }, step(text.safe.why),
         safe.ca && step(text.safe.get, to(text.safe.getIt, '/ca.crt')), safe.ca && step(text.safe.install), safe.ca && step(text.safe.trust),
-        step(safe.ca ? text.safe.then : text.safe.go, to(text.safe.open, safe.app, true)));
+        step(safe.ca ? text.safe.then : text.safe.go, to(text.safe.open, `https://${safe.names.includes(location.hostname) ? location.hostname : safe.names[0]}/app/`, true)));
     },
   },
   menu: {

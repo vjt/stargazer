@@ -47,10 +47,14 @@ and sees no device until the drivers of the real ones are in the package. The sa
 | Where | What |
 |---|---|
 | `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
-| `/etc/stargazer/name` | one line, the name of the telescope: `telescope.example.org`. It means `10.42.0.1`, an address that the machine has everywhere. On its own network it is the DNS that knows the name, but a phone with the mobile network on may ask that one: give the name that address in a public DNS. At home one route on the router leads there, `10.42.0.1/32` by way of the address that the machine has at home; in a VPN towards home put `10.42.0.0/16`, not the single address, or the phone goes home for it while it stands next to the telescope. Without this file only `<hostname>.local`, which phones find by themselves on the same network |
+| `/etc/stargazer/name` | optional, one line: one more name for the telescope, `telescope.example.org`, in its certificate and in the DNS of its own network. Elsewhere it is up to your DNS |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
 | `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
+
+**The address is always `https://10.42.0.1/app/`**: on the machine's own network, where a name would need a DNS that a phone may not ask, and at home, with one route on the router: `10.42.0.1/32` by way of the address
+that the machine has there. In a VPN towards home put `10.42.0.0/16`, not the single address, or the phone goes home for it while it stands next to the telescope. Without the route, at home it is
+`https://<hostname>.local/app/`, which phones find by themselves on the same network.
 
 **https.** A phone gives its position only to a page on https with a certificate that it trusts, and in a field there is nobody to ask for one. So the machine makes an authority of its own the first time,
 signs with it the certificates of the next ten years, and throws its key away: who trusts it trusts the names of this telescope and nothing else. On http the app says how to put it on the phone (once), at
