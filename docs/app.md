@@ -44,10 +44,18 @@ A mirror is shown only when it is whole.
 An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first stop what runs.
 
 **By hand.** An arrow moves the telescope as long as a finger is on it. The finger that goes up, another page, a phone that is put away: each of them ends it, and if the mount does not say within a second that it stands
-still, the page sends the STOP of the movement. Only the two slow speeds are there, because of the one end that the page cannot give: when the WiFi is lost INDIGO stops the mount after 6 or 7 seconds. The arrows are off
-when the telescope is parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
-A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) presses the same arrows with its cross while they are on the page, with the same limits; its second button (B, or the circle) is STOP on every page. A
-controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it. Tried with a made-up controller only.
+still, the page sends the STOP of the movement. The end that the page cannot give, when the phone goes away, comes from a brake beside INDIGO (`drivers/aux_brake`): the page tells it every 0.2 s that the finger is still there, and 0.8 s after
+the last time it releases both axes. On the simulators, with the line cut under a finger, the movement ended after 0.6 to 0.7 s; before it was 6 to 7. Without the brake the app offers only the two slow speeds. The arrows are off when the telescope is
+parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
+
+A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) does the same on every page, with the same limits. The cross presses the arrows, the shoulders change the speed; the left stick moves eight ways, faster
+the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
+Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a made-up one. Two things of the iPhone, READ in WebKit and seen on it: it listens to the controller only for a page that keeps asking, and gives it only to a page that has been touched
+since one came back to it. The second cannot be asked for: the page says "Tocca qui".
+
+**A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
+down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
+it asks once, because a wrong answer sends every later goto to a wrong place.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").

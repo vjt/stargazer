@@ -1,11 +1,11 @@
 // INDIGO as the page needs it: a mirror of its properties, and one connection that comes back by itself.
 // The messages are in docs/protocol.md.
 
-export const MOUNT = 'Mount Agent', GUIDER = 'Guider Agent', IMAGER = 'Imager Agent';
+export const MOUNT = 'Mount Agent', GUIDER = 'Guider Agent', IMAGER = 'Imager Agent', BRAKE = 'Brake';
 const AGENTS = [MOUNT, GUIDER, IMAGER];
 const [ABORT, ...OTHERS] = AGENTS.map(agent => order(agent, 'AGENT_ABORT_PROCESS', { ABORT: true }));
 const STILL = order(MOUNT, 'MOUNT_TRACKING', { OFF: true });  // without it a mount that is stopped goes on after the stars
-const STATE = AGENTS.map(device => JSON.stringify({ getProperties: { version: 512, client: 'app', device } }));
+const STATE = [...AGENTS, BRAKE].map(device => JSON.stringify({ getProperties: { version: 512, client: 'app', device } }));
 const HELLO = JSON.stringify({ getProperties: { version: 512, client: 'app', device: 'Server', name: 'INFO' } });
 
 export function order(device, name, items) {

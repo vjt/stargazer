@@ -4,7 +4,7 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
-**So far it has only commanded simulators.** No true mount, no true camera, no night under the sky. INDIGO goes where it is told, into the ground and to the Sun too: only our page refuses that.
+**It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: only our page refuses that.
 
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
 - [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
@@ -49,7 +49,7 @@ has set yet takes the time of the phone.
 
 | Where | What |
 |---|---|
-| `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators. In the package there are also `indigo_mount_lx200` (StarGO and other mounts that speak LX200), `indigo_ccd_ptp` (Canon; compiled here, with a patch for a camera without a card) and `indigo_ccd_qhy5l`, ours (QHY5L-II-M and PoleMaster, source in `drivers/`) |
+| `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators. In the package there are also `indigo_mount_lx200` (StarGO and other mounts that speak LX200; compiled here, with a patch for a StarGO that does not know where it looks), `indigo_ccd_ptp` (Canon; compiled here, with a patch for a camera without a card) and `indigo_ccd_qhy5l`, ours (QHY5L-II-M and PoleMaster, source in `drivers/`) |
 | `/etc/stargazer/name` | optional, one line: one more name for the telescope, `telescope.example.org`, in its certificate and in the DNS of its own network. Elsewhere it is up to your DNS |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
@@ -94,7 +94,7 @@ location / {
 The gate refuses a WebSocket (403) when the page that opens it comes from another host: INDIGO itself does not check. **There is no password anywhere yet**:
 who reaches the port commands everything, and can delete files.
 
-One thing gets worse behind a second nginx. The gate notices in about 7 seconds that a phone has vanished (WiFi lost), and INDIGO then stops a movement by hand.
+One thing gets worse behind a second nginx. The gate notices in about 7 seconds that a phone has vanished (WiFi lost), and INDIGO then stops a movement by hand (one of our app has ended long before, by its own brake).
 Behind another nginx the gate only sees that nginx, and Linux gives up on a silent phone after many minutes. Until our app has its own dead-man's switch,
 do not hold the arrows of INDIGO's page on a real mount that way.
 

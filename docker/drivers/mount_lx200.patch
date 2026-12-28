@@ -1,0 +1,67 @@
+diff --git a/indigo_drivers/mount_lx200/indigo_mount_lx200.c b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
+index cccbb04..9a8c17f 100644
+--- a/indigo_drivers/mount_lx200/indigo_mount_lx200.c
++++ b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
+@@ -1147,6 +1147,7 @@ static bool meade_get_site(indigo_device *device, double *latitude, double *long
+ 	return true;
+ }
+ 
++static long stargo_lst(double longitude);
+ static void stargo_sync_lst(indigo_device *device, double longitude);
+ 
+ static bool meade_set_site(indigo_device *device, double latitude, double longitude, double elevation) {
+@@ -2325,6 +2326,13 @@ static bool meade_home_set(indigo_device *device) {
+ 	if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
+ 		return meade_no_reply_command(device, ":hS#");
+ 	}
++	if (MOUNT_TYPE_STARGO_ITEM->sw.value) {
++		// The home of a StarGO is the pole with the counterweights down. The sidereal time tells it the hour angle there.
++		long seconds = stargo_lst(MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value);
++		bool result = meade_command(device, ":X31%02ld%02ld%02ld#", seconds / 3600, seconds / 60 % 60, seconds % 60);
++		INDIGO_DRIVER_LOG(DRIVER_NAME, "StarGO home: '%s'", PRIVATE_DATA->response);
++		return result && *PRIVATE_DATA->response != 0;
++	}
+ 	return false;
+ }
+ 
+@@ -2971,16 +2979,23 @@ static void meade_update_gemini_state(indigo_device *device) {
+ 
+ // A StarGO has no calendar and no clock command; it keeps the local sidereal time, which
+ // :X32HHMMSS# sets, and the longitude it computes the sidereal time on from.
+-static void stargo_sync_lst(indigo_device *device, double longitude) {
++static long stargo_lst(double longitude) {
+ 	time_t utc = time(NULL);
+ 	double lst = indigo_lst(&utc, longitude);
+-	long seconds = ((long)llround(lst * 3600.0) % 86400L + 86400L) % 86400L;
++	return ((long)llround(lst * 3600.0) % 86400L + 86400L) % 86400L;
++}
++
++static void stargo_sync_lst(indigo_device *device, double longitude) {
++	long seconds = stargo_lst(longitude);
+ 	meade_no_reply_command(device, ":X32%02ld%02ld%02ld#", seconds / 3600, seconds / 60 % 60, seconds % 60);
+ 	PRIVATE_DATA->stargo_lst_synced = indigo_monotonic_time();
+ }
+ 
+ static void meade_init_stargo_mount(indigo_device *device) {
+ 	MOUNT_HOME_PROPERTY->hidden = false;
++	MOUNT_HOME_SET_PROPERTY->hidden = false;
++	MOUNT_HOME_SET_PROPERTY->count = 1;
++	MOUNT_SIDE_OF_PIER_PROPERTY->hidden = false;
+ 	MOUNT_INFO_PROPERTY->count = 2;
+ 	strcpy(MOUNT_INFO_VENDOR_ITEM->text.value, "Avalon");
+ 	strcpy(MOUNT_INFO_MODEL_ITEM->text.value, "Avalon StarGO");
+@@ -3014,6 +3029,14 @@ static void meade_update_stargo_state(indigo_device *device) {
+ 		// Each StarGO motor has its own status digit; RA tracking also continues during DEC motion (m15).
+ 		PRIVATE_DATA->tracking = PRIVATE_DATA->response[1] == '1';
+ 	}
++	if (meade_command(device, ":X39#")) {
++		// The side of the meridian the telescope points to, so the pier is on the other one. X: it has not been told yet
++		// where it points, by a sync or at home, and its coordinates mean nothing.
++		char side = PRIVATE_DATA->response[1];
++		MOUNT_SIDE_OF_PIER_EAST_ITEM->sw.value = side == 'W';
++		MOUNT_SIDE_OF_PIER_WEST_ITEM->sw.value = side == 'E';
++		MOUNT_SIDE_OF_PIER_PROPERTY->state = side == 'W' || side == 'E' ? INDIGO_OK_STATE : INDIGO_IDLE_STATE;
++	}
+ 	if (meade_command(device, ":X38#")) {
+ 		switch (PRIVATE_DATA->response[1]) {
+ 			case '2':

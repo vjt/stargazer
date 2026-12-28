@@ -2,7 +2,7 @@
 #
 # The apt repository of INDIGO is not signed, so nothing here can prove who
 # built the package. The checksum only fixes the bytes. See docs/findings.md.
-FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS indigo
 
 ARG INDIGO_VERSION=3.0-12
 ARG INDIGO_SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71
@@ -28,6 +28,14 @@ RUN set -eu; \
     ldconfig; \
     ! ldd /usr/bin/indigo_server | grep 'not found'
 
+# The brake of the movements by hand is ours: the package compiles the same file (packaging/build.sh).
+FROM indigo AS brake
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+COPY drivers/aux_brake /brake
+RUN gcc -std=gnu11 -O2 -s -fPIC -shared -w -DINDIGO_LINUX -I/usr/include/indigo /brake/*.c -o /indigo_aux_brake.so -lindigo -Wl,--allow-shlib-undefined
+
+FROM indigo
+COPY --from=brake /indigo_aux_brake.so /usr/lib/
 RUN useradd --uid 10001 --create-home --home-dir /home/indigo --shell /usr/sbin/nologin indigo
 USER 10001:10001
 ENV HOME=/home/indigo

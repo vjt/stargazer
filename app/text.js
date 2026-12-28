@@ -105,11 +105,30 @@ export const text = {
     stopped: 'Non guida più, e le foto vanno avanti.',
   },
 
+  // a mount that has just been switched on does not know where it looks
+  lost: {
+    ask: 'Dove guarda?', askText: 'La montatura non lo sa: appena accesa è sempre così.',
+    home: 'Al polo, pesi in basso', star: 'Su una stella', skip: 'Salta',
+    findStar: 'Quale stella?', findStarText: 'Tocca nel cielo quella che hai al centro, o cercala.',
+    skipped: 'Non sa dove guarda', skippedText: 'Lo muovi tu, con le frecce o col pad. Da solo non può andare da nessuna parte, e non può evitare il Sole: puntalo lì solo col filtro davanti, anche al cercatore.',
+    tell: 'Dille dove guarda', failed: 'Non l’ha imparato. Riprova.',
+  },
+  // telling the mount which star it looks at
+  align: {
+    open: 'È già qui',
+    ask: name => `${name} è al centro?`,
+    askText: 'La montatura imparerà da qui dove guarda. Se non è quella stella, da adesso andrà nei posti sbagliati.',
+    yes: 'Sì, è al centro', no: 'Non ancora',
+    failed: 'Non l’ha imparato: il telescopio non ha accettato l’ordine.',
+  },
+
   // moving by hand
   move: {
     open: 'Sposta', hold: 'Tieni premuta una freccia', north: 'Nord', south: 'Sud', east: 'Est', west: 'Ovest',
-    pad: 'Col pad: la croce muove, L1 e R1 cambiano velocità, cerchio (o B) è lo STOP.',
-    speed: 'Velocità', GUIDE: 'Pianissimo', CENTERING: 'Piano',
+    pad: 'Col pad: la levetta muove, più la inclini più va forte. Anche la croce, con L1 che rallenta e R1 che accelera. Cerchio (o B) è lo STOP.',
+    speed: 'Velocità, da pianissimo a tutta', now: (n, all) => `Velocità ${n} di ${all}`,
+    follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
+    deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
     parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',
   },

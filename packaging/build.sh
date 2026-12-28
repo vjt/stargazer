@@ -15,8 +15,7 @@ esac
 # The server, its two libraries, the agents, the simulators, and the drivers of real devices that were read before (docs/findings.md).
 FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
-    lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so
-    lib/indigo_mount_lx200.so"
+    lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so"
 # What two QHY cameras are given by udev each time they are plugged in: without it they are not cameras yet.
 FIRMWARE="QHY5II.HEX POLEMASTER.HEX"
 
@@ -35,7 +34,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/indigo/bin" "$root/usr/lib/stargazer/indigo/lib"
 dpkg-deb -x "$deb" "$work/indigo"
 for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
-# Compiled here, against the INDIGO of that package: its driver of the Canon with a patch (docker/drivers), and ours.
+# Compiled here, against the INDIGO of that package: its drivers of the Canon and of the StarGO with a patch (docker/drivers), and ours.
 docker build -q -t stargazer-drivers docker/drivers >/dev/null
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers:/drivers/ours:ro" -v "$work/indigo/usr:/indigo:ro" -v "$root/usr/lib/stargazer/indigo/lib:/out" stargazer-drivers sh -euc '
     for d in indigo_drivers/* ours/*; do

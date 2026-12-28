@@ -29,6 +29,7 @@ function stop(event) {
   $('stop').classList.add('sent');
   setTimeout(() => $('stop').classList.remove('sent'), 400);
   indigo.until(() => !mount().moving && !mount().tracking && !guide.now().running, 5).then(good => { stopFailed = !good; draw(); });
+  hand.drop();
 }
 
 // ---- what is remembered on this phone
@@ -44,6 +45,7 @@ let question = null;     // what must be asked once: { yes, act } before an orde
 let canOff = false;      // the machine on the telescope has a door for it: the simulators have none
 let safe = null;         // where this same app is on https: { names, ca }, the names of the certificate. Only looked for when this page is not: then a phone gives no GPS
 let offAt = null;        // when it said that it switches itself off, or null
+let lost = '';            // what he answered about a mount that does not know where it looks: 'star', 'skip', or nothing yet
 let clock = null;        // seconds by which INDIGO's machine is ahead of this phone
 let sky = null, skyState = text.loadingSky, following = true, planets = [];
 
@@ -56,13 +58,15 @@ function mount() {
   const list = Object.entries(m().items('FILTER_MOUNT_LIST')).filter(([name]) => name !== 'NONE');
   const place = m().items('MOUNT_EQUATORIAL_COORDINATES');
   const connected = indigo.live && list.some(([, i]) => i.value) && m().state('FILTER_MOUNT_LIST') === 'Ok' && Boolean(place.RA);
+  // Some mounts say on which side of the pier they are, and none when nobody has told them where they look.
+  const side = m().items('MOUNT_SIDE_OF_PIER'), known = connected && (!side.EAST || side.EAST.value || side.WEST.value);
   const moving = connected && ['AGENT_START_PROCESS', 'MOUNT_EQUATORIAL_COORDINATES', 'MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => m().state(name) === 'Busy');
   const parkedOrParking = connected && m().value('MOUNT_PARK', 'PARKED');
   return {
-    connected, moving, mounts: list.map(([name, i]) => ({ name, chosen: i.value })),
+    connected, known, moving, byHand: moving && !parkedOrParking && m().state('AGENT_START_PROCESS') !== 'Busy', mounts: list.map(([name, i]) => ({ name, chosen: i.value })),
     parking: moving && parkedOrParking, parked: !moving && parkedOrParking,
     tracking: connected && m().value('MOUNT_TRACKING', 'ON'),
-    at: connected ? spot(place, 'value') : null, goal: connected ? spot(place, 'target') : null,
+    at: known ? spot(place, 'value') : null, goal: connected ? spot(place, 'target') : null,
   };
 }
 
@@ -145,6 +149,21 @@ async function go(target, sure) {
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
   }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
 }
+
+// The mount does not know where it looks when it is switched on: he brings it on a star by hand, and tells it which one.
+function align(star) {
+  question = null;
+  stopFailed = false;
+  save({ goal: star });
+  return ask(text.asking, () => {
+    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec });
+    indigo.change('AGENT_START_PROCESS', { SYNC: true });
+  }, () => m().state('AGENT_START_PROCESS') === 'Ok' && same(mount().at, star), 5, text.align.failed)
+    .then(good => good && indigo.change('MOUNT_TRACKING', { ON: true }));
+}
+
+// The other way: he has turned it to the pole with the weights down, where every evening begins.
+const home = () => ask(text.asking, () => indigo.change('MOUNT_HOME_SET', { CURRENT: true }), () => mount().known && m().state('MOUNT_HOME_SET') === 'Ok', 5, text.lost.failed);
 
 async function park(sure) {
   open(null);
@@ -253,13 +272,14 @@ function alarmWords(now) {
   if (indigo.stopping !== null && !indigo.live) return text.alarm.stopWaiting;
   if (indigo.stopping !== null && performance.now() - indigo.stopping > 500) return text.alarm.stopSent;
   if (stopFailed && (now.moving || now.tracking)) return text.alarm.stopFailed;
-  const low = now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), saved.lowest);
+  const low = now.known && now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), saved.lowest);
   if (low && low - Date.now() < WARNING * 60000) return text.alarm.low(low, saved.lowest);
   if (photos.now().failed) return text.pictures.alarm;
   if (guide.now().gone) return text.guide.gone;
   if (guide.now().broke && photos.now().running) return text.guide.stopped;
   if (guide.now().lost && page !== 'guide') return text.guide.alarm;
   if (indigo.live && clock !== null && Math.abs(clock) > 5) return text.alarm.clock(clock);
+  if (indigo.live && hand.deaf()) return text.move.deaf;
   return '';
 }
 
@@ -280,20 +300,36 @@ function card(now) {
     const { yes, act } = question, { frame, frames } = photos.now();
     return { title: text.pictures.lose, lines: [text.pictures.loseText(frame, frames)], acts: [[yes, act], [text.pictures.stay, () => { question = null; draw(); }, true]] };
   }
-  if (now.moving && (!chosen || same(chosen, now.goal))) {
+  if (!now.connected) lost = '';
+  if (!now.known && !lost && !now.moving) {
+    return { title: text.lost.ask, lines: [text.lost.askText], acts: [
+      ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, home, true]] : []),
+      [text.lost.star, () => { lost = 'star'; draw(); }], [text.lost.skip, () => { lost = 'skip'; draw(); }]] };
+  }
+  if (question?.align && !now.moving && !now.parked) {
+    const star = question.align;
+    return { title: text.align.ask(title(star)), lines: [text.align.askText], acts: [[text.align.yes, () => align(star)], [text.align.no, () => { question = null; draw(); }, true]] };
+  }
+  if (now.byHand && !chosen) return { title: text.move.byHand, lines: [note ? '' : now.known ? heightWords(now.at) : ''], acts: work };
+  if (now.moving && !now.byHand && (!chosen || same(chosen, now.goal))) {
     return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: text.degrees(distance(now.at, now.goal)) };
   }
-  const short = !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
+  const short = now.known && !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
     && text.stoppedShort(distance(now.at, now.goal));
   if (chosen) {
     const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), no = refusal(chosen, site(), new Date(), saved.lowest);
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended()],
-      acts: there && now.tracking ? work : no ? [] : [[asking || text.go, () => go(chosen), true]],
+      acts: there && now.tracking ? work : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []),
+        ...(now.moving || now.parked || busyWords() ? [] : [[text.align.open, () => { question = { align: chosen }; draw(); }, !now.known]])],
     };
   }
   if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? work : [] };
+  if (!now.known) {
+    return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
+      : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
+  }
   if (short) return { over: short, title: title(saved.goal), lines: [text.startText] };
   return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
 }
@@ -464,12 +500,12 @@ const pages = {
   menu: {
     what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
     build: () => {
-      const { connected, parked, mounts } = mount(), here = site();
+      const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
       const lowest = by => () => save({ lowest: Math.min(60, Math.max(0, saved.lowest + by)) });
       return h('div', { className: 'rows' },
-        connected && !parked && h('section', {}, button(text.park, () => park(), 'main')),
+        connected && known && !parked && h('section', {}, button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
           ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),

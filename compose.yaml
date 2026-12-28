@@ -20,6 +20,7 @@ services:
       - --enable-info
       - indigo_mount_simulator
       - indigo_ccd_simulator
+      - indigo_aux_brake
       - indigo_agent_mount
       - indigo_agent_guider
       - indigo_agent_imager

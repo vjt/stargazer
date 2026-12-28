@@ -123,7 +123,7 @@ MEASURED:
 | WiFi gone, behind a plain nginx | **88 s, 26 degrees** at the "find" speed |
 | WiFi gone, behind our gate (`tcp_retries2` = 3) | 7 s, 2 degrees (three times) |
 
-  Seven seconds are still too many with a tube near the tripod. This needs a dead-man's switch of ours. Until there is one, the app moves by hand only at the two slow speeds.
+  Seven seconds are too many with a tube near the tripod: a real StarGO at its full speed made 12.6 degrees with the finger down for 3.4 s. So there is a brake of ours beside INDIGO (`drivers/aux_brake`, see `app.md`): 0.6 to 0.7 s, on the simulators.
 
   On the EAGLE CORE, with the mount connected and standing still: the connection of a phone out of reach was given up after 135 s with Linux's own setting, after 4.0 and 7.3 s with `tcp_retries2` = 3. The package brings this setting
   (`sysctl.d/60-stargazer.conf`); it counts for all the connections of the machine, because nginx has none of its own.
@@ -248,6 +248,12 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - STOP is `:Q#`; tracking on and off are `:X122#` and `:X120#`. Whether `:Q#` alone stops the tracking of a real StarGO is to be measured first.
 - When the driver disconnects it sends `:Q#`. When INDIGO dies it sends nothing.
 - The limits and the meridian flip are left as they are set in the controller.
+- **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
+  gotos at once (why, the driver does not say), and the tracking was on afterwards. Our patch
+  (`docker/drivers/mount_lx200.patch`) asks at every poll, and gives the home of the StarGO (`:X31` with the sidereal time: the pole, with the counterweights down) to `MOUNT_HOME_SET`. MEASURED on the mount: `PX#`. On a simulated one only: that a
+  home or a sync ends it.
+- By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
+  gives a new speed only to the next movement: the app orders the running one again.
 
 **Canon 6D**
 
@@ -301,7 +307,7 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
 
 ## What was not tried
 
-- The mount in movement, and stars: every picture was taken with the lid on. The arrows of the app moved only simulated mounts.
+- Gotos, tracking and parking of the mount, and stars: every picture was taken with the lid on.
 - Pictures on the card of the Canon.
 - The package for i386.
 - A real phone, Safari, a real WiFi.

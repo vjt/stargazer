@@ -5,7 +5,7 @@ After=network.target systemd-modules-load.service
 
 [Service]
 EnvironmentFile=/etc/stargazer/indigo.conf
-ExecStart=/usr/lib/stargazer/indigo/bin/indigo_server --disable-bonjour --enable-info $DRIVERS indigo_agent_mount indigo_agent_guider indigo_agent_imager indigo_agent_scripting indigo_agent_config
+ExecStart=/usr/lib/stargazer/indigo/bin/indigo_server --disable-bonjour --enable-info $DRIVERS indigo_aux_brake indigo_agent_mount indigo_agent_guider indigo_agent_imager indigo_agent_scripting indigo_agent_config
 # The app counts the seconds until the current may be cut: nobody makes the machine wait.
 TimeoutStopSec=5
 Restart=always

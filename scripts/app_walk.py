@@ -55,7 +55,7 @@ async def search(b, word, name):
 async def up(b):
     """The app's own list of what is worth a look now: [[name, height], ...]"""
     await b.press("Cerca")
-    names = await b.js("[...document.querySelectorAll('.list button')].map(e => [e.innerText.split('\\n')[0], parseInt(e.querySelector('.up').innerText)])")
+    names = await b.js("[...document.querySelectorAll('.list button')].map(e => [e.innerText.split('\\n')[0], parseInt(e.querySelector('.up').innerText) || 0])")
     await b.press("Chiudi")
     return names
 
@@ -404,7 +404,7 @@ async def hand(i, b):
         return x, y
 
     lift = lambda: b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
-    for speed in ("Pianissimo", "Piano"):
+    for speed in ("1", "2", "3"):
         await b.press(speed)
         for label, item in (("Nord", "NORTH"), ("Sud", "SOUTH"), ("Est", "EAST"), ("Ovest", "WEST")):
             a = where()
@@ -412,7 +412,7 @@ async def hand(i, b):
             assert moves() == [item], moves()
             await b.until(f"document.querySelector('.pad .held')?.innerText === {label!r}", 5)
             await asyncio.sleep(1.5)
-            if speed == "Piano" and label == "Nord":
+            if speed == "2" and label == "Nord":
                 await b.picture("app-60-move")
             up_ = time.monotonic()
             await lift()
@@ -422,7 +422,7 @@ async def hand(i, b):
             z = where()
             await asyncio.sleep(1.2)
             assert math.dist(z, where()) < 0.003, "it still moves"
-            print(f"{speed}, {label}: {(z[0] - a[0]) * 60:+.1f}' of right ascension, {(z[1] - a[1]) * 60:+.1f}' of declination; it ended {took * 1000:.0f} ms after the finger")
+            print(f"speed {speed}, {label}: {(z[0] - a[0]) * 60:+.1f}' of right ascension, {(z[1] - a[1]) * 60:+.1f}' of declination; it ended {took * 1000:.0f} ms after the finger")
     # what takes the finger away without lifting it: another page, a phone that sleeps, the line
     await down("Nord")
     await b.js("(Object.defineProperty(document, 'hidden', { value: true, configurable: true }), document.dispatchEvent(new Event('visibilitychange')))")
@@ -448,12 +448,13 @@ async def hand(i, b):
     print("STOP with a finger on an arrow:", await b.words())
 
     # a game controller: this browser has none, so it is told of one
-    await b.js("""globalThis.pad = { connected: true, mapping: 'standard', buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
-        navigator.getGamepads = () => [null, globalThis.pad]; dispatchEvent(new Event('gamepadconnected')); 0""")
+    await b.js("""globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+        navigator.getGamepads = () => [null, globalThis.pad]; 0""")
     button = lambda n, on: b.js(f"pad.buttons[{n}].pressed = {json.dumps(on)}; 0")
     await b.until("document.querySelector('.verdict').innerText.includes('Col pad')", 5)
     await b.picture("app-61-pad")
-    for n, speed, item in ((4, "GUIDE", "NORTH"), (5, "CENTERING", "SOUTH"), (4, "GUIDE", "EAST"), (5, "CENTERING", "WEST")):
+    await b.press("2")
+    for n, speed, item in ((4, "GUIDE", "NORTH"), (5, "CENTERING", "SOUTH"), (5, "FIND", "EAST"), (5, "MAX", "WEST"), (5, "MAX", "SOUTH"), (4, "FIND", "NORTH"), (4, "CENTERING", "EAST")):
         await button(n, True)
         await b.until(f"JSON.parse(localStorage.stargazer).speed === '{speed}'", 5)
         await button(n, False)
@@ -463,33 +464,89 @@ async def hand(i, b):
         assert i.get(M, "MOUNT_SLEW_RATE", speed), speed
         await button(cross, False)
         await i.until(lambda: not moves(), 5, f"{item} to end")
-    print("the cross of the pad moves all four ways, at both speeds")
+    print("the cross of the pad moves all four ways, at the four speeds")
+    stick = lambda x, y: b.js(f"pad.axes[0] = {x}; pad.axes[1] = {y}; 0")
+    for x, y, speed, items in ((0.05, -0.1, None, []), (0, -0.3, "GUIDE", ["NORTH"]), (0, -0.5, "CENTERING", ["NORTH"]), (0, -1, "MAX", ["NORTH"]), (0.7, -0.7, "MAX", ["NORTH", "WEST"]),
+                               (1, 0.1, "MAX", ["WEST"]), (-0.7, 0, "FIND", ["EAST"]), (-0.3, 0.3, "CENTERING", ["EAST", "SOUTH"]), (0, 0, None, [])):
+        await stick(x, y)
+        await i.until(lambda: sorted(moves()) == items and (not speed or i.get(M, "MOUNT_SLEW_RATE", speed)), 5, f"the stick at {x}, {y}: {items}, but {moves()}")
+    print("the stick moves eight ways, faster the further it leans")
+    await stick(0, -1)
+    await i.until(lambda: moves(), 5, "the stick to move")
+    await button(1, True)
+    await i.until(lambda: not moves(), 5, "the STOP")
+    await button(1, False)
+    for k in range(20):
+        await stick(0, -1 + k % 2 * 0.6)
+        await asyncio.sleep(0.05)
+        assert not moves(), "a stick that was not let go moves it again after STOP"
+    await stick(0, 0)
+    await asyncio.sleep(0.2)
+    await stick(0, 1)
+    await i.until(lambda: moves() == ["SOUTH"], 5, "the stick to move again")
+    await stick(0, 0)
+    await i.until(lambda: not moves(), 5, "the end")
+    print("after STOP it must be let go first")
+    await b.js("globalThis.kept = WebSocket.prototype.send; WebSocket.prototype.send = () => {}; 0")  # the phone thinks that it speaks
+    await b.js("WebSocket.prototype.send = kept; 0")
     await button(12, True)
     await i.until(lambda: moves(), 5, "the pad to move")
     await b.js("pad = null; 0")
     print("the pad is lost: it ended after", round(await i.until(lambda: not moves(), 5, "the end") - time.monotonic(), 2), "s")
-    await b.js("globalThis.pad = { connected: true, mapping: 'standard', buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; dispatchEvent(new Event('gamepadconnected')); 0")
+    await b.js("globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; 0")
     await button(12, True)
     await i.until(lambda: moves(), 5, "the pad to move")
+    await button(12, False)
+    await i.until(lambda: not moves(), 5, "the end")
     await b.press("Chiudi")
-    await i.until(lambda: not moves(), 5, "the end with the page")
-    await button(12, False)
     await button(12, True)
-    await asyncio.sleep(1)
-    assert not moves(), "it moves without its page"
+    await i.until(lambda: moves(), 5, "the pad to move without the page of the arrows")
     await button(12, False)
+    await i.until(lambda: not moves(), 5, "the end")
+    await button(4, True)
+    await b.until("document.querySelector('#words').innerText.includes('Velocità 1 di 4')", 5)
+    await button(4, False)
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await i.until(lambda: i.get(M, "MOUNT_TRACKING", "ON"), 5, "the tracking")
     await button(1, True)
     await i.until(lambda: not i.get(M, "MOUNT_TRACKING", "ON"), 5, "the STOP of the pad")
     await button(1, False)
-    print("without the page the cross does nothing, and B is STOP")
+    print("without the page of the arrows the cross moves too, L1 says the speed, and B is STOP")
     await b.press("Altro")
     await b.press("Parcheggia")
     await state(b, "Parcheggiato", 40)
 
 
-PARTS = {"way": way, "hand": hand, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+# He has brought the telescope on a star by hand, and says which one: nothing moves, and the mount believes him.
+async def align(i, b):
+    await calm(i)
+    await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
+    await i.until(lambda: i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok", 10, "the mount to leave its park")
+    await i.change(M, "MOUNT_TRACKING", {"ON": True})
+    await i.until(lambda: i.get(M, "MOUNT_TRACKING", "ON"), 5, "the tracking")
+    await b.go()
+    await b.until("document.querySelector('#state').innerText === 'Segue le stelle'", 10)
+    names = [n for n, h in await up(b) if h > 25 and n in FAR]
+    await search(b, names[0].split()[-1].upper()[:5], names[0])
+    before = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA"), i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
+    await b.press("È già qui")
+    await b.until("document.querySelector('#card h1').innerText.endsWith('è al centro?')", 3)
+    await b.picture("app-62-align")
+    print("asked once:", await b.words())
+    await b.press("Non ancora")
+    await b.until(f"document.querySelector('#card h1').innerText === {names[0]!r}", 3)
+    await asyncio.sleep(1)
+    assert before == (i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA"), i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")), "it learned without a yes"
+    await b.press("È già qui")
+    began = time.monotonic()
+    await b.press("Sì, è al centro")
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 10)
+    print(f"learned after {time.monotonic() - began:.1f} s, from {before}:", await b.words())
+    assert i.state(M, "AGENT_START_PROCESS") == "Ok"
+    await b.picture("app-63-aligned")
+
+
+PARTS = {"way": way, "hand": hand, "align": align, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
 
 
 async def main():

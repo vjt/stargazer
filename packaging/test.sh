@@ -29,7 +29,7 @@ n=0; until ask -f -o /dev/null http://localhost/mng.html; do
     n=$((n + 1)); [ $n -lt 60 ] || { echo "INDIGO does not answer"; cat /tmp/indigo.log; exit 1; }; sleep 1
 done
 echo "INDIGO answers after $n s"
-for d in $real; do grep -o "Driver $d .* loaded" /tmp/indigo.log || { echo "$d does not load"; cat /tmp/indigo.log; exit 1; }; done
+for d in $real indigo_aux_brake; do grep -o "Driver $d .* loaded" /tmp/indigo.log || { echo "$d does not load"; cat /tmp/indigo.log; exit 1; }; done
 for f in "" main.js sky/stellarium-web-engine.wasm; do
     code=$(ask -o /dev/null -w '%{http_code}' "http://localhost/app/$f"); echo "/app/$f $code"
     [ "$code" = 200 ]

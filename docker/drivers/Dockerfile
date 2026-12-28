@@ -1,4 +1,4 @@
-# The compilers for the INDIGO drivers that packaging/build.sh makes, for both processors, and the source of the one that is not ours.
+# The compilers for the INDIGO drivers that packaging/build.sh makes, for both processors, and the source of those that are not ours.
 FROM debian:trixie-slim
 RUN dpkg --add-architecture armhf && dpkg --add-architecture arm64 && apt-get -qq update \
  && apt-get -qq install -y --no-install-recommends binutils gcc-arm-linux-gnueabihf gcc-aarch64-linux-gnu \
@@ -8,9 +8,10 @@ RUN dpkg --add-architecture armhf && dpkg --add-architecture arm64 && apt-get -q
 ARG COMMIT=85730cbd58c90c62eff2712761515ba3e3a56e49
 WORKDIR /drivers
 RUN git init -q . \
- && git sparse-checkout set --no-cone /indigo_drivers/ccd_ptp/ \
+ && git sparse-checkout set --no-cone /indigo_drivers/ccd_ptp/ /indigo_drivers/mount_lx200/*.c /indigo_drivers/mount_lx200/*.h \
  && git fetch -q --depth 1 --filter=blob:none https://github.com/indigo-astronomy/indigo.git "$COMMIT" \
  && git -c remote.origin.url=https://github.com/indigo-astronomy/indigo.git -c remote.origin.promisor=true checkout -q FETCH_HEAD
 # A Canon without a card offered to write on it, and then the pictures were lost.
-COPY ccd_ptp.patch /
-RUN git apply /ccd_ptp.patch
+# A StarGO that has just been switched on does not know where it looks: now it says so, and can be told that it is at its home.
+COPY ccd_ptp.patch mount_lx200.patch /
+RUN git apply /ccd_ptp.patch /mount_lx200.patch

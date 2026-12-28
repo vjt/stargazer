@@ -1,61 +1,105 @@
-// Moving by hand, for the last bit: an arrow moves the telescope as long as a finger is on it. Whatever ends the finger ends the
-// movement: the finger that goes up, another page, a phone that sleeps. When the connection goes away INDIGO stops the mount
-// by itself, a few seconds later (docs/findings.md): that is why only the two slow speeds of the mount are here.
-// A game controller that is paired with the phone presses the same arrows, while they are on the page. Its B, a circle on some, is STOP everywhere.
-import { MOUNT, order } from './indigo.js';
+// Moving by hand: an arrow moves the telescope as long as a finger is on it. Whatever ends the finger ends the movement: the finger
+// that goes up, another page, a phone that sleeps. For a phone that goes away there is a brake beside INDIGO (drivers/aux_brake): it
+// ends the movement when we do not say, again and again, that the finger is still there. Without it only the two slow speeds are here.
+// A game controller that is paired with the phone moves it too, whatever page is open: its cross as the arrows, its left stick faster
+// the further it leans, also askew. Its B, a circle on some, is STOP.
+import { BRAKE, MOUNT, order } from './indigo.js';
 import { button, h, put } from './parts.js';
 import { text } from './text.js';
 
-const WAYS = {
-  north: ['MOUNT_MOTION_DEC', 'NORTH'], south: ['MOUNT_MOTION_DEC', 'SOUTH'], east: ['MOUNT_MOTION_RA', 'EAST'], west: ['MOUNT_MOTION_RA', 'WEST'],
-};
-const SPEEDS = ['GUIDE', 'CENTERING'];
+const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC';
+const WAYS = { north: { [DEC]: 'NORTH' }, south: { [DEC]: 'SOUTH' }, east: { [RA]: 'EAST' }, west: { [RA]: 'WEST' } };
+const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
+const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
 // Of a controller with the "standard" order of the buttons (w3.org/TR/gamepad): the cross as the arrows stand on the page, and what is on the shoulders.
-const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, B = 1, SHOULDERS = { 4: 'GUIDE', 5: 'CENTERING' };
+const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, B = 1, SHOULDERS = { 4: -1, 5: 1 };
+const REST = 0.2;  // a stick that nobody touches does not stand at 0
 
 // `no` says why the telescope may not move from where it is, or nothing.
 export function moving(app, no) {
   const { indigo } = app;
-  const speed = () => SPEEDS.includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
-  let held = null, page = null;
+  const speeds = () => indigo.mirror.state('BRAKE', BRAKE) ? SPEEDS : SPEEDS.slice(0, 2);
+  const speed = () => speeds().includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
+  let held = {}, pace = null, beat = null;  // what moves: { property: item }
+  let taken = new Set();                    // of these INDIGO has said that they move
 
-  function press(way) {
-    release();
-    if (no()) return;
-    held = way;
-    indigo.change('MOUNT_SLEW_RATE', { [speed()]: true });
-    indigo.change(WAYS[way][0], { [WAYS[way][1]]: true });
+  const brake = seconds => indigo.tell(order(BRAKE, 'BRAKE', { SECONDS: seconds }));
+
+  function move(want, at = speed()) {
+    if (no()) want = {};
+    const ends = Object.keys(held).filter(name => !want[name]), moves = Object.keys(want), faster = at !== pace;
+    const had = held;
+    held = want;
+    if (moves.length) {
+      brake(STILL);  // before the order that moves
+      beat ??= setInterval(brake, AGAIN, STILL);
+      if (faster) indigo.change('MOUNT_SLEW_RATE', { [pace = at]: true });
+    }
+    for (const name of ends) end(name, had[name]);
+    // The mount takes a new speed with the next movement: the old one is given again.
+    for (const name of moves) if (faster || had[name] !== want[name]) { taken.delete(name); indigo.change(name, { [want[name]]: true }); }
+    if (!moves.length) rest();
     app.draw();
   }
 
-  function release() {
-    if (!held) return;
-    const [name, item] = WAYS[held];
-    held = null;
+  function end(name, item) {
+    taken.delete(name);
     indigo.tell(order(MOUNT, name, { [item]: false }));
-    indigo.until(m => m.state(name) !== 'Busy' && !m.value(name, item), 1).then(good => good || indigo.abort());
-    app.draw();
+    indigo.until(m => held[name] || m.state(name) !== 'Busy' && !m.value(name, item), 1).then(good => good || indigo.abort());
   }
+
+  function rest() {
+    if (beat) brake(0);
+    clearInterval(beat);
+    beat = pace = null;
+  }
+
+  const release = () => { if (Object.keys(held).length) move({}); };
   for (const end of ['pointerup', 'pointercancel', 'blur', 'pagehide']) addEventListener(end, release);
   document.addEventListener('visibilitychange', release);
 
-  // The browser tells nothing about buttons: they are looked at before each frame, as long as there is a controller.
-  let down = [], looks = false;
-  function look() {
-    const pad = navigator.getGamepads().find(p => p?.connected && p.mapping === 'standard'), seen = Boolean(page?.offsetParent), before = down;
-    down = pad ? pad.buttons.flatMap((b, n) => b.pressed ? [n] : []) : [];
-    const pressed = n => down.includes(n) && !before.includes(n), way = list => CROSS[list.find(n => CROSS[n])];
-    if (pressed(B)) document.getElementById('stop').click();
-    if (!seen) release();
-    else if (way(down) !== way(before)) way(down) ? press(way(down)) : release();
-    for (const n in SHOULDERS) if (seen && pressed(+n)) app.save({ speed: SHOULDERS[n] });
-    awake(Boolean(pad) && seen);
-    if (looks !== Boolean(pad)) { looks = !looks; app.draw(); }
-    if (looks) requestAnimationFrame(look);
+  // Somebody else has ended it: STOP, or the brake. What the controller still says does not count until it is let go.
+  let spent = false;
+  function drop() {
+    held = {};
+    taken.clear();
+    spent = true;
+    rest();
   }
-  const begin = () => { if (!looks) look(); };
-  addEventListener('gamepadconnected', begin);
-  addEventListener('gamepaddisconnected', begin);
+
+  // Where the left stick leans: eight ways, and four steps of speed. A step is left only when it is left clearly.
+  let step = 0;
+  function lean([x = 0, y = 0] = []) {
+    const far = Math.min(1, Math.hypot(x, y)), all = speeds().length, at = (far - REST) / (1 - REST) * all;
+    if (far < REST) { step = 0; return null; }
+    if (!step || at > step + 0.15 || at < step - 1.15) step = Math.min(all, Math.floor(at) + 1);
+    const askew = Math.sin(Math.PI / 8) * far;
+    return [{ ...(Math.abs(y) > askew && WAYS[y < 0 ? 'north' : 'south']), ...(Math.abs(x) > askew && WAYS[x < 0 ? 'east' : 'west']) }, SPEEDS[step - 1]];
+  }
+
+  // The browser tells nothing about buttons: somebody has to look. And always, also without a controller: an iPhone listens to it only
+  // for a page that has just looked, and after a while in another app it would never be told of it again.
+  // It also gives it only to a page that he has touched since he came back to it (UIGamepadProviderIOS.mm of WebKit): nothing in here
+  // can ask for it, he has to be told.
+  let down = [], pad = false, last = 'null', deaf = false;
+  function look() {
+    const found = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard'), before = down;
+    down = found ? found.buttons.flatMap((b, n) => b.pressed ? [n] : []) : [];
+    const pressed = n => down.includes(n) && !before.includes(n), way = CROSS[down.find(n => CROSS[n])];
+    if (pressed(B)) document.getElementById('stop').click();
+    for (const n in SHOULDERS) if (pressed(+n)) { app.save({ speed: speeds()[speeds().indexOf(speed()) + SHOULDERS[n]] || speed() }); app.say(text.move.now(speeds().indexOf(speed()) + 1, speeds().length)); }
+    const want = way ? [WAYS[way], speed()] : lean(found?.axes), now = JSON.stringify(want);
+    if (!want) spent = false;
+    if (now !== last && !spent) {
+      if (want && last === 'null') app.say(no());
+      if (want || last !== 'null') move(...want || [{}]);
+    }
+    last = now;
+    if (pad !== Boolean(found)) { pad = !pad; awake(pad); if (pad) app.save({ pad }); app.draw(); }
+    const mute = Boolean(app.saved.pad) && !document.hidden && !document.hasFocus();
+    if (deaf !== mute) { deaf = mute; app.draw(); }
+  }
+  setInterval(look, 30);
 
   // Nobody touches the screen then, and a phone that falls asleep ends the movement.
   let lock = null;
@@ -64,25 +108,36 @@ export function moving(app, no) {
     if (!on) lock.then(l => l?.release());
     lock = on ? Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null) : null;
   }
-  document.addEventListener('visibilitychange', () => awake(false));
+  document.addEventListener('visibilitychange', () => awake(pad && !document.hidden));
 
-  const arrow = way => h('button', { className: way, onpointerdown: () => press(way) }, text.move[way]);
+  const arrow = way => h('button', { className: way, onpointerdown: () => move(WAYS[way]) }, text.move[way]);
 
   return {
+    drop, deaf: () => deaf,
     // At every news from INDIGO: it may have come too low, or too near the Sun.
-    watch() { if (held && (!indigo.live || no())) release(); },
+    watch() {
+      if (!indigo.live || no()) return release();
+      for (const [name, item] of Object.entries(held)) {
+        if (indigo.mirror.value(name, item)) taken.add(name);
+        else if (taken.has(name)) return drop();
+      }
+    },
     page: {
       what: () => indigo.live,
       // The arrows are made once: a button that is made again under a finger would not feel it go up.
-      build: () => [app.tabs('move'), page = h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
+      build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
       fill(box) {
         const why = no(), [words, pad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
-        put(words, [why, app.where(), looks], () => [h('h1', {}, why || text.move.hold), h('p', {}, app.where()), looks && h('p', {}, text.move.pad)]);
+        put(words, [why, app.where(), pad], () => [h('h1', {}, why || text.move.hold), h('p', {}, app.where()), pad && h('p', {}, text.move.pad)]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, pad.children[n]])) {
           e.disabled = Boolean(why);
-          e.classList.toggle('held', held === way);
+          e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));
         }
-        put(sets, speed(), () => h('section', {}, h('h2', {}, text.move.speed), h('div', {}, ...SPEEDS.map(s => button(text.move[s], () => app.save({ speed: s }), s === speed() ? 'chosen' : '')))));
+        put(sets, [speed(), speeds(), app.mount().tracking], () => [
+          h('section', {}, h('h2', {}, text.move.speed), h('div', {}, ...speeds().map((s, n) => button(n + 1, () => app.save({ speed: s }), s === speed() ? 'chosen' : '')))),
+          h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
+            () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === app.mount().tracking ? 'chosen' : '')))),
+        ]);
       },
     },
   };

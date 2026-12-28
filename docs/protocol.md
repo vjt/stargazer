@@ -161,6 +161,7 @@ still moves (state `Busy`). Tracking goes off.
 `MOUNT_SLEW_RATE` (`GUIDE`, `CENTERING`, `FIND`, `MAX`), then `MOUNT_MOTION_RA` (`WEST`, `EAST`) or `MOUNT_MOTION_DEC` (`NORTH`, `SOUTH`): true
 when the finger goes down, false when it goes up. If the connection closes with the finger down, INDIGO stops the movement by itself. **If the phone vanishes
 without closing it (WiFi lost), the mount goes on until somebody notices**: seconds with our gate, a minute and a half with a plain nginx (see `findings.md`).
+For this there is `Brake.BRAKE.SECONDS`, ours: for how long the mount may still move by hand, to be said again before it is over; 0 ends the count.
 
 ### Limits
 
