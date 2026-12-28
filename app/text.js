@@ -139,7 +139,7 @@ export const text = {
       blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
       line: 'Finito perché è mancato il contatto col telescopio.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
-    parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
+    parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',
   },
 
@@ -202,6 +202,8 @@ export const text = {
     go: 'Non è partito: il telescopio non ha accettato l’ordine.',
     busy: 'Non è partito: il telescopio era ancora occupato.',
     park: 'Non si parcheggia: il telescopio non ha accettato l’ordine.',
+    unpark: 'È ancora parcheggiato: il telescopio non ha accettato l’ordine.',
+    follows: 'È fuori dal parcheggio, ma segue ancora le stelle. Premi STOP.',
     site: 'Il telescopio non ha preso la posizione. Riprova.',
     gps: 'Il GPS non risponde. Riprova, o scrivi la posizione.',
     gpsDenied: 'Safari non dà il GPS a questa pagina. Scrivi la posizione.',
@@ -244,7 +246,9 @@ export const text = {
   hint: 'M31, Vega, Giove', erase: 'Cancella', now: 'Adesso in cielo', nothing: 'Non lo conosco.',
 
   // the other page
-  park: 'Parcheggia',
+  park: 'Parcheggia', unpark: 'Togli dal parcheggio',
+  parkSure: { title: 'Lo parcheggio?', text: 'Si muove da solo. Guarda i cavi.', yes: 'Sì, parcheggia', no: 'Resta qui' },
+  unparkSure: { title: 'È al polo, coi pesi in basso?', text: 'Da lì ricomincia a contare. Se non è vero, poi punta tutto storto.', yes: 'Sì, è al polo', no: 'Lascialo lì' },
   mount: 'Montatura', site: 'Posizione', lowest: 'Altezza minima', clock: 'Orologio', lastStop: 'Ultimo STOP', light: 'Schermo', about: 'Da dove viene',
   siteIs: ({ lat, lon }) => `${number(Math.abs(lat), 2)}° ${lat < 0 ? 'S' : 'N'}, ${number(Math.abs(lon), 2)}° ${lon < 0 ? 'O' : 'E'}`,
   siteNone: 'non ancora data',

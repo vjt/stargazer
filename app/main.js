@@ -43,7 +43,7 @@ let chosen = null;       // the object under his eyes: { id, names, type, ra, de
 let note = '';           // what did not happen, until he does something else
 let asking = '';         // an order on its way that INDIGO has not taken yet
 let stopFailed = false;
-let question = null;     // what must be asked once: { yes, act } before an order that ends the pictures, { off } before switching off
+let question = null;     // what must be asked once: { yes, act } before an order that ends the pictures, { sure } before the park and after it, { off } before switching off
 let canOff = false;      // the machine on the telescope has a door for it: the simulators have none
 let safe = null;         // where this same app is on https: { names, ca }, the names of the certificate. Only looked for when this page is not: then a phone gives no GPS
 let offAt = null;        // when it said that it switches itself off, or null
@@ -141,12 +141,15 @@ function may(sure, yes, act) {
 async function go(target, sure) {
   const no = refusal(target, site(), new Date(), saved.lowest);
   if (no) { note = text.refused[no.why](no); return draw(); }
+  if (mount().parked) return unpark();
   if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
   stopFailed = false;
   if (!await free()) return;
   save({ goal: target });
   sky?.({ follow: true });
   ask(text.asking, () => {
+    // A StarGO follows the stars after a goto only when it did before it, and a STOP has ended that. With the goto, not at its end: the phone may sleep by then.
+    indigo.change('MOUNT_TRACKING', { ON: true });
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
   }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
@@ -186,15 +189,39 @@ function padWords(now = mount()) {
 }
 
 // The other way: he has turned it to the pole with the weights down, where every evening begins.
-const home = () => ask(text.asking, () => indigo.change('MOUNT_HOME_SET', { CURRENT: true }), () => mount().known && m().state('MOUNT_HOME_SET') === 'Ok', 5, text.lost.failed);
+const home = () => {
+  const before = m().at('MOUNT_HOME_SET');  // it is Ok already now: only a new word of the mount is an answer
+  return ask(text.asking, () => indigo.change('MOUNT_HOME_SET', { CURRENT: true }),
+    () => m().at('MOUNT_HOME_SET') !== before && m().state('MOUNT_HOME_SET') === 'Ok' && mount().known, 5, text.lost.failed);
+};
 
+// Both ask, always. When pictures would be lost the question of the pictures is enough.
 async function park(sure) {
   open(null);
-  if (!may(sure, text.pictures.losePark, () => park(true))) return;
+  if (!sure) {
+    question = { yes: text.pictures.losePark, act: () => park(true), sure: text.parkSure, still: () => mount().connected && !mount().parked && !mount().parking };
+    return draw();
+  }
+  question = null;
   chosen = null;
   sky?.({ find: null, follow: true });
   stopFailed = false;
   if (await free()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parking || mount().parked, 3, text.failed.park);
+}
+
+// It stands where it was parked, at the pole with the weights down, and from there the mount counts again. This is the only way out: a goto
+// would leave the park by itself, without a question.
+async function unpark(sure) {
+  open(null);
+  if (!sure) {
+    question = { act: () => unpark(true), sure: text.unparkSure, still: () => mount().parked };
+    return draw();
+  }
+  question = null;
+  if (!await ask(text.asking, () => indigo.change('MOUNT_PARK', { UNPARKED: true }), () => m().value('MOUNT_PARK', 'UNPARKED') && m().state('MOUNT_PARK') === 'Ok', 10, text.failed.unpark)) return;
+  // Some mounts begin to follow the stars as soon as they are out (the simulated one does): nobody has asked for that.
+  if (!await ask(text.asking, () => indigo.change('MOUNT_TRACKING', { OFF: true }), () => !mount().tracking, 5, text.failed.follows)) return;
+  if (m().state('MOUNT_HOME_SET')) await home();
 }
 
 // Everything stands still, then the machine on the telescope switches itself off. Pictures and guiding that do not end in time do not keep
@@ -313,6 +340,7 @@ function card(now) {
   if (off) return off;
   if (!indigo.live) return { title: text.looking, lines: [movedLast ? text.lookingMoving : text.lookingText] };
   movedLast = now.moving;
+  if (question?.still && !question.still()) question = null;  // somebody else has done it
   // Before the mount: when it is connected INDIGO gives it the sidereal time of this place.
   if (!site()) return { title: text.where, lines: [asking || text.whereText], acts: [[text.gps, askGps, true], [text.type, () => open('site')]] };
   if (!now.connected) {
@@ -320,12 +348,16 @@ function card(now) {
     return { title: text.noMount, lines: [!mounts.length ? text.noneText : one ? text.connectText : text.chooseText, mounts.length && text.hereNow(site())],
              acts: [...mounts.map(({ name }) => [one ? asking || text.connect : name, () => connect(name), one]), ...(mounts.length ? [[text.gps, askGps]] : [])] };
   }
-  if (question && photos.now().running) {
+  if (question?.yes && photos.now().running) {
     const { yes, act } = question, { frame, frames } = photos.now();
     return { title: text.pictures.lose, lines: [text.pictures.loseText(frame, frames)], acts: [[yes, act], [text.pictures.stay, () => { question = null; draw(); }, true]] };
   }
+  if (question?.sure) {
+    const { sure, act } = question;
+    return { title: sure.title, lines: [sure.text], acts: [[sure.yes, act], [sure.no, () => { question = null; draw(); }, true]] };
+  }
   if (!now.connected) lost = '';
-  if (!now.known && !lost && !now.moving) {
+  if (!now.known && !lost && !now.moving && !now.parked) {  // the way out of the park tells it too
     return { title: text.lost.ask, lines: [text.lost.askText], acts: [
       ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, home, true]] : []),
       [text.lost.star, () => { lost = 'star'; draw(); }], [text.lost.skip, () => { lost = 'skip'; draw(); }]] };
@@ -336,7 +368,8 @@ function card(now) {
   }
   if (now.byHand && !chosen) return { title: text.move.byHand, lines: [note ? '' : now.known ? heightWords(now.at) : ''], acts: work };
   if (now.moving && !now.byHand && (!chosen || same(chosen, now.goal))) {
-    return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: now.at && text.degrees(distance(now.at, now.goal)) };
+    if (now.parking) return { over: text.towards, title: text.towardsPark };  // a StarGO does not say where that is: its target is still the last star
+    return { over: text.towards, title: goalName(now.goal), left: now.at && text.degrees(distance(now.at, now.goal)) };
   }
   const short = now.known && !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
     && text.stoppedShort(distance(now.at, now.goal));
@@ -345,18 +378,19 @@ function card(now) {
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
-      acts: there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)],
+      acts: there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : now.parked ? leave() : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)],
     };
   }
   if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
-  if (!now.known) {
+  if (!now.known && !now.parked) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
   }
   if (short) return { over: short, title: title(saved.goal), lines: [text.startText, padWords(now)] };
-  return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
+  return { title: text.start, lines: [skyState || text.startText], acts: now.parked ? leave() : now.tracking ? work : [] };
 }
 
+const leave = () => [[asking || text.unpark, () => unpark(), true]];
 const work = WORK.map(id => [text[id].open, () => open(id)]);
 // Also when it is there: the last little that he has corrected by hand is worth telling.
 const alignment = (star, now) => now.moving || now.parked || busyWords() ? [] : [[text.align.open, () => { question = { align: star }; draw(); }, !now.known]];
@@ -532,7 +566,7 @@ const pages = {
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
       const lowest = by => () => save({ lowest: Math.min(60, Math.max(0, saved.lowest + by)) });
       return h('div', { className: 'rows' },
-        connected && known && !parked && h('section', {}, button(text.park, () => park(), 'main')),
+        connected && (known || parked) && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,

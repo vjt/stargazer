@@ -107,6 +107,18 @@ class Phone(pages.Browser):
     async def words(self):
         return (await self.js("[...document.querySelectorAll('header, #alarm:not([hidden]), #card, #page:not([hidden])')].map(e => e.innerText).join(' | ')")).replace("\n", " / ")
 
+    async def vai(self):
+        """Vai, and before it the way out of the park when the mount is in it: there the card has no Vai."""
+        if await self.js("[...document.querySelectorAll('#acts button')].some(b => b.innerText === 'Togli dal parcheggio')"):
+            await self.press("Togli dal parcheggio", "#acts")
+            await self.press("Sì, è al polo", "#acts")
+        await self.press("Vai", "#acts")
+
+    async def park(self):
+        await self.press("Altro")
+        await self.press("Parcheggia", "#page")
+        await self.press("Sì, parcheggia", "#acts")
+
     async def press(self, label, within="body"):
         """A finger on the button with this word, when it comes."""
         find = (f"(() => {{ const e = [...document.querySelectorAll({json.dumps(within + ' button')})].find(b => b.checkVisibility() && (b.innerText.trim() === {json.dumps(label)} || b.innerText.split('\\n')[0].trim() === {json.dumps(label)}));"

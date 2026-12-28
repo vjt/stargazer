@@ -14,7 +14,7 @@ export function pictures(app, devices) {
   const stat = item => value('AGENT_IMAGER_STATS', item) || 0;
 
   function now() {
-    const state = indigo.live && indigo.mirror.state('AGENT_START_PROCESS', IMAGER), busy = state === 'Busy';
+    const busy = indigo.live && indigo.mirror.works(IMAGER);
     const trial = value('CCD_UPLOAD_MODE', 'CLIENT'), frame = stat('FRAME'), frames = trial ? 0 : stat('FRAMES');
     const taken = indigo.mirror.state('CCD_IMAGE_FILE', IMAGER) === 'Busy' ? frame - 1 : frame;  // Busy until the picture is a file
     const broken = !busy && taken < frames;  // by him or by itself: INDIGO tells the two apart only in words, and only to who is there

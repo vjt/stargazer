@@ -194,6 +194,9 @@ Here `value` is where the mount and the clock are **now**; the limit is in `targ
   `CCD_LENS` `FOCAL_LENGTH` (centimetres), `CCD_INFO` `PIXEL_SIZE` (thousandths of a millimetre) and `CCD_BIN`.
 - `AGENT_START_PROCESS`: `PREVIEW_1`, `PREVIEW`, `CALIBRATION`, `CALIBRATION_AND_GUIDING`, `GUIDING`, `CLEAR_SELECTION`. Stop: `AGENT_ABORT_PROCESS`.
 - **A new goto clears the choice of the star** (it runs `CLEAR_SELECTION` in both agents). The calibration stays.
+- **So does every movement by hand.** As soon as the mount says that its position changes, its agent orders `CLEAR_SELECTION` from the other two, when they are related. They are `Busy` for 1 to 20 ms and
+  do no work (MEASURED: 20 ms after the start with the simulated mount, 0.4 to 1.2 s with the LX200 driver, which asks for the position once a second). A page that takes every `Busy` for work and draws in
+  just those milliseconds stops the movement: ours did, about once in ten. `Mirror.works()` knows the difference.
 - The calibration is in `AGENT_GUIDER_SETTINGS`: `SPEED_RA`, `SPEED_DEC` (0: there is none), `ANGLE`, `SIDE_OF_PIER`. One that was broken off leaves half of its
   numbers there, and `PHASE` 8; so does a guiding that finds no star ("Guiding failed"), with a calibration that is still good. READ: a calibration sets `SIDE_OF_PIER` to 0 at its
   start and writes it as its very last number, so with a side there it is whole. INDIGO corrects it for the declination, and turns it after a meridian flip if the mount says on which side of the pier it is (`SIDE_OF_PIER` 0: it does not).

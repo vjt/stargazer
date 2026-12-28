@@ -25,7 +25,7 @@ scrolls a page the browser gives none for a second one, and STOP did nothing (fo
 line is back. After it everything stands still: with the abort goes `MOUNT_TRACKING` off, or a mount that is stopped goes on after the stars (measured: the abort alone
 leaves it on). Four messages, in this order: abort of the mount, following off, abort of the guider, abort of the pictures. **It ends the running picture too**: the mount no
 longer follows, so the stars of that picture are lines from here on, and a camera that goes on for ten minutes says that something is still happening. The pictures that are done
-stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again. The abort alone is for the orders that end another one first (`free()`).
+stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again, with an order of its own before the goto: the simulated mount does it by itself, a StarGO goes back to what it did before (MEASURED: after a STOP three gotos arrived, and the mount stood still). The abort alone is for the orders that end another one first (`free()`).
 STOP never asks. "Basta guidare" and "Basta foto" end one thing only, are on their own pages, and look like any other button.
 It is an outline when nothing moves and full when something moves, or when nobody knows. The menu says how long the last one took, on that phone.
 
@@ -65,6 +65,10 @@ down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of t
 it asks once, because a wrong answer sends every later goto to a wrong place.
 With a controller his eye is at the eyepiece, so its first button says the same at once, without the question: for the star he has chosen, or else for the place where the mount was last sent. The page names it before he presses, and says afterwards what it
 learned. While the mount moves, is parked, guides or takes pictures it only says why not. `app_walk.py here` tries it.
+
+**The park.** Into it and out of it the app asks once, always. Out of it the mount is told that it stands at its home (`MOUNT_HOME_SET`: the pole, with the weights down), so it counts again from there,
+whatever it believed before, and it stands still (the simulated mount begins to follow the stars as soon as it is out); that is why the question is about where the telescope is, and not "are you sure". Parked, the card has no "Vai": the agent leaves the park by itself before a goto, and nobody would have been
+asked. On the way to the park there are no degrees left to read: a StarGO does not say where it parks, and its target is still the last star. `app_walk.py park` tries it.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
