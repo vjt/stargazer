@@ -25,7 +25,7 @@ scrolls a page the browser gives none for a second one, and STOP did nothing (fo
 line is back. After it everything stands still: with the abort goes `MOUNT_TRACKING` off, or a mount that is stopped goes on after the stars (measured: the abort alone
 leaves it on). Four messages, in this order: abort of the mount, following off, abort of the guider, abort of the pictures. **It ends the running picture too**: the mount no
 longer follows, so the stars of that picture are lines from here on, and a camera that goes on for ten minutes says that something is still happening. The pictures that are done
-stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again. The abort alone is for the orders that end another one first (`free()`).
+stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again, with an order of its own before the goto: the simulated mount does it by itself, a StarGO goes back to what it did before (MEASURED: after a STOP three gotos arrived, and the mount stood still). The abort alone is for the orders that end another one first (`free()`).
 STOP never asks. "Basta guidare" and "Basta foto" end one thing only, are on their own pages, and look like any other button.
 It is an outline when nothing moves and full when something moves, or when nobody knows. The menu says how long the last one took, on that phone.
 

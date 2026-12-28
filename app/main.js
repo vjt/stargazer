@@ -148,6 +148,8 @@ async function go(target, sure) {
   save({ goal: target });
   sky?.({ follow: true });
   ask(text.asking, () => {
+    // A StarGO follows the stars after a goto only when it did before it, and a STOP has ended that. With the goto, not at its end: the phone may sleep by then.
+    indigo.change('MOUNT_TRACKING', { ON: true });
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
   }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
