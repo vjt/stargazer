@@ -267,6 +267,7 @@ driver talks through libusb. The symbols that the two published armhf files impo
   (`:X120#`) when the driver connects to a StarGO that does not know where it looks. Tried on the simulated one only: whether the real one takes the order in this state is to be measured.
 - **A goto could arrive with a position on its way.** The driver read the position, then asked whether the mount still moved. When the movement ended between the two, it published the end with the place of a second before, and the agent said
   "Mount did not reach the target". Our patch reads the position again when a goto ends. On the simulated StarGO 2 of 10 gotos failed so, and 0 of 10 with the patch.
+- MEASURED on the real one (2026-12-28, log level DEBUG): at the end of a goto it says `ge#` by itself. When this comes in the 15 to 30 ms between a question and its answer, the driver took it for the answer: twice in 45 gotos, once for the declination and once for the side of the pier, which was then lost for a second. The place stayed right. Our patch reads past `ge#` and `:Z...#`. On the simulated StarGO, made to say `ge#` before each answer about its side, the side was lost 20 times of 20, and 0 of 20 with the patch.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 
