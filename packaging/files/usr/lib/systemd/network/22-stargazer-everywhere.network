@@ -1,0 +1,6 @@
+# The address that this machine has on its own network is always here. A home router with one route, 10.42.0.1/32 to this machine,
+# makes it the same at home too: then a name with this one address works everywhere, whatever DNS or VPN the phone uses.
+[Match]
+Name=lo
+[Network]
+Address=10.42.0.1/32
