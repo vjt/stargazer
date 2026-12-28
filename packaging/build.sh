@@ -1,0 +1,45 @@
+#!/bin/sh
+# packaging/build.sh [armhf|arm64]   makes dist/stargazer_<version>_<arch>.deb: the app, INDIGO and what starts them.
+#
+# INDIGO comes from the package that its authors publish. Their repository is not signed (docs/findings.md): the version and
+# its hash are fixed here, its installation scripts never run, and only the files listed below are taken.
+set -eu
+cd "$(dirname "$0")/.."
+ARCH=${1:-armhf}
+INDIGO=3.0-12
+case $ARCH in
+armhf) SHA256=485f6903fd5bf3706fb1d1968a2ea43d2f94677f8c8362348bfd05548a72f231 ;;
+arm64) SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71 ;;
+*) echo "no INDIGO known for $ARCH" >&2; exit 2 ;;
+esac
+# The server, its two libraries, the agents, the simulators. The drivers of the real devices come with the devices.
+FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
+    lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
+    lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so"
+
+[ -d app/sky ] || { echo "app/sky is not there: ./stargazer sky" >&2; exit 1; }
+[ -z "$(git status --porcelain -- app packaging)" ] || { echo "app or packaging has changes that are not committed" >&2; exit 1; }
+# The hour of the commit: it only grows, and a clone without history gives the same.
+VERSION=0.$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd).g$(git rev-parse --short=7 HEAD)
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct); export SOURCE_DATE_EPOCH
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/stargazer; mkdir -p "$cache" dist
+deb=$cache/indigo3-$INDIGO-$ARCH.deb
+[ -f "$deb" ] || { curl -fsSL -o "$deb.part" "https://indigo-astronomy.github.io/indigo_ppa/ppa/pool/main/i/indigo3/indigo3-$INDIGO-$ARCH.deb"; mv "$deb.part" "$deb"; }
+echo "$SHA256  $deb" | sha256sum -c --quiet -
+
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/indigo/bin" "$root/usr/lib/stargazer/indigo/lib"
+dpkg-deb -x "$deb" "$work/indigo"
+for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
+cp -r packaging/files/. "$root/"
+cp -r app "$root/usr/share/stargazer/"
+cp -r packaging/DEBIAN "$root/"
+sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBIAN/control"
+echo "$VERSION" > "$root/usr/share/stargazer/VERSION"
+chmod -R u=rwX,go=rX "$root"
+chmod 755 "$root/usr/lib/stargazer/indigo/bin/indigo_server"
+chmod 755 "$root/usr/lib/stargazer/wifi-setup" "$root/usr/lib/stargazer/wifi-look-home"
+for f in postinst prerm postrm; do chmod 755 "$root/DEBIAN/$f"; done
+find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --root-owner-group -Zxz -b "$root" "dist/stargazer_${VERSION}_$ARCH.deb"

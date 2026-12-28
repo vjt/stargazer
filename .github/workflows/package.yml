@@ -1,0 +1,67 @@
+name: package
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04-arm   # the sky is built with the arm64 image of emscripten
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - run: node --test tests/*.test.js
+
+      - id: sky
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/sky
+          key: sky-${{ hashFiles('docker/sky/**') }}
+      - if: steps.sky.outputs.cache-hit != 'true'
+        run: ./stargazer sky
+
+      - run: packaging/build.sh armhf
+      - run: packaging/build.sh arm64
+
+      # The processors of the runner have no 32-bit mode.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm
+      - run: packaging/test.sh dist/stargazer_*_arm64.deb
+      - run: packaging/test.sh dist/stargazer_*_armhf.deb
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/*.deb
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(dpkg-deb -f stargazer_*_armhf.deb Version)
+          sha256sum *.deb > SHA256SUMS
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$version" --generate-notes *.deb SHA256SUMS

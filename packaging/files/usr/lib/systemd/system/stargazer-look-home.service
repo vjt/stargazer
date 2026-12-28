@@ -1,0 +1,6 @@
+[Unit]
+Description=Look for the home WiFi again when nobody uses ours
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/stargazer/wifi-look-home

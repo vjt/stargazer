@@ -1,0 +1,48 @@
+[Unit]
+Description=INDIGO, which talks to the mount and to the cameras
+After=network.target
+
+[Service]
+EnvironmentFile=/etc/stargazer/indigo.conf
+ExecStart=/usr/lib/stargazer/indigo/bin/indigo_server --disable-bonjour --enable-info $DRIVERS indigo_agent_mount indigo_agent_guider indigo_agent_imager indigo_agent_scripting indigo_agent_config
+Restart=always
+RestartSec=2
+
+# Its settings, the pictures and the guiding logs. INDIGO makes the folder of the pictures with the first one: a log that
+# comes before it is lost.
+# A card for the pictures is mounted on indigo_image_cache (README, "On the telescope").
+User=stargazer
+StateDirectory=stargazer stargazer/indigo_image_cache
+WorkingDirectory=/var/lib/stargazer
+Environment=HOME=/var/lib/stargazer
+
+# It listens on every address and has no password: only this machine may reach it, and it may reach only this machine.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+# INDIGO's own package is not signed: it gets what it needs and nothing else.
+DevicePolicy=closed
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateTmp=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+MemoryMax=500M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

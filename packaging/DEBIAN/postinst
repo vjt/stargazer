@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+mkdir -p /etc/stargazer/web
+systemd-sysusers stargazer.conf
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload
+systemctl enable --quiet stargazer-indigo.service nginx.service stargazer-wifi.service stargazer-look-home.timer
+systemctl restart stargazer-indigo.service nginx.service
+# The WiFi changes at the next start of the machine: whoever installs this may be on it.

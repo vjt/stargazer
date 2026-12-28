@@ -1,0 +1,11 @@
+# Away: our own network. The phone gets an address and our DNS, which knows the names in /etc/hosts.
+[Match]
+Name=wlan0
+WLANInterfaceType=ap
+[Link]
+RequiredForOnline=no
+[Network]
+Address=10.42.0.1/24
+DHCPServer=yes
+[DHCPServer]
+DNS=10.42.0.1

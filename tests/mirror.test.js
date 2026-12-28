@@ -1,0 +1,57 @@
+// The mirror of the properties against real frames (tests/record.py says what is in them).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Mirror } from '../app/indigo.js';
+
+const frames = who => readFileSync(new URL('frames.txt', import.meta.url), 'utf8').split('\n')
+  .filter(line => line.startsWith(who)).map(line => JSON.parse(line.slice(2)));
+const replay = list => { const m = new Mirror(); list.forEach(f => m.apply(f)); return m; };
+
+test('after connecting, a slew, a STOP and a park the mirror is what INDIGO tells a new client', () => {
+  const ours = replay(frames('a')), theirs = replay(frames('b'));
+  assert.deepEqual([...ours.props.keys()].sort(), [...theirs.props.keys()].sort());
+  assert.ok(theirs.props.size > 50);
+  for (const [key, { state, items }] of theirs.props) {
+    const mine = ours.props.get(key);
+    assert.equal(mine.state, state, key);
+    assert.deepEqual(Object.keys(mine.items), Object.keys(items), key);
+    for (const [name, item] of Object.entries(items)) {
+      for (const field of ['value', 'target']) {
+        const a = mine.items[name][field], b = item[field];
+        // the sky turned a little between the two
+        if (typeof b === 'number') assert.ok(Math.abs(a - b) < 0.02, `${key}.${name}.${field}: ${a}, ${b}`);
+        else assert.equal(a, b, `${key}.${name}.${field}`);
+      }
+    }
+  }
+});
+
+test('what the mirror shows on the way', () => {
+  const m = new Mirror(), seen = [];
+  for (const f of frames('a')) {
+    m.apply(f);
+    const now = [m.state('AGENT_START_PROCESS'), m.value('MOUNT_PARK', 'PARKED'), m.value('MOUNT_TRACKING', 'ON'), Boolean(m.value('FILTER_MOUNT_LIST', 'NONE'))].join();
+    if (now !== seen.at(-1)) seen.push(now);
+  }
+  const at = (...what) => { const i = seen.indexOf(what.join()); assert.ok(i >= 0, `${what} is not in ${seen.join(' / ')}`); return i; };
+  const gone = at('Ok', undefined, undefined, true);        // no mount: its properties are gone
+  const slew = at('Busy', false, true, false);
+  const stopped = at('Alert', false, true, false);          // after a STOP it still tracks
+  assert.ok(gone < slew && slew < stopped);
+  assert.equal(seen.at(-1), 'Ok,true,false,false');
+});
+
+test('a message that only carries a state changes nothing else', () => {
+  const m = replay(frames('b')), before = structuredClone(m.items('MOUNT_EQUATORIAL_COORDINATES'));
+  m.apply({ setNumberVector: { device: 'Mount Agent', name: 'MOUNT_EQUATORIAL_COORDINATES', state: 'Alert', items: [] } });
+  assert.equal(m.state('MOUNT_EQUATORIAL_COORDINATES'), 'Alert');
+  assert.deepEqual(m.items('MOUNT_EQUATORIAL_COORDINATES'), before);
+});
+
+test('a device that goes away takes its properties with it, and no others', () => {
+  const m = replay(frames('b'));
+  m.apply({ defTextVector: { device: 'Mount Agent 2', name: 'INFO', state: 'Ok', items: [] } });
+  m.apply({ deleteProperty: { device: 'Mount Agent' } });
+  assert.deepEqual([...m.props.keys()], ['Mount Agent 2.INFO']);
+});

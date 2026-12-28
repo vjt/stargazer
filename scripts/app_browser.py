@@ -1,0 +1,121 @@
+"""The phone-sized browser of pages.py, for our own app: it can draw the sky, and it shows what goes wrong in the worker too."""
+import asyncio
+import base64
+import json
+import os
+
+import pages
+
+SITE = "http://stargazer.localhost:8080"  # the gate, under a name that a browser trusts as it would https: the GPS asks for it
+URL = SITE + "/app/"
+OUT = pages.OUT
+NETWORK = os.environ.get("NETWORK", "stargazer_closed")
+
+
+class Phone(pages.Browser):
+    def __init__(self, network=NETWORK, dpr=2):
+        # WebGL without a graphics chip
+        pages.COMMAND[pages.COMMAND.index("--network") + 1] = network
+        pages.COMMAND[-1] = pages.COMMAND[-1].replace(
+            "--disable-gpu", "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --host-resolver-rules='MAP stargazer.localhost gate'")
+        self.workers, self.wire, self.trace, self.film, self.traced = [], [], [], [], asyncio.Event()
+
+    async def __aenter__(self):
+        await super().__aenter__()
+        await self.call("Page.enable")
+        await self.call("Log.enable")
+        await self.call("Network.enable")
+        await self.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
+        return self
+
+    async def read(self):
+        while True:
+            m = json.loads((await self.p.stdout.readuntil(b"\0"))[:-1])
+            method, params = m.get("method"), m.get("params")
+            if "id" in m:
+                waiting = self.waiting.pop(m["id"], None)
+                if waiting and not waiting.done():
+                    waiting.set_result(m)
+            elif method == "Target.attachedToTarget" and params["targetInfo"]["type"] == "worker":
+                if "sky-worker" in params["targetInfo"]["url"]:
+                    self.workers.append(params["sessionId"])
+                for i, domain in enumerate(("Runtime.enable", "Network.enable")):
+                    self.n += 1
+                    self.p.stdin.write(json.dumps({"id": self.n, "method": domain, "params": {}, "sessionId": params["sessionId"]}).encode() + b"\0")
+            elif method == "Target.detachedFromTarget" and params["sessionId"] in self.workers:
+                self.workers.remove(params["sessionId"])
+            elif method == "Runtime.exceptionThrown":
+                d = params["exceptionDetails"]
+                self.errors.append(d.get("exception", {}).get("description", d["text"])[:400])
+            elif method == "Log.entryAdded" and params["entry"]["level"] == "error":
+                self.errors.append(params["entry"]["text"][:300] + " " + params["entry"].get("url", ""))
+            elif method == "Runtime.consoleAPICalled" and params["type"] == "error":
+                self.errors.append(" ".join(str(a.get("value", a.get("description"))) for a in params["args"])[:300])
+            elif method in ("Network.webSocketFrameSent", "Network.requestWillBeSent", "Network.loadingFinished", "Network.responseReceived"):
+                self.wire.append((method.split(".")[1], params))
+            elif method == "Page.screencastFrame":
+                self.film.append(params["data"])
+                self.p.stdin.write(json.dumps({"id": 2 * 10 ** 6 + len(self.film), "method": "Page.screencastFrameAck", "params": {"sessionId": params["sessionId"]}, "sessionId": self.session}).encode() + b"\0")
+            elif method == "Tracing.dataCollected":
+                self.trace += params["value"]
+            elif method == "Tracing.tracingComplete":
+                self.traced.set()
+
+    async def whole(self, method, **params):
+        """A question to the browser, not to the page."""
+        page = self.session
+        del self.session
+        answer = asyncio.ensure_future(self.call(method, **params))
+        await asyncio.sleep(0)
+        self.session = page
+        return await answer
+
+    async def worker(self, code):
+        page, self.session = self.session, self.workers[-1]
+        try:
+            return await self.js(code)
+        finally:
+            self.session = page
+
+    async def go(self, wait=20):
+        """Opens the app and waits until the sky is there."""
+        self.workers.clear()
+        await self.call("Page.navigate", url=URL)
+        await self.until("document.querySelector('#words h1')", 10)
+        if wait:
+            end = asyncio.get_running_loop().time() + wait
+            while asyncio.get_running_loop().time() < end:
+                if self.workers and await self.worker("typeof core === 'object' && core !== null"):
+                    return
+                await asyncio.sleep(0.1)
+            raise TimeoutError("the sky")
+
+    async def until(self, code, seconds):
+        end = asyncio.get_running_loop().time() + seconds
+        while asyncio.get_running_loop().time() < end:
+            if await self.js(f"Boolean({code})"):
+                return True
+            await asyncio.sleep(0.05)
+        raise TimeoutError(f"{code}; the page says: {await self.words()}; errors: {self.errors}")
+
+    async def words(self):
+        return (await self.js("[...document.querySelectorAll('header, #alarm:not([hidden]), #card, #page:not([hidden])')].map(e => e.innerText).join(' | ')")).replace("\n", " / ")
+
+    async def press(self, label, within="body"):
+        """A finger on the button with this word, when it comes."""
+        find = (f"(() => {{ const e = [...document.querySelectorAll({json.dumps(within + ' button')})].find(b => b.checkVisibility() && (b.innerText.trim() === {json.dumps(label)} || b.innerText.split('\\n')[0].trim() === {json.dumps(label)}));"
+                           " if (!e) return null; e.scrollIntoView({block: 'nearest', behavior: 'instant'}); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+        for _ in range(30):
+            at = await self.js(find)
+            if at:
+                break
+            await asyncio.sleep(0.1)
+        else:
+            raise RuntimeError(f"no button {label!r}: {await self.words()}")
+        await self.tap(*at)
+        await asyncio.sleep(0.15)
+
+    async def picture(self, name, out=OUT):
+        data = await self.call("Page.captureScreenshot", format="jpeg", quality=85)
+        with open(os.path.join(out, name + ".jpg"), "wb") as f:
+            f.write(base64.b64decode(data["data"]))

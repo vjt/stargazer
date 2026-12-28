@@ -1,0 +1,42 @@
+#!/bin/sh
+# stargazer start   builds the INDIGO image if it is not there, starts everything, waits until it answers
+# stargazer sky     builds the sky engine again and puts it in app/sky (start does it when it is not there)
+# stargazer stop    stops and removes the containers; settings and pictures stay in the volume
+set -eu
+cd "$(dirname "$0")"
+VERSION=$(sed -n 's/^ARG INDIGO_VERSION=//p' docker/indigo/Dockerfile)
+PAGE=http://127.0.0.1:17624/mng.html
+
+# Two CPUs and 2 GB are enough: about a minute, after a download of 550 MB the first time.
+sky() {
+    nice docker build --cpu-period 100000 --cpu-quota 200000 --memory 2g --memory-swap 2g -t stargazer-sky docker/sky
+    box=$(docker create stargazer-sky)
+    rm -rf app/sky
+    docker cp "$box:/sky" app/sky
+    docker rm "$box" >/dev/null
+}
+
+case "${1:-}" in
+start)
+    docker image inspect "stargazer-indigo:$VERSION" >/dev/null 2>&1 ||
+        docker build -t "stargazer-indigo:$VERSION" docker/indigo
+    [ -d app/sky ] || sky
+    docker compose up -d
+    end=$(($(date +%s) + 30))
+    until curl -sf -o /dev/null "$PAGE"; do
+        [ "$(date +%s)" -lt $end ] || { echo "INDIGO does not answer: docker compose logs" >&2; exit 1; }
+        sleep 0.2
+    done
+    echo "INDIGO $VERSION: $PAGE, our app: ${PAGE%/*}/app/"
+    ;;
+sky)
+    sky
+    ;;
+stop)
+    docker compose down
+    ;;
+*)
+    sed -n '2,4s/^# //p' "$0"
+    exit 2
+    ;;
+esac

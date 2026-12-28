@@ -1,0 +1,27 @@
+#!/bin/bash
+# Turns /etc/stargazer/wifi.conf into the configuration of wpa_supplicant, before each start.
+# With ap_scan=1 wpa_supplicant looks for the home network and starts the mode=2 one, our own, when it does not find it.
+set -euo pipefail
+conf=${1:-/etc/stargazer/wifi.conf}; out=${2:-/run/stargazer-wifi.conf}
+declare -A v=([FIELD_SSID]=Stargazer [FIELD_CHANNEL]=6)
+while IFS= read -r l || [ -n "$l" ]; do
+	l=${l%$'\r'}
+	[[ $l =~ ^(COUNTRY|HOME_SSID|HOME_PSK|FIELD_SSID|FIELD_PSK|FIELD_CHANNEL|MAC)=(.+)$ ]] && v[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+done < "$conf"
+die(){ echo "$conf: $1" >&2; exit 1; }
+hex(){ printf %s "$1" | od -An -tx1 | tr -d ' \n'; }   # an SSID in hex needs no quoting
+psk(){ local LC_ALL=C; [ ${#2} -ge 8 ] && [ ${#2} -le 63 ] && [[ $2 != *[!\ -~]* ]] || die "$1 must be 8 to 63 plain characters"; }
+[[ ${v[COUNTRY]:-} =~ ^[A-Z]{2}$ ]] || die "COUNTRY must be two capital letters"
+[[ ${v[FIELD_CHANNEL]} =~ ^([1-9]|1[0-3])$ ]] || die "FIELD_CHANNEL must be 1 to 13"
+psk FIELD_PSK "${v[FIELD_PSK]:-}"
+umask 077
+{
+	printf 'ctrl_interface=DIR=/run/wpa_supplicant\ncountry=%s\nap_scan=1\n' "${v[COUNTRY]}"
+	if [ -n "${v[HOME_SSID]:-}" ]; then
+		psk HOME_PSK "${v[HOME_PSK]:-}"
+		printf 'network={\n\tssid=%s\n\tkey_mgmt=WPA-PSK\n\tpsk="%s"\n\tpriority=10\n}\n' "$(hex "${v[HOME_SSID]}")" "${v[HOME_PSK]}"
+	fi
+	printf 'network={\n\tssid=%s\n\tmode=2\n\tfrequency=%d\n\tkey_mgmt=WPA-PSK\n\tproto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tpsk="%s"\n}\n' \
+		"$(hex "${v[FIELD_SSID]}")" $((2407 + 5 * v[FIELD_CHANNEL])) "${v[FIELD_PSK]}"
+} > "$out"
+if [ -n "${v[MAC]:-}" ] && [ -z "${1:-}" ]; then ip link set wlan0 down; ip link set wlan0 address "${v[MAC]}"; fi

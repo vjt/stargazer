@@ -1,0 +1,66 @@
+diff --git a/SConstruct b/SConstruct
+index e1e48ff..833cbf9 100644
+--- a/SConstruct
++++ b/SConstruct
+@@ -112,8 +112,6 @@ extra_exported = [
+     'ALLOC_NORMAL',
+     'GL',
+     'UTF8ToString',
+-    '_free',
+-    '_malloc',
+     'addFunction',
+     'allocate',
+     'ccall',
+@@ -136,15 +134,16 @@ flags = [
+          '--pre-js', 'src/js/pre.js',
+          '--pre-js', 'src/js/obj.js',
+          '--pre-js', 'src/js/geojson.js',
+-         '--pre-js', 'src/js/canvas.js',
+          # '-s', 'STRICT=1', # Note: to put back once we switch to emsdk 2
+          '-s', 'RESERVED_FUNCTION_POINTERS=10',
+          '-O3',
+          '-s', 'USE_WEBGL2=1',
+          '-s', 'NO_EXIT_RUNTIME=1',
+-         '-s', '"EXPORTED_FUNCTIONS=[]"',
+-         '-s', '"EXTRA_EXPORTED_RUNTIME_METHODS=[%s]"' % extra_exported,
+-         '-s', 'FILESYSTEM=0'
++         '-s', '"EXPORTED_FUNCTIONS=[_malloc,_free]"',
++         '-s', '"EXPORTED_RUNTIME_METHODS=[%s]"' % extra_exported,
++         '-s', 'FILESYSTEM=0',
++         '-s', 'ENVIRONMENT=web,worker',
++         '-s', 'DEFAULT_LIBRARY_FUNCS_TO_INCLUDE=@/src/functions'
+         ]
+ 
+ #if env['mode'] not in ['profile', 'debug']:
+diff --git a/functions b/functions
+new file mode 100644
+index 0000000..f01dfb4
+--- /dev/null
++++ b/functions
+@@ -0,0 +1 @@
++["$withStackSave"]
+diff --git a/src/modules/circle.c b/src/modules/circle.c
+index 1068e37..f0ac0f0 100644
+--- a/src/modules/circle.c
++++ b/src/modules/circle.c
+@@ -106,7 +106,6 @@ static int circle_render(obj_t *obj, const painter_t *painter_)
+     paint_quad_contour(&painter, circle->frame, &map, 64, 4);
+     circle_get_2d_ellipse(&circle->obj, painter.obs, painter.proj,
+                           win_pos, win_size, &win_angle);
+-    areas_add_circle(core->areas, win_pos, win_size[0], obj);
+     if (circle->label[0]) {
+         if (selected)
+             label_effects = TEXT_BOLD;
+diff --git a/src/modules/movements.c b/src/modules/movements.c
+index 4fe7f3f..e485125 100644
+--- a/src/modules/movements.c
++++ b/src/modules/movements.c
+@@ -68,7 +68,7 @@ static int on_click(const gesture_t *gest, void *user)
+         r = core->on_click(gest->pos[0], gest->pos[1]);
+     // Default behavior: select an object.
+     if (!r) {
+-        obj = core_get_obj_at(gest->pos[0], gest->pos[1], 18);
++        obj = core_get_obj_at(gest->pos[0], gest->pos[1], 24);
+         obj_set_attr(&core->obj, "selection", obj);
+         obj_release(obj);
+     }

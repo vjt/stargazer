@@ -1,0 +1,5 @@
+#!/bin/sh
+# Our own network is up and nobody is on it: look for the home network again.
+[ "$(wpa_cli -i wlan0 status | sed -n 's/^mode=//p')" = AP ] || exit 0
+[ -z "$(iw dev wlan0 station dump)" ] || exit 0
+exec systemctl restart stargazer-wifi

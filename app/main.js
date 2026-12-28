@@ -1,0 +1,475 @@
+// The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
+// again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
+import { Indigo } from './indigo.js';
+import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
+import { text, kind, names, called, famous } from './text.js';
+import { button, h, keys, put } from './parts.js';
+import { devices } from './devices.js';
+import { guiding } from './guide.js';
+import { pictures } from './pictures.js';
+
+const $ = id => document.getElementById(id);
+
+// ---- STOP comes first: nothing that breaks further down can take it away
+
+let took = null;  // ms from the finger to the order gone out, and to the answer of INDIGO: the menu shows them
+const indigo = new Indigo(location.origin.replace(/^http/, 'ws') + '/', () => draw());
+$('stop').disabled = false;
+$('stop').addEventListener('touchstart', stop, { passive: true });  // not pointerdown: while another finger scrolls a page there is none (measured)
+$('stop').addEventListener('pointerdown', e => e.pointerType === 'mouse' && stop(e));
+$('stop').addEventListener('click', e => e.detail || stop(e));  // a keyboard, or a voice that presses for him
+
+function stop(event) {
+  indigo.stop();
+  took = [performance.now() - event.timeStamp];
+  indigo.until(() => indigo.stopping === null, 10).then(good => { if (good) took[1] = performance.now() - event.timeStamp; });
+  note = '';
+  question = null;
+  $('stop').classList.add('sent');
+  setTimeout(() => $('stop').classList.remove('sent'), 400);
+  indigo.until(() => !mount().moving && !mount().tracking && !guide.now().running, 5).then(good => { stopFailed = !good; draw(); });
+}
+
+// ---- what is remembered on this phone
+
+const saved = { lowest: 15, ...JSON.parse(localStorage.stargazer || '{}') };  // site, lowest, day, goal
+const save = changes => { Object.assign(saved, changes); localStorage.stargazer = JSON.stringify(saved); draw(); };
+
+let chosen = null;       // the object under his eyes: { id, names, type, ra, dec, mag, size }
+let note = '';           // what did not happen, until he does something else
+let asking = '';         // an order on its way that INDIGO has not taken yet
+let stopFailed = false;
+let question = null;     // what must be asked once before an order that ends the pictures: { yes, act }
+let clock = null;        // seconds by which INDIGO's machine is ahead of this phone
+let sky = null, skyState = text.loadingSky, following = true, planets = [];
+
+// ---- what the mirror says, in the words of this page
+
+const m = () => indigo.mirror;
+const spot = (items, field) => items.RA && items.DEC ? { ra: items.RA[field], dec: items.DEC[field] } : null;
+
+function mount() {
+  const list = Object.entries(m().items('FILTER_MOUNT_LIST')).filter(([name]) => name !== 'NONE');
+  const place = m().items('MOUNT_EQUATORIAL_COORDINATES');
+  const connected = indigo.live && list.some(([, i]) => i.value) && m().state('FILTER_MOUNT_LIST') === 'Ok' && Boolean(place.RA);
+  const moving = connected && [m().state('AGENT_START_PROCESS'), m().state('MOUNT_EQUATORIAL_COORDINATES')].includes('Busy');
+  const parkedOrParking = connected && m().value('MOUNT_PARK', 'PARKED');
+  return {
+    connected, moving, mounts: list.map(([name, i]) => ({ name, chosen: i.value })),
+    parking: moving && parkedOrParking, parked: !moving && parkedOrParking,
+    tracking: connected && m().value('MOUNT_TRACKING', 'ON'),
+    at: connected ? spot(place, 'value') : null, goal: connected ? spot(place, 'target') : null,
+  };
+}
+
+const east = lon => ((lon + 540) % 360) - 180;
+
+// The site is the one that INDIGO has: the mount works with that. This phone only fills it when it is empty.
+function site(name = 'GEOGRAPHIC_COORDINATES') {
+  const lat = m().value(name, 'LATITUDE'), lon = m().value(name, 'LONGITUDE');
+  return indigo.live && lat !== undefined && (lat || lon) ? { lat, lon: east(lon), elevation: m().value(name, 'ELEVATION') || 0 } : null;
+}
+
+const height = (at, when = new Date()) => horizon(today(at, when), site(), when);
+const same = (a, b, within = 0.1) => Boolean(a && b) && distance(a, b) < within;
+const title = o => o.names[0];
+const goalName = goal => same(saved.goal, goal) ? title(saved.goal) : text.somewhere;
+
+// ---- orders. INDIGO is silent when it refuses, so each one has its own limit, and says what did not happen
+
+async function ask(words, act, done, seconds, failure) {
+  note = '';
+  asking = words;
+  draw();
+  act();
+  const good = await indigo.until(done, seconds);
+  asking = '';
+  if (!good) note = [failure, indigo.complaints[0] && text.failed.says(indigo.complaints[0][1])].filter(Boolean).join(' ');
+  draw();
+  return good;
+}
+
+const connect = name => ask(text.connecting, () => indigo.change('FILTER_MOUNT_LIST', { [name]: true }), () => mount().connected, 15, text.failed.connect);
+
+function setSite({ lat, lon, elevation = 0 }) {
+  save({ site: { lat, lon, elevation } });
+  const there = where => same2(site(where), lat, lon);
+  return ask(text.asking, () => indigo.change('GEOGRAPHIC_COORDINATES', { LATITUDE: lat, LONGITUDE: lon, ELEVATION: elevation }),
+    () => there('GEOGRAPHIC_COORDINATES') && (!mount().connected || there('MOUNT_GEOGRAPHIC_COORDINATES')), 3, text.failed.site);
+}
+const same2 = (s, lat, lon) => Boolean(s) && Math.abs(s.lat - lat) < 0.001 && Math.abs(east(s.lon - lon)) < 0.001;
+
+function askGps() {
+  note = '';
+  asking = text.gpsWait;
+  draw();
+  navigator.geolocation.getCurrentPosition(
+    ({ coords: c }) => setSite({ lat: c.latitude, lon: c.longitude, elevation: Math.round(c.altitude || 0) }),
+    error => { asking = ''; note = error.code === 1 ? text.failed.gpsDenied : text.failed.gps; draw(); },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+}
+
+// INDIGO drops an order that comes while another one runs, and pictures and guiding make no sense once the telescope moves:
+// all of it ends before.
+async function free() {
+  if (mount().moving) indigo.abort();
+  guide.end();
+  photos.end();
+  if (await indigo.until(() => !mount().moving && !guide.now().running && !photos.now().busy, 5)) return true;
+  note = text.failed.busy;
+  draw();
+}
+
+// True when nothing is lost by moving, or when he has already said that it does not matter.
+function may(sure, yes, act) {
+  question = !sure && photos.now().running ? { yes, act } : null;
+  draw();
+  return !question;
+}
+
+async function go(target, sure) {
+  const no = refusal(target, site(), new Date(), saved.lowest);
+  if (no) { note = text.refused[no.why](no); return draw(); }
+  if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
+  stopFailed = false;
+  if (!await free()) return;
+  save({ goal: target });
+  sky?.({ follow: true });
+  ask(text.asking, () => {
+    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
+    indigo.change('AGENT_START_PROCESS', { SLEW: true });
+  }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
+}
+
+async function park(sure) {
+  open(null);
+  if (!may(sure, text.pictures.losePark, () => park(true))) return;
+  chosen = null;
+  sky?.({ find: null, follow: true });
+  stopFailed = false;
+  if (await free()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parking || mount().parked, 3, text.failed.park);
+}
+
+// ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
+
+const app = {
+  indigo, mount, saved, save, ask, draw,
+  asking: () => asking, note: () => note, say: words => { note = words; draw(); },
+  goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
+  goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : 'cielo',
+  type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
+  tabs: here => h('div', { className: 'tabs' }, ...['guide', 'pictures'].map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
+};
+const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear);
+
+// ---- drawing the page
+
+function draw() {
+  if (!draw.waits) requestAnimationFrame(drawNow);
+  draw.waits = true;
+}
+
+function drawNow() {
+  draw.waits = false;
+  const now = mount();
+  document.documentElement.classList.toggle('day', Boolean(saved.day));
+
+  const state = !indigo.live ? text.silent : !now.connected ? text.noMount : now.parking ? text.parking : now.moving ? text.moving
+    : now.parked ? text.parked : busyWords() || (now.tracking ? text.tracking : text.still);
+  put($('state'), state, s => s);
+  put($('aim'), now.at && site() ? text.aim(height(now.at)) : '', s => s);
+
+  const alarm = alarmWords(now);
+  $('alarm').hidden = !alarm;
+  put($('alarm'), alarm, s => s);
+
+  const { over, title, left, lines = [], acts = [] } = card(now);
+  put($('words'), [over, title, left, lines, note], () => [over && h('p', {}, over), h('h1', {}, title), left && h('div', {}, h('b', { className: 'big' }, left), ' ' + text.left),
+    ...lines.filter(Boolean).map(l => h('p', {}, l)), note && h('p', { className: 'loud' }, note)]);
+  put($('acts'), [asking, now.mounts, ...acts.map(([label, , main]) => [label, main])], () =>
+    acts.map(([label, act, main]) => h('button', { className: main ? 'main' : '', disabled: Boolean(asking), onclick: act }, label)));
+
+  $('stop').classList.toggle('calm', now.connected && !now.moving);
+  $('sky').classList.toggle('nowhere', !told.site);  // the sky of a place that nobody gave would be a lie
+
+  $('center').hidden = skyState || following || !now.at;
+  if (sky) tellSky(now);
+  photos.watch();
+  drawPage();
+}
+
+// "Guida, foto 3 di 20"
+function busyWords() {
+  const p = photos.now();
+  const words = [guide.now().running && !guide.now().gone && text.guide.open, p.running && text.pictures.count(p.frame, p.frames)].filter(Boolean).join(', ').toLowerCase();
+  return words && words[0].toUpperCase() + words.slice(1);
+}
+
+const WARNING = 15;  // minutes: time to come out and stop it
+function alarmWords(now) {
+  if (indigo.stopping !== null && !indigo.live) return text.alarm.stopWaiting;
+  if (indigo.stopping !== null && performance.now() - indigo.stopping > 500) return text.alarm.stopSent;
+  if (stopFailed && (now.moving || now.tracking)) return text.alarm.stopFailed;
+  const low = now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), saved.lowest);
+  if (low && low - Date.now() < WARNING * 60000) return text.alarm.low(low, saved.lowest);
+  if (photos.now().failed) return text.pictures.alarm;
+  if (guide.now().gone) return text.guide.gone;
+  if (guide.now().broke && photos.now().running) return text.guide.stopped;
+  if (guide.now().lost && page !== 'guide') return text.guide.alarm;
+  if (indigo.live && clock !== null && Math.abs(clock) > 5) return text.alarm.clock(clock);
+  return '';
+}
+
+let movedLast = false;  // it was moving when we last heard of it
+function card(now) {
+  if (!indigo.live) return { title: text.looking, lines: [movedLast ? text.lookingMoving : text.lookingText] };
+  movedLast = now.moving;
+  if (!now.connected) {
+    const { mounts } = now, one = mounts.length === 1;
+    return { title: text.noMount, lines: [!mounts.length ? text.noneText : one ? text.connectText : text.chooseText],
+             acts: mounts.map(({ name }) => [one ? asking || text.connect : name, () => connect(name), one]) };
+  }
+  if (question && photos.now().running) {
+    const { yes, act } = question, { frame, frames } = photos.now();
+    return { title: text.pictures.lose, lines: [text.pictures.loseText(frame, frames)], acts: [[yes, act], [text.pictures.stay, () => { question = null; draw(); }, true]] };
+  }
+  if (!site()) return { title: text.where, lines: [asking || text.whereText], acts: [[text.gps, askGps, true], [text.type, () => open('site')]] };
+  if (now.moving && (!chosen || same(chosen, now.goal))) {
+    return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: text.degrees(distance(now.at, now.goal)) };
+  }
+  const short = !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
+    && text.stoppedShort(distance(now.at, now.goal));
+  if (chosen) {
+    const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), no = refusal(chosen, site(), new Date(), saved.lowest);
+    return {
+      over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
+      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended()],
+      acts: there && now.tracking ? work : no ? [] : [[asking || text.go, () => go(chosen), true]],
+    };
+  }
+  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? work : [] };
+  if (short) return { over: short, title: title(saved.goal), lines: [text.startText] };
+  return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
+}
+
+const work = ['guide', 'pictures'].map(id => [text[id].open, () => open(id)]);
+const daylight = () => horizon(sun(new Date()), site(), new Date()).altitude > 0;
+
+// "Lo segue. Sotto i 15° alle 23:40."
+function follows(now) {
+  const low = sinks(now.at, site(), new Date(), saved.lowest);
+  return [text.onText, low && text.sinks(low, saved.lowest)].filter(Boolean).join(' ');
+}
+
+function heightWords(at) {
+  const h = height(at);
+  return text.height(h, height(at, new Date(Date.now() + 60000)).altitude > h.altitude);
+}
+
+const code = o => o.names.find(n => /^(M|NGC|IC) \d+$/.test(n));
+
+// "M 31 · galassia · largo 3°"
+function about(o) {
+  return [code(o) !== title(o) && code(o), kind(o.type), o.size >= 1 && text.size(o.size)].filter(Boolean).join(' · ');
+}
+
+// ---- the sky
+
+let told = {};
+function tellSky(now) {
+  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day };
+  for (const [name, value] of Object.entries(news)) {
+    const key = JSON.stringify(value);
+    if (told[name] === key || name === 'site' && !value) continue;
+    told[name] = key;
+    sky({ [name]: value });
+  }
+}
+
+function hearSky(message) {
+  if (message.ready) skyState = '';
+  if (message.planets) planets = message.planets.map(o => ({ ...o, names: called(o.names, o.type), famous: true })).sort((a, b) => a.mag - b.mag);
+  if ('follow' in message) following = message.follow;
+  if ('picked' in message) {
+    const { picked } = message;
+    if (!picked || !chosen || !same(picked, chosen, 1)) note = '';
+    chosen = picked && { ...picked, names: called(picked.names, picked.type) };
+  }
+  if (message.failed) {
+    console.error('sky:', message.failed);
+    if (skyState) skyState = text.noSky;  // it never came to be ready
+  }
+  draw();
+}
+
+function choose(object) {
+  chosen = object;
+  note = '';
+  sky?.({ find: object });
+  open(null);
+}
+
+// ---- the pages over the sky
+
+let page = null, typed = '', field = 'lat', places = {}, typing = {};
+function open(name) {
+  page = page === name ? null : name;
+  typed = '';
+  if (page === 'site') { const s = saved.site || site(); places = s ? { lat: String(+s.lat.toFixed(4)), lon: String(+s.lon.toFixed(4)) } : { lat: '', lon: '' }; field = 'lat'; }
+  $('sheet').says = null;
+  draw();
+}
+
+// A page that changes while a finger is on it (guiding, pictures) builds its boxes once, and then fills them.
+function drawPage() {
+  $('page').hidden = !page;
+  const home = page ? $('page') : $('low');  // an alarm is seen on every page
+  if ($('alarm').parentNode !== home) page ? home.append($('alarm')) : home.prepend($('alarm'));
+  put($('search'), page === 'search' ? text.close : text.search, s => s);
+  put($('menu'), page && page !== 'search' ? text.close : text.menu, s => s);
+  if (!page) return;
+  put($('sheet'), pages[page].what(), pages[page].build);
+  pages[page].fill?.($('sheet'));
+}
+
+// The keys where every phone has them: ten in a row, two columns each, and the shorter rows begin further in.
+const QWERTY = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].flatMap((row, r) => [...row].map((k, n) => [k, 2, k, n ? 'auto' : [1, 1, 2, 4][r]]));
+
+const plain = s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
+let catalogue = [];
+
+function find(words) {
+  const all = [...planets, ...catalogue];
+  if (!words) return all.filter(o => o.famous && !refusal(o, site(), new Date(), saved.lowest)).slice(0, 40);  // brightest first already
+  const score = o => Math.min(...o.names.map(n => plain(n) === words ? 0 : plain(n).startsWith(words) ? 1 : n.split(/[\s'’]/).some(w => plain(w).startsWith(words)) ? 2 : 3));
+  return all.map(o => [score(o), o]).filter(([s]) => s < 3).sort((a, b) => a[0] - b[0]).slice(0, 40).map(([, o]) => o);
+}
+
+const NUMBERS = [['7'], ['8'], ['9'], ['⌫', 1, text.erase], ['4'], ['5'], ['6'], [','], ['1'], ['2'], ['3'], ['0']];
+
+const pages = {
+  guide: guide.page,
+  pictures: photos.page,
+  // One number, for whoever asks for it: a focal length, how many pictures, how long.
+  number: {
+    what: () => typed,
+    build: () => {
+      const back = () => open(typing.back), value = Number(typed.replace(',', '.'));
+      const press = k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; draw(); };
+      return [
+        h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big' }, `${typed || '…'} ${typing.unit}`),
+          button(text.save, () => { typing.done(value); back(); }, 'main', !(value > 0))),
+        keys(NUMBERS, 4, press),
+      ];
+    },
+  },
+  // Our own keys: the ones of the phone are white, and they cover STOP.
+  search: {
+    what: () => [typed, planets.length, catalogue.length, Boolean(site()), Math.floor(Date.now() / 60000)],
+    build: () => {
+      const found = site() ? find(typed) : [];
+      return [
+        h('div', { className: typed ? 'typed' : 'typed empty' }, typed || text.hint),
+        !typed && h('h2', {}, text.now),
+        h('div', { className: 'list' }, ...found.map(o => {
+          const no = refusal(o, site(), new Date(), saved.lowest);
+          return h('button', { className: no ? 'no' : '', onclick: () => choose(o) }, h('span', {}, title(o), h('small', {}, about(o))), h('span', { className: 'up' }, text.short(height(o).altitude)));
+        }), !found.length && h('h2', {}, site() ? text.nothing : text.refused.site())),
+        keys([...QWERTY, ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; draw(); }),
+      ];
+    },
+  },
+  site: {
+    what: () => [places, field, note],
+    build: () => {
+      const show = (id, label, plus, minus) => {
+        const v = places[id];
+        return h('button', { className: field === id ? 'chosen' : '', onclick: () => { field = id; draw(); } }, h('small', {}, label), `${v.replace('-', '').replace('.', ',') || '…'}° ${v.startsWith('-') ? minus : plus}`);
+      };
+      const press = k => {
+        const v = places[field];
+        if (k === '⌫') places[field] = v.slice(0, -1);
+        else if (k === ',') places[field] = v.includes('.') ? v : v + '.';
+        else if (k === text.save) return typedSite();
+        else if (k.includes('/')) { field = k.startsWith(text.north) ? 'lat' : 'lon'; const w = places[field]; places[field] = w.startsWith('-') ? w.slice(1) : '-' + w; }
+        else places[field] = v + k;
+        note = '';
+        draw();
+      };
+      return [
+        h('div', { className: 'fields' }, show('lat', text.latitude, text.north, text.south), show('lon', text.longitude, text.east, text.west), note && h('p', { className: 'loud' }, note)),
+        keys([['7'], ['8'], ['9'], ['⌫', 1, text.erase], ['4'], ['5'], ['6'], [`${text.north}/${text.south}`], ['1'], ['2'], ['3'], [`${text.east}/${text.west}`], ['0', 2], [','], [text.save]], 4, press),
+      ];
+    },
+  },
+  menu: {
+    what: () => [mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
+    build: () => {
+      const { connected, parked, mounts } = mount(), here = site();
+      const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
+      const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
+      const lowest = by => () => save({ lowest: Math.min(60, Math.max(0, saved.lowest + by)) });
+      return h('div', { className: 'rows' },
+        connected && !parked && h('section', {}, button(text.park, () => park(), 'main')),
+        connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
+        row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
+          ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),
+        row(text.site, here ? text.siteIs(here) : text.siteNone, button(text.gps, () => { open(null); askGps(); }), button(text.type, () => open('site'))),
+        row(text.lowest, `${text.number(saved.lowest)}°`, button('−', lowest(-5)), button('+', lowest(5))),
+        row(text.clock, text.clockIs(clock)),
+        took && row(text.lastStop, text.took(took)),
+        row(text.light, '', choice(text.night, () => save({ day: false }), !saved.day), choice(text.day, () => save({ day: true }), saved.day)),
+        row(text.about, h('small', {}, text.credits)));
+    },
+  },
+};
+
+function typedSite() {
+  const lat = parseFloat(places.lat), lon = parseFloat(places.lon);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) { note = text.siteWrong; return draw(); }
+  open(null);
+  setSite({ lat, lon });
+}
+
+// ---- the clock of the telescope. INDIGO has no message for it; the gate is the same machine, and every answer of a
+// web server has its time, in whole seconds
+
+async function readClock() {
+  try {
+    const before = Date.now();
+    const answer = await fetch('manifest.json', { method: 'HEAD', cache: 'no-store' });
+    const after = Date.now(), theirs = Date.parse(answer.headers.get('Date'));
+    if (after - before < 2000 && theirs) clock = (theirs + 500 - (before + after) / 2) / 1000;
+  } catch { clock = null; }
+  draw();
+}
+
+// ---- start
+
+$('search').onclick = () => open('search');
+$('menu').onclick = () => open(page && page !== 'search' ? null : 'menu');
+$('center').append(text.center);
+$('center').onclick = () => sky({ follow: true });
+
+// A phone that slept shows the picture that it had: say at once that it is old, and ask again on waking up.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); } });
+addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
+
+readClock();
+setInterval(readClock, 60000);
+setInterval(draw, 1000);
+draw();
+
+// INDIGO lost the site (a new installation): give it the one that this phone remembers.
+indigo.until(() => true, 60).then(live => { if (live && !site() && saved.site) setSite(saved.site); });
+
+fetch('sky/catalog.json').then(r => r.json()).then(list => {
+  catalogue = list.map(([names, type, ra, dec, mag, size]) => ({ id: names[0], names: called(names, type), type, ra, dec, mag, size, famous: famous(names, type) }));
+  draw();
+});
+
+import('./sky.js').then(({ openSky }) => {
+  sky = openSky($('sky'), names, hearSky);
+  if (!sky) skyState = text.noSky;
+  draw();
+});

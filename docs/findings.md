@@ -1,0 +1,238 @@
+# What INDIGO does, and what it does not
+
+INDIGO 3.0-12 (package `indigo3`, arm64) with simulated mount, cameras and guider, in a container on a Raspberry Pi 5, 27 December 2026.
+**MEASURED** means seen here, with the script named. **READ** means found in the source, in the package or in INDIGO's documents, and not tried.
+A simulator is not a mount: it has no inertia, no cable, no wind. Times to stop, errors in arc seconds and limits must be measured again on the real one.
+
+## What changes in the design
+
+1. **"We do not need a server program of our own" is wrong.** INDIGO moves the telescope wherever it is told: under the horizon, to the Sun (7). It has no
+   password that counts (6), drops orders without saying so (6), forgets the chosen devices when it restarts (1), and does not notice for a long time
+   that a phone has vanished with a finger on an arrow (5). Rules 2 and 3 of the design ("limits on the server", "never near the Sun") need a small
+   program of ours between nginx and INDIGO. It passes the messages on, and:
+   - checks every order that moves the mount (altitude, Sun) and watches the position while it moves; when something is wrong it sends STOP, not park;
+   - keeps a dead-man's switch: a movement by hand lives only while the phone repeats "still pressed";
+   - lets one phone command and the others look, and answers when INDIGO is silent;
+   - passes only the orders that the app needs: no loading of drivers, no scripts, no deleting of files, no restart;
+   - after a restart loads the saved choice of devices, and sets the clock (see 2).
+2. **"The first night with INDIGO's own pages, without a line of ours" is not safe for the mount page.** On our test browser its STOP did not get through
+   during a slew (8). For that night: someone within reach of the power switch, and the hand controller connected.
+3. **The hour angle limit cannot be used as it is**: on the simulator it stops every goto that starts from park (7).
+4. **The integral part of the guider is worth switching on, but it is not a cure for "it always drifted"** (3). See the section on drift for what is.
+5. **INDIGO's packages are not signed** (last section). On the EAGLE CORE this needs a decision of the owner.
+
+## 1. Start and restart
+
+- MEASURED: the container starts with its 7 modules (two simulators; agents for mount, guider, imager, configuration, scripts) and answers in less than a second.
+  `docker restart` takes 0.4 s, and INDIGO answers 0.2 s after that. (`restart.py`)
+- MEASURED: **it does not come back the same.** The settings of the agents are there (site, limits, integral part, log, sequence); the choice of the devices, their
+  connections and the links between the agents are gone: 379 properties before, 182 after.
+- MEASURED: one message to the Configuration Agent brings everything back in 1.5 s, if the choice was saved before (`config.py`). READ: INDIGO has no way to do it by itself.
+- MEASURED: when the worker process dies in the middle of a slew, the clients lose the connection within 0.1 s and INDIGO is back after 2.4 s, with no mount chosen (`crash.py`).
+  What a real mount does in that time was not seen. Our guess: it finishes the slew that it was told, and then tracks.
+- Memory, MEASURED: 60 to 70 MB after the start, 90 to 170 MB at work; nginx 4 to 7 MB. Processor: about 10% of one core while guiding.
+- **The memory grows during a sequence** (`long.py`): 87 MB at the start, 172 MB after 13 minutes, 148 pictures and 577 guide frames; 254 MB was the most we saw, after an hour of all the tests. We read INDIGO's memory to see why: nothing
+  is kept that should not be (63 MB in use), the rest is holes between the pieces. Six minutes of guiding alone did not add anything. A real night has fewer pictures (240 of 120 s in 8 hours) but
+  larger ones. On a board with 1 GB this must be watched for a whole night in step 3, with a limit in the service file.
+
+## 2. The mount
+
+All MEASURED on the simulator, `mount.py` and `stop_races.py`.
+
+| What | Result |
+|---|---|
+| goto Capella | 9.8 s, 51 positions on the way, arrives exactly; altitude 86.5 degrees, our own sum says 86.8 (we did not correct for precession) |
+| track for 20 s | RA does not move, the altitude does |
+| **STOP during a slew, `AGENT_ABORT_PROCESS`** | the answer after **3 ms** (3 to 4, five times), and no movement after it |
+| STOP with `MOUNT_ABORT_MOTION` | 3 to 28 ms, but see below |
+| park | 10.4 s, tracking goes off |
+
+- The simulated mount stops at once, without a ramp. So 3 ms is the time of the software; a real mount adds its own braking.
+- STOP at bad moments (together with the goto, in a slew ordered past the agent, in a movement by hand, during a park) worked 8 times out of 8.
+- **`MOUNT_ABORT_MOTION` during a park leaves the agent busy for more than three minutes**, and every goto in that time is dropped in silence. `AGENT_ABORT_PROCESS` does not
+  have this fault, and frees an agent that is stuck this way.
+- After STOP tracking stays on.
+- **Setting the time was not proved**: the simulated mount has no clock property, and INDIGO as we run it takes no message for its own (`protocol.md`, "Time"). It uses the clock of the machine. Without internet
+  the EAGLE CORE may start with a wrong one, and then every altitude and hour angle is wrong. Something of ours must take the time from the phone.
+
+## 3. The guider
+
+MEASURED, `guide.py`: 41 stars found, the first one taken; calibration 123 s in four directions; then 120 s of guiding, 93 frames, one every 1.3 s.
+
+| | RMS | worst |
+|---|---|---|
+| RA | 0.69" (0.057 px) | 1.56" |
+| DEC | 0.40" (0.033 px) | 0.89" |
+
+The numbers of the graph come with every frame, and our own RMS is the same as INDIGO's. A new goto clears the chosen star; the calibration stays.
+
+### Against drift
+
+The guiding built into the EAGLE CORE "always drifted", so this is what INDIGO's guider will be judged on.
+
+The controller is proportional and integral, and **the integral part is off by default**: its gain is 0.5, but `STACK` is 1, and with 1 the gain does nothing (READ in the code, and it
+agrees with what follows). The settings are in `protocol.md`.
+
+MEASURED, `drift.py`. The simulated guide camera can make both a steady drift (a wrong polar alignment) and a periodic one (the worm). Two minutes each, off and on in turns, twice. "On" is
+`STACK` 10, gain 0.5. Arc seconds:
+
+| Error put in | Guiding | RA RMS | RA mean | DEC RMS | DEC mean |
+|---|---|---|---|---|---|
+| polar alignment wrong by 5 + 5 degrees | none, 20 s | 13.94 | (goes away) | 12.64 | (goes away) |
+| | integral off | 2.30, 2.27 | +2.19, +2.17 | 1.93, 1.99 | +1.80, +1.86 |
+| | **integral on** | **1.32, 1.33** | +1.17, +1.14 | **1.16, 1.18** | +0.99, +1.01 |
+| worm, 1.5 px in 120 s | none, 20 s | 10.64 | (goes away) | 0.49 | +0.37 |
+| | integral off | 1.34, 1.32 | +0.01 | 0.49, 0.43 | 0.00 |
+| | **integral on** | **0.86, 0.84** | +0.01 | 0.50, 0.53 | -0.01 |
+
+- With the integral part the error is about **40% smaller** in both cases. DEC has no worm, and there it does nothing, or a little harm.
+- With a steady drift the star sits at a constant distance from its place. The integral part makes that distance smaller; **it does not bring it to zero**. READ in the code: it is the average of the last
+  `STACK` errors, not a sum that grows until the error is gone. The simulated error is far larger than a real one, on purpose; with a real one the distance is smaller in proportion.
+- That camera needs `IMAGE_AGE` 0 to make a steady drift. As it comes it makes one jump a minute.
+- 5 px of worm instead of 1.5 was too much for any controller: the pulses hit their limit of 1 s (`MAX_PULSE`), and the RMS was 11". A mount that needs long pulses shows it this way.
+
+**What this means for the complaint.** Our reasoning, not a measurement: guiding without an integral part leaves the star a little out of place, but always by the same amount. It does not make it go away. So if the
+pictures of the EAGLE CORE drifted from one to the next, the likelier causes are others: the guide scope bends differently from the main tube; the field turns around the guide star because the polar alignment is wrong; the
+calibration was wrong or old; pulses were lost. **The graph of the guider cannot show the first two**: it only sees the guide star, and that stays in its place. The app should compare the pictures of the main
+camera with each other, and offer the polar alignment. Before writing any of it, one look at an old series of pictures (do the stars go away in a line, or turn around a point?) would say which.
+
+**The guiding log.** MEASURED: INDIGO writes one by itself, but it is off by default. One CSV file for each start, a line for each frame, on the server; the one being written is at `GET /guiding`. The switch stays on
+after a restart. Format in `protocol.md`. Our app only has to switch it on.
+
+## 4. A sequence
+
+MEASURED, `sequence.py`: 3 exposures of 5 s in 16.2 s; three FITS files on the server; a JPEG preview (1600 by 1200, 800 kB) offered 0.2 s after the end of the exposure and fetched
+in 4 to 9 ms on this machine. It was seen in a browser: [imager-working-bottom.jpg](screenshots/imager-working-bottom.jpg). 800 kB for each picture is a lot for a slow
+WiFi; the quality can be set: 90 (as it comes) gives 800 kB, 60 gives 308 kB, 30 gives 154 kB.
+
+## 5. The phone goes away
+
+MEASURED:
+
+- **The sequence and the guiding go on** (`away.py`). Cut at picture 3 of 20; 30 s later picture 6 and 23 more guide frames, with the same error.
+- **The whole state is there on return**: 377 properties before and after. The past of the graph is in the guiding log, if it is on. Messages for people are lost.
+- A phone asleep for 90 s does not disturb another one: 179 orders, the slowest answered in 10 ms.
+- **A client that stops reading can hold up everybody** (`frozen.py`). INDIGO writes to its clients one after the other and waits up to 5 s for each. In a test made to be bad
+  another client waited 10 s. With the short `send_timeout` of our gate: 0.16 s in the same test, 4.6 s in a slower one. STOP sent during it was obeyed in 0.1 s.
+- **Finger on an arrow and the phone is lost** (`lost.sh`):
+
+| How it is lost | The mount goes on for |
+|---|---|
+| page closed, browser killed | about 0.5 s: INDIGO sees the end of the connection and stops the movement |
+| WiFi gone, straight to INDIGO | 20 s |
+| WiFi gone, behind a plain nginx | **88 s, 26 degrees** at the "find" speed |
+| WiFi gone, behind our gate (`tcp_retries2` = 3) | 7 s, 2 degrees (three times) |
+
+  Seven seconds are still too many with a tube near the tripod. This needs a dead-man's switch of ours.
+
+## 6. Two phones, and who may command
+
+MEASURED, `two.py`, `origin.sh`, `token.sh`:
+
+- Both see everything, 5 to 8 ms after it happens, and **both can command**. Nothing says who did what.
+- Two gotos together: the mount goes to the target of the second. A goto during a goto is **dropped in silence**: the second phone is told nothing.
+- **There is no password.** Who reaches the port can also load and unload drivers, run scripts, restart INDIGO and delete pictures.
+- **Any web page could command it.** INDIGO accepts a WebSocket from a page of any site, so a browser on the home network is enough. Our gate refuses it (403).
+- There are tokens, off by default. A protected agent refuses orders without the token, but everything can be read, and the mount itself still obeys to whom goes past its agent.
+  READ: INDIGO's document says that they are "not meant to be security features".
+
+## 7. Limits
+
+MEASURED, `limits.py`:
+
+| Order | What INDIGO does |
+|---|---|
+| goto 15 degrees under the horizon, and 25 | goes |
+| **goto the Sun** | **goes** |
+| tracking past the hour angle limit | parks by itself (7 s), says "Hour angle tracking limit reached" |
+| goto past the hour angle limit | starts, then parks |
+| time limit reached | parks by itself |
+
+- **Nothing guards a goto** against altitude, horizon or Sun: no such setting in the running mount and its agent, nor in their source.
+  READ: the Planner and Scheduler agents know a lowest altitude and the height of the Sun, but only to choose when to run their own tasks. A goto from the app does not pass through them.
+- The two limits that it has act **after** the mount has got there. Nothing is refused before.
+- **With the hour angle limit on, no goto from park works**: 7 out of 7 failed, legal ones too, with limits of 0.9, 3 and 8 hours. The check runs during the slew as well, and the parked position is
+  beyond the limit. The real mount may park elsewhere, but the check is the same.
+- The time limit is in the local time of the machine.
+- READ: when a limit acts, it also stops the imager and the guider.
+
+## 8. INDIGO's own pages on a phone
+
+Pictures in [screenshots](screenshots), 390 by 844. They were taken with a
+browser of our own, in a container (`pages.py`, `pages_live.py`, `fingers.py`). It imitates a phone: size, touch, the name of an iPhone. It is Chromium, not Safari.
+
+All nine fit the width; nothing is cut off at the side. The buttons are 40 points high, a little under the 44 that Apple asks for. Buttons have only a drawing on them, no words.
+
+| Page | With a finger | Notes |
+|---|---|---|
+| mount | **not for STOP** | search by name works ("Vega"), arrows and map too; see below |
+| guider | yes | the picture and the graph are at the bottom, under 1200 points of settings; the histogram covers half of both; two texts run out of their box |
+| imager | yes | the clearest one; the preview arrives and fits |
+| server manager | yes | loads and unloads drivers: not for every evening |
+| control panel | yes, slowly | everything there is, as a tree; 3700 points long, closed |
+| planner, script | opens | not used; the script page needs a keyboard |
+| astrometry | not seen | its agent needs `astrometry.net` and `curl`, which our container does not have |
+| scheduler | opens | not used |
+
+- **The STOP of the mount page is late during a slew.** MEASURED: the page draws its sky map again at every position, five times a second, and our browser cannot keep up. The page hangs for longer and longer, up to 4 s. The
+  finger on STOP was obeyed after 3.9, 4.7 and 6.0 s, and twice too late: the slew had ended by itself. Without the map, the same finger stops the mount in 0.1 s. (Our simulated finger is three messages in the queue of the page; a true one
+  waits a little less.) This browser draws without a graphics chip, on 2 CPUs of a Raspberry; a real phone is faster, and must be tried. But the lesson holds for our app, whose sky is heavier: **STOP must not wait for the sky to be drawn.**
+- **An arrow can be covered.** MEASURED: after "left", its hint ("Move west") stays for a while on top of the arrow "right", and a finger there does nothing. In `fingers.py` it happens every time,
+  one second after the first tap; in another test with the same pauses it never did, and we did not look for what decides it.
+- What the pages do well, and we should copy: the arrow stops when the finger goes up, when the system takes the touch away, and when the page is hidden (the last two READ).
+- MEASURED: **opening a page changes the server for everybody.** `planner.html` and `scheduler.html` load their agents by themselves (one shuts out the other), and `astrometry.html` tried eight times in a second.
+- The menu button shows no drawing in our browser, but it works. Not looked into.
+
+## Without internet
+
+- MEASURED: everything above ran in a container with no way out. From inside, an address on the internet, the router, this host and its bridge cannot be reached; the gate can (`closed.sh`).
+- `internal: true` of Docker was not enough: a container on such a network still reached the ports of this host (22, 443) by the address of the bridge. It took `inhibit_ipv4` to close it.
+- INDIGO asked for nothing, and READ: the parts that we load have no code that downloads. Its pages bring their own scripts and star catalogue.
+- READ: the only download is the index of the plate solver, on request, once (table in `protocol.md`).
+
+## Polar alignment
+
+READ, not tried; the messages are in `protocol.md`. The `Platesolver Agent`, which is in the package that we have, takes three pictures at three hour angles through the main or the guide camera,
+solves them and says how far to turn the two knobs, in degrees; after each turn it takes one more picture. It wants a field away from the pole and the zenith.
+
+- It works without internet once the index is there. The Canon needs the index of 1 or 2 degrees (538 or 358 MB), depending on the focal length, which we do not know. A guide camera with a short
+  guide scope sees more sky and may need less.
+- The index is mapped into memory. The two largest (911 and 1216 MB) are doubtful on a 32-bit board with little memory.
+- It takes pictures, so it needs a dark sky and a camera that works. It is not a replacement for a rough alignment first (5 degrees).
+
+## The packages are not signed
+
+The brief asked for "INDIGO's own signed repository". **There is none.**
+
+- MEASURED: the repository has no signature (`InRelease` and `Release.gpg` do not exist). READ: its settings switch signing off, the instructions tell users to write `[trusted=yes]`,
+  the commits and the tag are not signed, and no key is published.
+- In plain words: nobody promises that the file is the one its authors made. HTTPS says that it comes from their site; if someone takes over their account, every telescope that updates gets
+  what he put there.
+- What we did: one version, fetched over HTTPS, its SHA-256 written in the Dockerfile (`9e1aa75a...c996d71`). The same file from the history of their repository on GitHub has the same hash. That proves that
+  it has not changed since then. It does not prove who built it, because both come from the same account. Its installation scripts are not run.
+- Here a bad package would be shut in a container without network. **On the EAGLE CORE it would not be**: it runs outside a container, with the USB ports, on the home network.
+
+READ, what the package does when it is installed the normal way: creates a user `indigo` in the groups `dialout` and `plugdev`; installs a small service that runs as root at every start (USB memory);
+installs 54 files of USB rules, with 109 rules that open a device to every user of the machine, and one maker's rules that run a loader as root when a camera is plugged in; starts a server that listens
+on every network with no option to restrict it, announces itself, and has no confinement at all.
+
+**Proposal for the EAGLE CORE**, to be approved before step 3:
+
+1. We keep our own copy of the one `.deb` that we tested, with its hash, signed with a key of ours. The EAGLE CORE installs only that. Their repository is never added to the system.
+2. We unpack it without its installation scripts, and take only the USB rules and the drivers of the devices that he owns, after reading them.
+3. A service file of ours: its own user, only the devices it needs, no new privileges, the system read-only, no address except the machine itself (`IPAddressDeny=any`, `IPAddressAllow=localhost`), a limit on memory.
+4. Port 7624 closed from outside, by the firewall too. Only our nginx and our program talk to INDIGO.
+5. The Scripting Agent is not loaded: it lets whoever reaches the port run scripts inside INDIGO. (It is loaded here. The orders in `protocol.md` do not go through it, but we did not repeat the tests without it.)
+6. A new version is a decision: fetch, compare, run these scripts against the simulators, then sign.
+
+What is left: we still run a program that we did not build. The step beyond is to build it from the source at a fixed commit, which moves the trust from their package to their source. It is work
+(the 32-bit ARM build is long), and some camera drivers contain closed libraries of the makers in any case (READ).
+
+## What was not tried
+
+- Real hardware: StarGO, the guide camera, the Canon 6D. Whether INDIGO's Canon driver knows the 6D is as open as before.
+- The packages for 32-bit ARM and i386, and INDIGO on a machine with little memory.
+- A real phone, Safari, a real WiFi.
+- Polar alignment, plate solving, autofocus, the planner, scripts.
+- The other guiding methods, backlash, dithering during a sequence.
+- A whole night. The longest sequence was 14 minutes; the server was never up for much more than an hour.

@@ -1,0 +1,11 @@
+# A second copy of everything, beside the one that is in use: another project, another image, another port, its own settings and pictures.
+#
+#   docker build -t stargazer-second-indigo docker/indigo
+#   docker compose -p stargazer-step2 -f compose.yaml -f compose.second.yaml up -d
+#   export NETWORK=stargazer-step2_closed INDIGO_URL=ws://127.0.0.1:17724/     # for the scripts
+#   docker compose -p stargazer-step2 -f compose.yaml -f compose.second.yaml down -v
+services:
+  indigo:
+    image: stargazer-second-indigo
+  gate:
+    ports: !override ["127.0.0.1:17724:8080"]

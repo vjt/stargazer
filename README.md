@@ -1,0 +1,133 @@
+# Stargazer: the telescope from the phone
+
+A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autoguiding, pictures. It runs on a small Linux box on the telescope and needs no internet.
+Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
+The app speaks Italian.
+
+**So far it has only commanded simulators.** No true mount, no true camera, no night under the sky. INDIGO goes where it is told, into the ground and to the Sun too: only our page refuses that.
+
+- [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
+- [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
+- [docs/protocol.md](docs/protocol.md): the messages that our app needs
+- [docs/screenshots](docs/screenshots): INDIGO's own pages at the size of a phone, and ours (`app-*.jpg`)
+
+## Start and stop
+
+```sh
+./stargazer start
+./stargazer stop
+./stargazer sky      # builds the sky of the app again, after a change in docker/sky
+```
+
+`start` builds the image the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256), starts two containers and waits until
+<http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
+(`docker volume rm stargazer_indigo-home` to forget them).
+The first `start` also builds the sky of the app (550 MB to download, then less than a minute) into `app/sky`, which is not in git.
+
+The app is at <http://127.0.0.1:17624/app/>. INDIGO's own pages stay where they are. The GPS of a phone only works over https.
+
+For a second copy beside the one in use, with its own port, settings and pictures, see the lines at the top of `compose.second.yaml`.
+
+After a restart of the machine the containers come back by themselves, unless they were stopped.
+
+## On the telescope
+
+Every change on `main` becomes a [release](https://github.com/vjt/stargazer/releases) with the package for `armhf` and `arm64`, built and tried by `.github/workflows/package.yml`. By hand:
+
+```sh
+packaging/build.sh armhf                              # from what is committed; needs app/sky (./stargazer sky)
+packaging/test.sh dist/stargazer_*_armhf.deb          # installs it in an empty Debian container and asks for the app and for INDIGO
+scp dist/stargazer_*_armhf.deb root@the-telescope:
+apt install ./stargazer_*_armhf.deb                   # there; the same command for a new version, and for an old one
+```
+
+One package for a machine that does only this: the app, the few files of INDIGO that it uses, nginx as the only door. INDIGO runs as the user `stargazer`, talks only to its own machine,
+and sees no device until the drivers of the real ones are in the package. The same commit makes the same bytes.
+
+| Where | What |
+|---|---|
+| `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
+| `/etc/stargazer/web/*.conf` | lines for nginx's `server`: `listen 443 ssl sndbuf=64k` and the certificate; as it comes, only http |
+| `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start |
+| `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
+
+A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
+`LABEL=pictures /var/lib/stargazer/indigo_image_cache ext4 noatime,nofail,x-systemd.device-timeout=10 0 2`. Without the card the pictures go to the disk of the system.
+
+## What runs
+
+| Container | What | Network |
+|---|---|---|
+| `indigo` | INDIGO: server, simulators, agents | only the internal one: no internet, no home network, not even this host |
+| `gate` | nginx, the only door; serves `app/`, read-only | the internal one, and `127.0.0.1:17624` |
+
+Both: no capabilities, no new privileges, not root, read-only root, together at most 1 GB of memory and 2 CPUs.
+
+## To put another nginx in front
+
+Pass the host name unchanged, and pass the WebSocket:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:17624;
+    proxy_http_version 1.1;
+    proxy_set_header Host       $http_host;   # not $proxy_host: the gate compares it with Origin
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 12h;
+    send_timeout 5s;                          # a sleeping phone must be dropped, see findings.md
+}
+```
+
+The gate refuses a WebSocket (403) when the page that opens it comes from another host: INDIGO itself does not check. **There is no password anywhere yet**:
+who reaches the port commands everything, and can delete files.
+
+One thing gets worse behind a second nginx. The gate notices in about 7 seconds that a phone has vanished (WiFi lost), and INDIGO then stops a movement by hand.
+Behind another nginx the gate only sees that nginx, and Linux gives up on a silent phone after many minutes. Until our app has its own dead-man's switch,
+do not hold the arrows of INDIGO's page on a real mount that way.
+
+## The scripts
+
+Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run again at any time, one at a time. `INDIGO_URL` and `NETWORK` point them elsewhere.
+
+| Script | What it proves |
+|---|---|
+| `scripts/setup.py` | connects the simulators, sets the site |
+| `scripts/mount.py` | goto, track, STOP half way, park |
+| `scripts/stop_races.py` | STOP at the wrong moment |
+| `scripts/guide.py` | star, calibration, two minutes of guiding |
+| `scripts/drift.py` | guiding against a drift, integral part off and on |
+| `scripts/sequence.py` | three pictures, preview, files |
+| `scripts/away.py` | the phone goes away in the middle and comes back |
+| `scripts/frozen.py` | a phone that stops reading |
+| `scripts/lost.sh` | a phone that vanishes with the finger on an arrow |
+| `scripts/two.py` | two phones at once |
+| `scripts/limits.py` | what INDIGO refuses |
+| `scripts/restart.py` | what is left after a restart |
+| `scripts/config.py` | saves and loads the choices of the devices |
+| `scripts/crash.py` | INDIGO's worker dies in the middle of a slew |
+| `scripts/long.py` | a long guided sequence, and INDIGO's memory |
+| `scripts/details.py` | small facts of the protocol |
+| `scripts/origin.sh` | which web pages may connect |
+| `scripts/token.sh` | INDIGO's own access control |
+| `scripts/closed.sh` | the container has no way out |
+| `scripts/pages.py` | pictures of INDIGO's own pages at 390 by 844 |
+| `scripts/pages_live.py` | the same for guider and imager while they work |
+| `scripts/fingers.py` | taps on INDIGO's own pages, and what the mount does |
+| `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
+| `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
+| `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
+| `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
+
+The last seven need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+
+`node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions,
+the past of the graph against a log of INDIGO, and the movement of the stars on pictures made there.
+`tests/record.py` records the frames again.
+
+## Licence
+
+AGPL-3.0 (`LICENSE`), like Stellarium Web Engine, whose source is fetched at a fixed commit and changed by `docker/sky/engine.patch`. The package also holds some files of INDIGO, with the licence of
+its authors (`packaging/files/usr/share/doc/stargazer/INDIGO-LICENSE.md`).
+
+The first commits of this repository, of 2013, are a Ruby script that took pictures with a DSLR. Nothing of it is left.

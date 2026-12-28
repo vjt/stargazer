@@ -1,0 +1,13 @@
+# WiFi of the box. Copy to /etc/stargazer/wifi.conf (root, 600), fill in, restart.
+# Values are taken as they are, up to the end of the line: no quotes.
+# Two letters: which channels and power the law allows
+COUNTRY=
+# The network to join when it is there. Empty: always our own
+HOME_SSID=
+HOME_PSK=
+# Our own network, when the other is not there. The key: 8 to 63 characters
+FIELD_SSID=Stargazer
+FIELD_PSK=
+FIELD_CHANNEL=6
+# Hardware address to show, for networks that only let in devices they know. Empty: the one of the card
+MAC=

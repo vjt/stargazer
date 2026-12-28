@@ -1,0 +1,124 @@
+# The app: how it is made, and why
+
+`app/` is plain files that the gate serves read-only at `/app/`. No framework, no build step. The page talks to INDIGO through the WebSocket at `/`.
+
+| File | What |
+|---|---|
+| `main.js` | the page: STOP first, then the orders, then what is drawn |
+| `indigo.js` | the mirror of INDIGO's properties, and a connection that comes back by itself |
+| `guard.js` | the refusals (horizon, Sun), the hour at which something sinks, and the sums they need. No page in it: a server can run it as it is |
+| `guide.js` | the guiding: its page, its graph, its orders |
+| `pictures.js` | the pictures: their page, their orders |
+| `devices.js` | which cameras, what moves the mount for the guider, the focal lengths |
+| `parts.js` | the pieces that the pages are made of; `view`, a picture from INDIGO |
+| `picture-worker.js` | gets a picture, makes it small and finds its stars, in a thread of its own |
+| `shift.js` | the stars in a picture, and how far they moved. No page in it |
+| `text.js` | every word that he reads, and the Italian names of the objects |
+| `sky.js`, `sky-worker.js` | the sky, in a thread of its own |
+| `sky/` | not in git: `./stargazer sky` builds it from `docker/sky` |
+
+**STOP.** The handler is wired before anything else and sends from the finger's own `touchstart`, on every connection that is open. Not `pointerdown`: while another finger
+scrolls a page the browser gives none for a second one, and STOP did nothing (found by `app_stop.py --work`, in Chromium). INDIGO always answers `AGENT_ABORT_PROCESS`; without an answer in one second the app opens a new connection and sends it again. Without a line it says so, and STOP leaves as soon as the
+line is back. After it everything stands still: with the abort goes `MOUNT_TRACKING` off, or a mount that is stopped goes on after the stars (measured: the abort alone
+leaves it on). Four messages, in this order: abort of the mount, following off, abort of the guider, abort of the pictures. **It ends the running picture too**: the mount no
+longer follows, so the stars of that picture are lines from here on, and a camera that goes on for ten minutes says that something is still happening. The pictures that are done
+stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again. The abort alone is for the orders that end another one first (`free()`).
+STOP never asks. "Basta guidare" and "Basta foto" end one thing only, are on their own pages, and look like any other button.
+It is an outline when nothing moves and full when something moves, or when nobody knows. The menu says how long the last one took, on that phone.
+
+**The keys** of the search are ours, laid out as on every phone: the phone's own are white, and they cover STOP. They are 36 points wide.
+
+**Back to the telescope.** "Telescopio" is one movement of 0.7 seconds. A new position that comes in the middle waits for its end: it used to cut it short with a jump
+(found by the owner on his iPhone; `app_walk.py follow` sends one at the worst moment).
+
+**The truth.** The page keeps no state of the telescope: it draws the mirror, again and again. After one second of silence it asks INDIGO something that it always
+answers; two seconds without an answer and the page says "Nessun contatto" and shows no position. The same happens the moment the phone puts the page away.
+A mirror is shown only when it is whole.
+
+**Orders.** INDIGO is silent when it refuses. `ask()` gives every order its condition and its time limit, and says in words what did not happen.
+An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first stop what runs.
+
+**The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. **The clock** of INDIGO's machine is read from
+the `Date` of the gate's answers, which is the same machine.
+
+**Guiding.** One button. INDIGO does the work in one order (`CALIBRATION_AND_GUIDING`, or `GUIDING` when it is calibrated): it finds the star, learns, guides. The page only
+says how it goes. What is on it and where it comes from:
+
+- *The graph* has its past in INDIGO's log, read at `/guiding`; what comes after is in the mirror. The page counts pictures: when INDIGO's count does not go on from ours (the page was
+  just opened, the phone was away, somebody started again) it reads the log again. So the phone keeps nothing, and what it shows is never of before. Both lines have the same scale.
+- *The verdict* compares the error (RMS of the last pictures, INDIGO's own number) with one point of the main camera: less than that does not show in a picture. Without a main
+  camera or its focal length it gives the number and no judgement.
+- *How long the learning still takes*: six legs of about eleven pictures each. INDIGO chooses its pulse for eight; the simulator took 7 to 13. The words say "circa".
+- *A tap on the picture* starts again with the star nearest to the finger, among those that INDIGO found.
+- *Whether a calibration is good for this place.* INDIGO carries it from one place of the sky to another by itself (READ). The app throws it away when the guide camera or the pulses are
+  connected again, because then somebody has touched them or it is another evening; "Impara di nuovo" is always there. After a passage over the meridian on a mount that does not tell its
+  side of the pier the old one is wrong: the graph gets worse instead of better, and he must press it.
+- *Against the drift*: `STACK` 10 is set at every start if it is under 5 (it comes as 1, which switches the integral part off); the gain is INDIGO's 0.5. Both can be changed while it guides,
+  with the strength and the exposure. They live in INDIGO. The log is switched on at every start.
+
+**Pictures.** INDIGO takes the whole series and keeps it (`CCD_UPLOAD_MODE` `LOCAL`): the phone can be off. The names are `M13_2026-12-27_001`: object, date of the evening, number. The hour of the end
+counts the time that a camera needs besides the exposure, measured between the pictures that this phone has seen; before that it counts exposures only.
+Dithering is switched off at each start: INDIGO has it on, and it moves the stars on purpose between the pictures.
+
+A series that breaks off by itself is an alarm on every page (`Batch failed`, or the camera gone), and the card says how the last series of that object ended, also after the phone was away:
+INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead. At each start it puts the format back when it finds `RAW` (`docs/protocol.md`, "Sequence").
+
+**When a cable goes.** INDIGO's guider stays "Busy" without its camera for some 15 seconds and then gives up; the only words about it are lost on a phone that was away. So the app looks at the
+list of devices, which is `Alert` when INDIGO lost one, and at what the guider left behind: phase 8 with a good calibration means that it was guiding and broke off. While pictures go on
+that is an alarm.
+
+**A picture on the page** comes through `picture-worker.js`: asked for once for each offer of INDIGO, made as small as the screen, and drawn with its red only at night. Everything that takes time is in
+the worker: with the picture of a camera of 20 million points, decoding on the page held it for 250 ms each time, and with it STOP.
+
+**How far the stars moved**, from the first picture of the series that this phone saw to the last one, in points of the camera. This is what the guider cannot see: a tube that bends, a field that turns.
+It is 40 lines in `shift.js`: the 30 brightest stars of each preview; each pair of stars proposes a movement; the one that at least half of the stars agree on is the answer, and otherwise it says that it does not know.
+Single bright points (dead ones of the sensor, which never move) are left out. Compared with the full files of the simulator: 6.8 points measured there, "7 punti" on the page; and 10 for 10 with 500 dead points.
+What it cannot do: it needs a phone that was awake at the first picture and at the last; it works on the preview, so on a large sensor its grain is about two points; and it says how far, not
+why, nor whether each single picture is sharp. To know that for every picture somebody must read the full files: that belongs in a program on the server.
+
+**What is lost when he moves.** "Vai" and "Parcheggia" during a series say at which picture it is and ask once. Guiding alone does not ask: it costs nothing to start it again.
+
+**What sinks.** What it follows goes down to the lowest height in the end. The card says at what hour, and in the last fifteen minutes there is an alarm, on every page.
+It says "fermalo tu", because the page cannot: a phone that sleeps sends nothing. The way of a slew past the Sun is not judged: it depends on the mount (which axis is faster, which side of the pier),
+and a line on the sky would be a guess. By day the card says to keep the cap on until the telescope has arrived.
+
+**The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
+not the way to it, and not where it will be in two hours.
+
+**The sky** is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine) (AGPL-3.0) at commit e7ed3c8, compiled to WebAssembly in docker in 45 seconds, with
+the small changes in `docker/sky/engine.patch`. Of its own look nothing is left. It draws in a worker, so a slow frame cannot hold the page. At night WebGL writes only the
+red of each point: nothing can escape it. It draws one frame a second when nothing moves. A browser without WebGL in a worker (Safari before 17) gets no sky and says so; search works.
+Two names in its data were wrong (M 48, M 93) and `docker/sky/catalog.py` corrects them.
+
+## Measured on 28 December 2026
+
+In a headless Chromium at 390x844, two processors of the Raspberry, no graphics chip. No real phone in this table.
+
+On the owner's iPhone, the same day: the sky is drawn and moves well, the GPS is asked for and taken, STOP on the wire after 12 ms and answered after 24.
+
+| STOP, from the finger given to the page, 12 times each | on the wire, median / worst | INDIGO's answer, median / worst |
+|---|---|---|
+| no sky | 0.4 / 3 ms | 2.7 / 6 ms |
+| sky following a slew, or dragged | 3 / 9 ms | 7.5 / 15 ms |
+| the same, page's processor 6 times slower | 11 / 60 ms | 14 / 69 ms |
+| the guiding page: guiding, pictures of one second, a finger scrolls | 3 / 24 ms | 10 / 30 ms |
+| the same, page's processor 6 times slower | 8 / 128 ms | 12 / 131 ms |
+| the page of the pictures, the same work | 1 / 3 ms | 5 / 7 ms |
+| the same, with a camera of 20 million points | 1 / 31 ms | 6 / 38 ms |
+
+- The first three lines are of step 1. With step 2 in the page the second one gives 3 / 11 and 9 / 19 ms, with the load of the Raspberry at 5; the guiding page and the page of the pictures were
+  measured with the load at 7 to 11. Its other services make that load.
+- With the load at 13 to 16 it is slower: 25 / 116 ms on the wire during a slew, 6 / 132 ms on the guiding page. A trace of the second showed the page's own work under 5 ms, and the rest waiting for a
+  processor.
+- The page's own work is in pieces of less than 100 ms while it guides. One of 448 ms was seen once on the page of the pictures, and not again: not explained.
+- Not in the table: the browser's test tool holds its artificial finger until a frame is done (up to 0.6 s here). A trace showed that this is before the page and not in it.
+- About one second after loading, Chromium blocked the page once for 2 to 3 seconds: it takes the page before down and waits for the graphics, which here is software.
+- Weight: 1.3 MB from an empty cache (engine 615 kB, sky 636 kB, names 33 kB, our files 101 kB). The engine is ready after 0.4 to 0.6 s; it uses 16 MB, the page's process 140 MB.
+- Work for a frame while the telescope moves: median 15 ms, 95% under 48 ms. Without a graphics chip only 6 to 12 frames a second came out: that says nothing about a phone.
+- Previews on the wire: 24 kB for each picture of the guider (1600x1200), 27 to 98 kB for one of the main camera, 238 kB for 20 million points.
+- The whole evening, `app_evening.py`, on the simulators: calibration 105 to 131 s; with one that is there it guides after 5 s; the graph and INDIGO's log differ by 0.000000 arc seconds, live, after
+  loading the page again, after ten seconds away, after a lost star; "Stella persa" 1 to 4 s after the last star; a series of 9 went on without the phone, and ended in the minute that it had said.
+- No internet: the browser's network has no way out, every request went to the gate, and the gate's Content-Security-Policy forbids any other host.
+- WebKit (the Linux port): page, connection and engine work; WebGL in a worker does not exist in that port, so that one point is open until an iPhone opens the page.
+
+Licences of the data: stars and deep sky objects as the engine (AGPL-3.0), constellations CC BY-SA, Moon by Oleg Pluton CC BY 4.0. The menu names them.

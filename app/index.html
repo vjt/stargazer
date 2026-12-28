@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it" style="background:#000">
+<meta charset="utf-8">
+<title>Stargazer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<body>
+<canvas id="sky"></canvas>
+<header><b id="state"></b><span id="aim"></span></header>
+<main id="low">
+  <p id="alarm" role="alert" hidden></p>
+  <button id="center" hidden></button>
+  <section id="card"><div id="words"></div><div id="acts"></div></section>
+</main>
+<div id="page" hidden><div id="sheet"></div></div>
+<nav><button id="search"></button><button id="stop" disabled>STOP</button><button id="menu"></button></nav>
+<script type="module" src="main.js"></script>

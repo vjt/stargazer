@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Settings and pictures in /var/lib/stargazer stay, also after a purge: they are not ours to throw away.
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    [ "$1" = remove ] && systemctl try-restart nginx.service || true
+fi
+exit 0

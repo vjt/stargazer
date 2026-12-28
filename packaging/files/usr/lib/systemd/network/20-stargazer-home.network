@@ -1,0 +1,10 @@
+# At home: a client of the home network.
+[Match]
+Name=wlan0
+WLANInterfaceType=station
+[Link]
+RequiredForOnline=no
+[Network]
+DHCP=ipv4
+[DHCPv4]
+ClientIdentifier=mac

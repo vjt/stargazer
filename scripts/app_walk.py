@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
+
+usage: app_walk.py [PART ...]     parts: way, truth, refuse, night   (all of them if none is given)
+
+  way     connect, say where we are, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
+  truth   the line drops, the phone sleeps, the page is loaded again, another client moves the telescope, the clock is wrong
+  follow  STOP while it follows the stars, go again; the sky dragged away comes back to the telescope in one movement
+  refuse  under the horizon, near the Sun, no GPS
+  night   no point of the page is anything but red on black, from the first moment; every button is big enough
+Pictures go to docs/screenshots/app-*.jpg. Each part ends with "good" or stops with what the page said.
+"""
+import asyncio
+import base64
+import io
+import json
+import math
+import subprocess
+import sys
+
+from PIL import Image
+
+from app_browser import NETWORK, SITE as ORIGIN, URL, Phone
+from indigo import Indigo
+from mount import M, STARS, goto
+from setup import SITE, setup
+
+
+FAR = ("Pleiadi", "Presepe", "Nebulosa di Orione", "Galassia di Andromeda", "Ammasso di Ercole", "Nebulosa Anello", "Nebulosa Laguna")
+
+
+async def calm(i):
+    """Everything connected, the mount parked, the site of the tests."""
+    await setup(i)
+    if not i.get(M, "MOUNT_PARK", "PARKED") or i.state(M, "MOUNT_PARK") != "Ok":
+        await i.change(M, "AGENT_START_PROCESS", {"PARK": True})
+        await i.until(lambda: i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok", 40, "the park")
+    await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 10, "the agent to be free")  # until then it drops orders
+
+
+async def left(b):
+    return await b.js("document.querySelector('.big')?.innerText")
+
+
+async def search(b, word, name):
+    await b.press("Cerca")
+    for k in word:
+        await b.press(k, "#page")
+    await b.press(name, "#page")
+    await b.until(f"document.querySelector('#card h1')?.innerText === {name!r}", 3)
+
+
+async def up(b):
+    """The app's own list of what is worth a look now: [[name, height], ...]"""
+    await b.press("Cerca")
+    names = await b.js("[...document.querySelectorAll('.list button')].map(e => [e.innerText.split('\\n')[0], parseInt(e.querySelector('.up').innerText)])")
+    await b.press("Chiudi")
+    return names
+
+
+async def way(i, b):
+    await calm(i)
+    await i.change(M, "FILTER_MOUNT_LIST", {"NONE": True})
+    await i.until(lambda: i.get(M, "FILTER_MOUNT_LIST", "NONE") and not i.get(M, "MOUNT_PARK"), 10, "the mount to leave")
+    await i.change(M, "GEOGRAPHIC_COORDINATES", {"LATITUDE": 0.0, "LONGITUDE": 0.0, "ELEVATION": 0.0})
+    await i.until(lambda: i.get(M, "GEOGRAPHIC_COORDINATES", "LATITUDE") == 0, 10, "the site to go")
+    await b.whole("Browser.grantPermissions", permissions=["geolocation"], origin=ORIGIN)
+    await b.call("Emulation.setGeolocationOverride", latitude=SITE["LATITUDE"], longitude=SITE["LONGITUDE"], accuracy=10)
+    await b.go()
+    await b.until("document.querySelector('#acts button')", 5)
+    await b.picture("app-1-connect")
+    await b.press("Collega")
+    await b.until("document.querySelector('#card h1').innerText === 'Dove sei?'", 15)
+    print("connected:", await b.words())
+    await b.picture("app-2-where")
+    await b.press("Usa il GPS")
+    await b.until("document.querySelector('#card h1').innerText === 'Che cosa guardiamo?'", 10)
+    assert abs(i.get(M, "MOUNT_GEOGRAPHIC_COORDINATES", "LATITUDE") - 45) < 0.001, "the site did not reach the mount"
+    await asyncio.sleep(3)
+    await b.picture("app-3-sky")
+    names = await up(b)
+    print("now in the sky:", names[:8])
+    target = next(n for n, h in names if h > 25 and n in FAR)
+    await b.press("Cerca")
+    await b.picture("app-4-search")
+    for k in target.split()[-1].upper()[:5]:
+        await b.press(k, "#page")
+    await b.picture("app-5-typed")
+    await b.press(target, "#page")
+    await b.until(f"document.querySelector('#card h1')?.innerText === {target!r}", 3)
+    await asyncio.sleep(2)
+    await b.picture("app-6-chosen")
+    print("chosen:", await b.words())
+    await b.press("Vai")
+    await b.until("document.querySelector('.big')", 5)
+    await asyncio.sleep(2)
+    first = await left(b)
+    await b.picture("app-7-travel")
+    await b.press("STOP")
+    await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 5, "the STOP")
+    await b.until("!document.querySelector('.big')", 3)
+    await asyncio.sleep(0.5)
+    where = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
+    await asyncio.sleep(1)
+    assert i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") == where, "it still moves"
+    print(f"STOP with {first} left:", await b.words())
+    await b.picture("app-8-stopped")
+    await b.press("Vai")
+    await b.until("document.querySelector('.big')", 5)
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
+    await asyncio.sleep(1)
+    print("arrived:", await b.words())
+    await b.picture("app-9-arrived")
+    # a tap on the sky: the brightest thing near the middle, wherever it is
+    for x, y in [(195, 120), (100, 200), (300, 200), (195, 260), (90, 330), (310, 330), (60, 130), (330, 130)]:
+        await b.tap(x, y)
+        await asyncio.sleep(0.6)
+        got = await b.js("document.querySelector('#card h1').innerText")
+        if got not in (target, "Che cosa guardiamo?"):
+            break
+    print("a tap on the sky:", await b.words())
+    await b.picture("app-10-tap")
+    # two fingers open: closer, and the sky still follows; one finger drags: it does not, and a button brings it back
+    fov = "core.fov / D"
+    before = await b.worker(fov)
+    await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 180, "y": 300, "id": 1}, {"x": 210, "y": 300, "id": 2}])
+    for k in range(1, 9):
+        await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 180 - k * 8, "y": 300, "id": 1}, {"x": 210 + k * 8, "y": 300, "id": 2}])
+        await asyncio.sleep(0.03)
+    await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    await asyncio.sleep(0.5)
+    after = await b.worker(fov)
+    assert await b.js("document.querySelector('#center').hidden")
+    await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 100, "y": 250}])
+    for k in range(1, 6):
+        await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 100 + k * 20, "y": 250}])
+    await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    await b.press("Telescopio")
+    await b.until("document.querySelector('#center').hidden", 3)
+    print(f"two fingers: from {before:.0f} to {after:.0f} degrees of sky")
+    assert after < before / 2
+    await b.press("Altro")
+    await b.picture("app-11-menu")
+    await b.press("Parcheggia")
+    await b.until("document.querySelector('.big')", 5)
+    await b.picture("app-12-parking")
+    await b.until("document.querySelector('#state').innerText === 'Parcheggiato'", 40)
+    assert i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok"
+    print("parked:", await b.words())
+
+
+async def follow(i, b):
+    await calm(i)
+    await b.go()
+    await state(b, "Parcheggiato", 5)
+    target = next(n for n, h in await up(b) if h > 25 and n in FAR)
+    await search(b, target.split()[-1].upper()[:5], target)
+    await b.press("Vai")
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
+    await state(b, "Segue le stelle", 3)
+    print("arrived:", await b.words())
+
+    # the sky dragged away, and back: where it looks at each frame, in degrees from where it ends
+    await b.worker("globalThis.path = []; const drawn = draw; draw = () => { drawn(); path.push([performance.now(), core.observer.yaw / D, core.observer.pitch / D]); }; 0")
+    for turn in range(3):
+        await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 60, "y": 250}])
+        for k in range(1, 13):
+            await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 60 + k * 22, "y": 250 + k * 8}])
+        await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+        await asyncio.sleep(1.5)
+        await b.worker("path.length = 0")
+        await b.press("Telescopio")
+        await asyncio.sleep(0.25)
+        await b.worker("tick(); 0")  # what comes every second, at the worst moment: half way
+        await asyncio.sleep(2)
+        path = json.loads(await b.worker("JSON.stringify(path)"))
+        end = path[-1]
+        away = [(t - path[0][0], math.hypot((yaw - end[1] + 180) % 360 - 180, pitch - end[2])) for t, yaw, pitch in path]
+        took = next(t for t, far in away if far < 0.01)
+        steps = [(a[1] - c[1]) / away[0][1] for a, c in zip(away, away[1:])]
+        print(f"back from {away[0][1]:.0f} degrees in {took:.0f} ms and {sum(s > 0.001 for s in steps)} steps, the largest {max(steps):.0%}:",
+              " ".join(f"{far:.0f}" for t, far in away if t <= took))
+        assert took > 650, "it jumped"
+
+    await b.press("STOP")
+    await i.until(lambda: not i.get(M, "MOUNT_TRACKING", "ON"), 3, "the tracking to end")
+    await state(b, "Fermo", 2)
+    print("STOP while it follows:", await b.words())
+    await b.picture("app-20-still")
+    await b.press("Vai")
+    await i.until(lambda: i.get(M, "MOUNT_TRACKING", "ON"), 20, "the tracking to begin again")
+    await state(b, "Segue le stelle", 20)
+    print("go again:", await b.words())
+    assert await b.js("document.querySelector('#alarm').hidden")
+    await b.press("Altro")
+    await b.press("Parcheggia")
+    await state(b, "Parcheggiato", 40)
+    assert await b.js("document.querySelector('#alarm').hidden")
+
+
+async def state(b, word, seconds):
+    await b.until(f"document.querySelector('#state')?.innerText === {word!r}", seconds)
+
+
+def line(on):
+    """Takes the browser's container off the network, as a phone that goes out of reach: nobody tells anybody."""
+    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, "stargazer-browser"], check=True)
+
+
+async def travel(i, b):
+    """A slew that lasts: back to the pole, then to Capella, or away from it."""
+    far = STARS["Capella"][1] if abs(i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") - STARS["Capella"][1]) > 40 else -40.0
+    await goto(i, STARS["Capella"][0], far)
+    await i.until(lambda: i.state(M, "AGENT_START_PROCESS") == "Busy", 5, "the slew")
+
+
+async def still(i, seconds=30):
+    await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", seconds, "the mount to stand still")
+
+
+async def truth(i, b):
+    loop = asyncio.get_running_loop()
+    await calm(i)
+    await b.go()
+    await state(b, "Parcheggiato", 5)
+
+    await travel(i, b)
+    await state(b, "Si muove", 2)
+    print("another client moves it:", await b.words())
+    await b.call("Page.reload")
+    start = loop.time()
+    await state(b, "Si muove", 5)
+    print(f"loaded again half way, the truth after {loop.time() - start:.1f} s:", await b.words())
+    await still(i)
+
+    await travel(i, b)
+    await state(b, "Si muove", 2)
+    line(False)
+    gone = loop.time()
+    await state(b, "Nessun contatto", 10)
+    print(f"line lost during a slew, said after {loop.time() - gone:.1f} s:", await b.words())
+    await b.picture("app-13-lost")
+    await b.press("STOP")
+    await b.until("!document.querySelector('#alarm').hidden", 2)
+    print("STOP without a line:", await b.words())
+    await still(i)
+    await travel(i, b)
+    line(True)
+    back = loop.time()
+    await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 20, "the late STOP")
+    print(f"line back: the STOP that waited reached the mount after {loop.time() - back:.1f} s")
+    await b.until("document.querySelector('#alarm').hidden && document.querySelector('#state').innerText === 'Fermo'", 10)
+    assert not i.get(M, "MOUNT_TRACKING", "ON"), "it follows the stars after a STOP"
+    print("  ", await b.words())
+
+    await b.js("window.said = []; new MutationObserver(() => said.push(document.querySelector('#state').innerText)).observe(document.querySelector('#state'), {childList: true})")
+    # This browser has no way back from its own frozen state, so the page is told that it is hidden, and then its thread is held.
+    await b.js("Object.defineProperty(document, 'hidden', { get: () => window.away }); window.away = true; document.dispatchEvent(new Event('visibilitychange'))")
+    asleep = asyncio.ensure_future(b.js("(() => { const end = performance.now() + 25000; while (performance.now() < end); })()"))
+    await i.change(M, "AGENT_START_PROCESS", {"PARK": True})
+    await i.until(lambda: i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok", 24, "the park")
+    await asleep
+    await b.js("window.away = false; document.dispatchEvent(new Event('visibilitychange'))")
+    await state(b, "Parcheggiato", 5)
+    said = await b.js("said")
+    print("the page slept while it was parked by others; it said, in order:", said)
+    assert "Segue le stelle" not in said, "an old state shown as new"
+
+    script = await b.call("Page.addScriptToEvaluateOnNewDocument", source="{ const now = Date.now; Date.now = () => now() - 40000; }")
+    await b.go()
+    await b.until("!document.querySelector('#alarm').hidden", 5)
+    print("a clock 40 s off:", await b.js("document.querySelector('#alarm').innerText"))
+    await b.picture("app-14-clock")
+    await b.call("Page.removeScriptToEvaluateOnNewDocument", identifier=script["identifier"])
+
+
+async def refuse(i, b):
+    await calm(i)
+    await b.go()
+    await state(b, "Parcheggiato", 5)
+    sums = """(async () => { const { horizon, today } = await import('./guard.js'); const now = new Date(), site = { lat: 45, lon: 10 };
+        const list = await (await fetch('sky/catalog.json')).json();
+        return list.slice(0, 60).map(([n, , ra, dec]) => [n[0], ra, dec, horizon(today({ ra, dec }, now), site, now).altitude]); })()"""
+    ours = await b.js(sums)
+    theirs = await b.worker("(" + json.dumps(ours) + ").map(([n, ra, dec]) => stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', vector({ ra, dec })))[1] / D)")
+    off = [abs(a[3] - t) for a, t in zip(ours, theirs) if a[3] > 5]
+    print(f"height of {len(off)} objects, ours against the engine's: at most {max(off):.3f} degrees apart")
+    assert max(off) < 0.2
+    moon = await b.worker("(() => { const o = stel.getObj('NAME Moon'), d = describe(o), a = stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', o.getInfo('radec')), v = stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', vector(d)); const r = Math.hypot(a[0],a[1],a[2]), q = Math.hypot(v[0],v[1],v[2]); return 2 * Math.asin(Math.hypot(a[0]/r - v[0]/q, a[1]/r - v[1]/q, a[2]/r - v[2]/q) / 2) / D; })()")
+    print(f"the Moon that the telescope is sent to and the Moon in the sky: {moon:.4f} degrees apart")
+    assert moon < 0.01
+
+    for word, name, why in (("SOLE", "Sole", "Il Sole mai"), ("CENTAURUS", "NGC 5128", "Non ci vado: è")):  # the second is never above 2 degrees from here, nor near the Sun
+        await search(b, word, name)
+        said = await b.words()
+        print(f"{name}:", said)
+        assert why in said and not await b.js("[...document.querySelectorAll('#acts button')].length")
+    await b.picture("app-15-refused")
+    low = [n for n, h in await up(b) if h < 45][0]
+    await b.press("Altro")
+    for _ in range(6):
+        await b.press("+", "#page")
+    await b.press("Chiudi")
+    await b.press("Cerca")
+    assert low not in await b.words(), "it offers what it would refuse"
+    await b.press("Chiudi")
+    await b.press("Altro")
+    for _ in range(6):
+        await b.press("−", "#page")
+    await b.press("Usa il GPS", "#page")
+    await b.until("document.querySelector('#words .loud')", 25)
+    print("no GPS:", await b.words())
+    await b.press("Altro")
+    await b.press("Scrivi", "#page")
+    for _ in range(8):
+        await b.press("⌫", "#page")
+    for k in ("4", "6", ",", "5"):
+        await b.press(k, "#page")
+    await b.picture("app-16-typed-site")
+    await b.press("Salva", "#page")
+    await i.until(lambda: i.get(M, "MOUNT_GEOGRAPHIC_COORDINATES", "LATITUDE") == 46.5, 5, "the typed site")
+    print("typed site: the mount has it")
+    await setup(i)
+
+    good = next(n for n, h in await up(b) if h > 30 and n not in ("Luna", "Giove", "Marte", "Venere", "Saturno", "Urano", "Nettuno"))
+    await b.press("Cerca")
+    await b.press(good, "#page")
+    await b.js("{ const send = WebSocket.prototype.send; WebSocket.prototype.send = function (t) { if (!t.includes('SLEW')) send.call(this, t); } }")
+    await b.press("Vai")
+    await b.until("document.querySelector('#words .loud')", 6)
+    print("an order that gets lost:", await b.words())
+
+
+# Every point that a person can see must be red: green and blue stay under a fifth of full light, and never without red.
+def not_red(data):
+    image = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
+    return max((max(g, b) for (r, g, b) in image.get_flattened_data()), default=0)
+
+
+STOP_ON_TOP = """(() => { const r = document.getElementById('stop').getBoundingClientRect();
+    return [[r.left + 9, r.top + 9], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 9, r.bottom - 9]].every(([x, y]) => document.elementFromPoint(x, y).id === 'stop') && [r.left, r.top, r.width, r.height].map(Math.round).join() })()"""
+SMALL = """[...document.querySelectorAll('button')].filter(b => b.checkVisibility()).map(b => [b.innerText.split('\\n')[0], b.getBoundingClientRect()])
+    .filter(([, r]) => Math.min(r.width, r.height) < 44).map(([n, r]) => [n, Math.round(r.width), Math.round(r.height)])"""
+
+
+async def night(i, b):
+    await calm(i)
+    await b.go()
+    await b.call("Page.startScreencast", format="png", everyNthFrame=1)
+    for _ in range(3):  # from our page to our page: the empty one of the browser is white, and is not ours
+        await b.go()
+        await asyncio.sleep(2)
+    await b.call("Page.stopScreencast")
+    worst = [not_red(f) for f in b.film]
+    print(f"{len(worst)} pictures of the loading, the most green or blue in each (of 255): {worst}")
+    assert max(worst) < 70
+    places = {await b.js(STOP_ON_TOP)}
+    for page in ("Cerca", "Altro"):
+        await b.press(page)
+        shot = (await b.call("Page.captureScreenshot", format="png"))["data"]
+        print(f"{page}: most green or blue {not_red(shot)}, buttons under 44 points: {await b.js(SMALL)}")
+        places.add(await b.js(STOP_ON_TOP))
+        await b.press("Chiudi")
+    await search(b, "VEGA", "Vega")
+    places.add(await b.js(STOP_ON_TOP))
+    print("STOP on every page (left, top, width, height):", places)
+    assert len(places) == 1 and False not in places
+    print("card: buttons under 44 points:", await b.js(SMALL))
+    await b.press("Altro")
+    await b.press("Giorno", "#page")
+    await b.picture("app-day-menu")
+    await b.press("Chiudi")
+    name = (await up(b))[4][0]
+    await b.press("Cerca")
+    await b.picture("app-day-search")
+    await b.press(name, "#page")
+    await asyncio.sleep(3)
+    await b.picture("app-day-sky")
+
+
+PARTS = {"way": way, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+
+
+async def main():
+    async with Indigo("walk") as i:
+        for name in sys.argv[1:] or PARTS:
+            async with Phone() as b:
+                await PARTS[name](i, b)
+                errors = [e for e in b.errors if "INTERNET_DISCONNECTED" not in e]  # the line that the walk itself takes away
+                assert not errors, errors
+                print(f"== {name}: good\n", flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,0 +1,220 @@
+// Every word that he reads. Another language is another file like this one.
+
+const hour = date => date.toLocaleTimeString('it', { hour: '2-digit', minute: '2-digit' });
+const one = (n, single, many) => `${number(n)} ${n === 1 ? single : many}`;
+const number = (x, digits = 0) => x.toLocaleString('it', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const degrees = x => (Math.abs(x) < 10 ? number(x, 1) : number(x)) + '°';
+const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
+const wind = azimuth => WINDS[Math.round(azimuth / 45) % 8];
+
+// How long something lasts, to the minute.
+function lasts(seconds) {
+  const m = Math.ceil(seconds / 60);
+  if (seconds < 90) return `${number(Math.ceil(seconds))} secondi`;
+  return m < 60 ? one(m, 'minuto', 'minuti') : one(Math.floor(m / 60), 'ora', 'ore') + (m % 60 ? ` e ${one(m % 60, 'minuto', 'minuti')}` : '');
+}
+
+function span(seconds) {
+  const s = Math.abs(seconds);
+  if (s < 90) return `${number(s)} secondi`;
+  if (s < 5400) return `${number(s / 60)} minuti`;
+  if (s < 129600) return `${number(s / 3600)} ore`;
+  return `${number(s / 86400)} giorni`;
+}
+
+export const text = {
+  search: 'Cerca', menu: 'Altro', close: 'Chiudi', center: 'Telescopio',
+
+  // the line at the top
+  silent: 'Nessun contatto', noMount: 'Montatura scollegata', moving: 'Si muove', parking: 'Si parcheggia',
+  parked: 'Parcheggiato', tracking: 'Segue le stelle', still: 'Fermo',
+
+  // the card
+  looking: 'Cerco il telescopio…',
+  lookingText: 'Riprovo da solo.',
+  lookingMoving: 'Riprovo da solo. Se si muove ancora, va fermato a mano.',
+  connect: 'Collega', connecting: 'Collego…',
+  connectText: 'Accendila, poi collegala.',
+  chooseText: 'Accendila, poi scegli quale.',
+  noneText: 'Il telescopio non ne trova nessuna.',
+  where: 'Dove sei?', whereText: 'Serve per sapere che cosa c’è in cielo.',
+  gps: 'Usa il GPS', gpsWait: 'Aspetto il GPS…', type: 'Scrivi',
+  start: 'Che cosa guardiamo?', startText: 'Tocca il cielo, o cerca un nome.',
+  go: 'Vai', asking: 'Chiedo…',
+  towards: 'In viaggio verso', towardsPark: 'il parcheggio', left: 'mancano',
+  sinks: (date, lowest) => `Sotto i ${number(lowest)}° alle ${hour(date)}.`,
+  sunUp: 'C’è il Sole: tieni il tappo finché non è arrivato.',
+  on: 'Puntato su', onText: 'Lo segue.', offText: 'Fermo: non lo segue più.',
+  stoppedShort: left => `Fermo a ${degrees(left)} da`,
+  somewhere: 'un punto senza nome',
+  height: ({ altitude, azimuth }, rising) => altitude > 0
+    ? `Alto ${number(altitude)}° a ${wind(azimuth)}, ${rising ? 'sale' : 'scende'}`
+    : `Sotto l’orizzonte${rising ? ', sale' : ''}`,
+  aim: ({ altitude, azimuth }) => `${number(altitude)}° a ${wind(azimuth)}`,
+  short: altitude => altitude > 0 ? `${number(altitude)}°` : 'sotto',
+  size: minutes => minutes >= 60 ? `largo ${(minutes / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : `largo ${number(minutes)}′`,
+
+  refused: {
+    target: () => 'Non so dov’è: non ci vado.',
+    site: () => 'Prima dimmi dove sei.',
+    sun: ({ distance }) => distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
+    low: ({ altitude, lowest }) => altitude < 0
+      ? 'Non ci vado: è sotto l’orizzonte.'
+      : `Non ci vado: è alto ${degrees(altitude)}, il minimo è ${number(lowest)}°.`,
+  },
+
+  // the guiding
+  guide: {
+    open: 'Guida',
+    off: 'Non guida', still: 'Prima porta il telescopio su qualcosa: deve seguire le stelle.',
+    first: 'La prima volta della sera impara come si muove la montatura: ci mette circa due minuti.',
+    ready: 'La montatura la conosce già: comincia subito.',
+    start: 'Guida', again: 'Impara di nuovo', end: 'Basta guidare', retry: 'Riprova', other: 'Riparti con un’altra stella',
+    searching: 'Cerco una stella', searchingText: 'Se non ne trova: togli il tappo, metti a fuoco, o allunga la posa qui sotto.',
+    calibrating: (n, all) => `Imparo: passo ${n} di ${all}`,
+    leg: ['Tolgo il gioco agli ingranaggi, nord-sud.', 'Tolgo il gioco agli ingranaggi, est-ovest.', 'Mi muovo a nord e guardo la stella.', 'Torno a sud.', 'Mi muovo a ovest e guardo la stella.', 'Torno a est.'],
+    left: seconds => `Mancano circa ${seconds > 75 ? one(Math.round(seconds / 60), 'minuto', 'minuti') : `${number(Math.ceil(seconds / 10) * 10)} secondi`}. Poi guida da solo.`,
+    guides: 'Guida', good: 'Guida bene', bad: 'Guida male',
+    begins: 'Appena partita.',
+    error: (seconds, dots) => `La stella balla di ${number(seconds, 1)}″` + (!dots ? '.' : dots < 1 ? ': meno di un punto della foto.' : `: ${number(dots, 1)} punti della foto, le stelle vengono mosse.`),
+    noFocal: 'Scrivi qui sotto la focale del tubo di guida: senza, non so quanto balla la stella.',
+    noLog: 'Il telescopio non riesce a scrivere il diario: il grafico non avrà passato.',
+    lost: 'Stella persa', lostText: 'Nuvole? Se torna, riprende da solo.',
+    failed: 'Non è riuscita',
+    why: said => [
+      [/does not move|too slow|speed is 0/, 'La stella non si è mossa: il cavo della montatura è collegato? Gli assi sono stretti?'],
+      [/[Nn]o (guide )?stars/, 'Non vedo stelle: togli il tappo, metti a fuoco, o allunga la posa qui sotto.'],
+      [/pole/, 'Troppo vicino al polo: qui non si può guidare.'],
+      [/pulse failed/, 'La montatura non risponde ai comandi della guida.'],
+      [/download|image|stream/i, 'La camera di guida non dà immagini. Il cavo?'],
+    ].find(([sign]) => said.some(s => sign.test(s)))?.[1],
+    broken: 'L’ultima volta non è arrivata in fondo.',
+    axis: { ra: 'Est-ovest', dec: 'Nord-sud' },
+    key: whole => whole ? 'Tutta la guida. Tocca il grafico per gli ultimi 5 minuti.' : 'Ultimi 5 minuti. Tocca il grafico per vederla tutta.',
+    set: { drift: 'Contro la deriva', memory: 'Memoria', strength: 'Forza', exposure: 'Posa' },
+    setText: {
+      drift: 'Toglie lo scarto che resta sempre dalla stessa parte. A 0 è spenta.',
+      memory: 'Quante misure guarda per capire se la deriva c’è.',
+      strength: 'Quanto corregge ogni volta. Se il grafico va a zig zag, abbassala.',
+      exposure: 'Allungala se vede poche stelle.',
+    },
+    unit: { drift: x => number(x, 2), memory: x => one(x, 'misura', 'misure'), strength: x => `${number(x)}%`, exposure: x => `${number(x, 1)} s` },
+    alarm: 'Stella persa: la guida aspetta che torni.',
+    gone: 'Non guida più: la camera di guida non risponde. Guarda i cavi.',
+    stopped: 'Non guida più, e le foto vanno avanti.',
+  },
+
+  // the pictures
+  pictures: {
+    open: 'Foto',
+    many: 'Quante', seconds: 'Secondi l’una', long: seconds => `Dura almeno ${lasts(seconds)}.`,
+    try: 'Prova', start: 'Inizia', end: 'Basta foto', endTrial: 'Lascia stare',
+    trial: 'Foto di prova', tried: 'Prova: non resta sul telescopio',
+    count: (n, all) => `Foto ${number(n)} di ${number(all)}`,
+    rest: seconds => seconds > 0 ? `Questa: ancora ${number(Math.ceil(seconds))} s.` : 'Questa: la scarico.',
+    left: seconds => `Mancano ${lasts(seconds)}: finisce alle ${hour(new Date(Date.now() + seconds * 1000))}.`,
+    done: all => `Foto finite: ${number(all)}`,
+    broken: (n, all) => `Foto interrotte: fatte ${number(n)} di ${number(all)}`,
+    alarm: 'Le foto si sono fermate. Guarda la camera e il suo cavo.',
+    why: said => said.length ? `Dice: «${said[0]}»` : 'Quelle già fatte sono sul telescopio.',
+    still: 'Il telescopio non segue le stelle: verranno mosse.',
+    moved: ({ from, to, dots }) => `Dalla foto ${from} alla ${to} le stelle si sono spostate` + (dots === null ? ', ma non so di quanto.' : dots < 1 ? ' di meno di un punto.' : ` di ${one(Math.round(dots), 'punto', 'punti')}.`),
+    lose: 'Ci sono foto in corso',
+    loseText: (n, all) => `È alla ${number(n)} di ${number(all)}. Se si muove, finiscono qui.`,
+    loseGo: 'Vai lo stesso', losePark: 'Parcheggia lo stesso', stay: 'Resta qui',
+  },
+
+  // which devices
+  device: { guide: 'Camera di guida', pulses: 'Comandi della guida', camera: 'Camera per le foto' },
+  focal: { guide: 'Focale del tubo di guida', camera: 'Focale del telescopio' },
+  which: { guide: 'Quale camera guida?', pulses: 'Chi muove la montatura?', camera: 'Quale camera fa le foto?' },
+  whichText: { guide: 'Accendila, poi sceglila.', pulses: 'Di solito la montatura stessa.', camera: 'Accendila, poi sceglila.' },
+  whichNone: 'Il telescopio non ne trova nessuna.',
+  change: 'Cambia', unknown: 'non la so ancora',
+
+  // what did not happen
+  failed: {
+    device: 'Non si è collegata. È accesa? Il cavo?',
+    setting: 'Il telescopio non ha preso il numero. Riprova.',
+    guide: 'La guida non è partita: il telescopio non ha accettato l’ordine.',
+    pictures: 'Le foto non sono partite: il telescopio non ha accettato l’ordine.',
+    connect: 'Non si è collegata in 15 secondi. È accesa? Il cavo?',
+    go: 'Non è partito: il telescopio non ha accettato l’ordine.',
+    busy: 'Non è partito: il telescopio era ancora occupato.',
+    park: 'Non si parcheggia: il telescopio non ha accettato l’ordine.',
+    site: 'Il telescopio non ha preso la posizione. Riprova.',
+    gps: 'Il GPS non risponde. Riprova, o scrivi la posizione.',
+    gpsDenied: 'Safari non dà il GPS a questa pagina. Scrivi la posizione.',
+    says: words => `Dice: «${words}»`,
+  },
+
+  // the red line that cannot be missed
+  alarm: {
+    stopSent: 'STOP senza risposta: lo ripeto.',
+    stopWaiting: 'STOP parte appena torna il contatto.',
+    stopFailed: 'Si muove ancora dopo lo STOP: togli corrente.',
+    low: (date, lowest) => date > new Date() ? `Alle ${hour(date)} scende sotto i ${number(lowest)}°. Non si ferma da solo: fermalo tu.`
+      : `È sotto i ${number(lowest)}° e non si ferma da solo: fermalo tu.`,
+    clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
+  },
+
+  // the search
+  hint: 'M31, Vega, Giove', erase: 'Cancella', now: 'Adesso in cielo', nothing: 'Non lo conosco.',
+
+  // the other page
+  park: 'Parcheggia',
+  mount: 'Montatura', site: 'Posizione', lowest: 'Altezza minima', clock: 'Orologio', lastStop: 'Ultimo STOP', light: 'Schermo', about: 'Da dove viene',
+  siteIs: ({ lat, lon }) => `${number(Math.abs(lat), 2)}° ${lat < 0 ? 'S' : 'N'}, ${number(Math.abs(lon), 2)}° ${lon < 0 ? 'O' : 'E'}`,
+  siteNone: 'non ancora data',
+  latitude: 'Latitudine', longitude: 'Longitudine', north: 'N', south: 'S', east: 'E', west: 'O', save: 'Salva',
+  siteWrong: 'Latitudine fino a 90°, longitudine fino a 180°.',
+  took: ([sent, answered]) => `partito in ${number(sent)} ms, ` + (answered === undefined ? 'nessuna risposta' : `risposta in ${number(answered)} ms`),
+  clockIs: seconds => seconds === null ? 'non lo so ancora' : Math.abs(seconds) < 2 ? 'uguale al telefono' : `${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}`,
+  night: 'Notte', day: 'Giorno',
+  credits: 'Programma libero, AGPL-3.0. Il cielo è di Stellarium Web Engine (AGPL-3.0, github.com/Stellarium/stellarium-web-engine), '
+    + 'con quattro modifiche nostre. Figure delle costellazioni: Stellarium, CC BY-SA. Luna: Oleg Pluton, CC BY 4.0, da immagini della NASA. '
+    + 'Il telescopio lo muove INDIGO.',
+  noSky: 'Questo telefono non sa disegnare il cielo. Cerca per nome.',
+  loadingSky: 'Carico il cielo…',
+
+  degrees, number,
+};
+
+// What the engine calls things, in few words. The codes are SIMBAD's.
+const KINDS = {
+  galassia: 'G GiG GiP GiC BiC IG PaG EmG SBG LSB H2G AGN SyG Sy1 Sy2 LIN rG bCG',
+  'ammasso aperto': 'OpC', 'ammasso globulare': 'GlC', 'ammasso di stelle': 'Cl* As*',
+  nebulosa: 'HII RNe ISM GNe BNe DNe Cld SFR EmO sh', 'nebulosa planetaria': 'PN', 'resto di supernova': 'SNR',
+  quasar: 'QSO', pianeta: 'Pla', stella: '*',
+};
+const kinds = Object.fromEntries(Object.entries(KINDS).flatMap(([word, codes]) => codes.split(' ').map(code => [code, word])));
+export const kind = code => ['Sun', 'Moo'].includes(code) ? '' : kinds[code] || (code?.includes('*') ? 'stella' : 'oggetto');
+
+// Names that the engine writes in the sky and that the search knows. What is not here keeps its own.
+export const names = {
+  W: 'O', NE: 'NE', SE: 'SE', NW: 'NO', SW: 'SO',
+  Sun: 'Sole', Moon: 'Luna', Mercury: 'Mercurio', Venus: 'Venere', Mars: 'Marte', Jupiter: 'Giove', Saturn: 'Saturno', Uranus: 'Urano', Neptune: 'Nettuno',
+  Polaris: 'Stella Polare', Sirius: 'Sirio', Procyon: 'Procione', Arcturus: 'Arturo', Regulus: 'Regolo', Pollux: 'Polluce', Castor: 'Castore', Spica: 'Spica',
+  Pleiades: 'Pleiadi', 'Andromeda Nebula': 'Galassia di Andromeda', 'Great Orion Nebula': 'Nebulosa di Orione', 'Double Cluster': 'Ammasso Doppio',
+  'Beehive Cluster': 'Presepe', 'Hercules Globular Cluster': 'Ammasso di Ercole', 'Triangulum Galaxy': 'Galassia del Triangolo',
+  'Butterfly Cluster': 'Ammasso Farfalla', 'Wild Duck Cluster': 'Anatra Selvatica', 'Lagoon Nebula': 'Nebulosa Laguna', 'Omega Nebula': 'Nebulosa Omega',
+  'Eagle Nebula': 'Nebulosa Aquila', 'Trifid Nebula': 'Nebulosa Trifida', 'Dumbbell Nebula': 'Nebulosa Manubrio', 'Ring Nebula': 'Nebulosa Anello',
+  'Crab Nebula': 'Nebulosa Granchio', 'Owl Nebula': 'Nebulosa Gufo', 'Little Dumbbell Nebula': 'Piccolo Manubrio', 'North America Nebula': 'Nebulosa Nord America',
+  'California Nebula': 'Nebulosa California', 'Heart Nebula': 'Nebulosa Cuore', 'Soul Nebula': 'Nebulosa Anima', 'Christmas Tree Cluster': 'Albero di Natale',
+  'Helix Nebula': 'Nebulosa Elica', "Cat's Eye Nebula": 'Nebulosa Occhio di Gatto', 'Eskimo Nebula': 'Nebulosa Eschimese', 'Rosette Nebula': 'Nebulosa Rosetta',
+  'Flame Nebula': 'Nebulosa Fiamma', 'Veil Nebula': 'Nebulosa Velo', 'East Veil Nebula': 'Velo Est', 'West Veil Nebula': 'Velo Ovest', 'Iris Nebula': 'Nebulosa Iris',
+  'Crescent Nebula': 'Nebulosa Crescente', 'Bubble Nebula': 'Nebulosa Bolla', 'Saturn Nebula': 'Nebulosa Saturno', 'Cocoon Nebula': 'Nebulosa Bozzolo',
+  'Needle Galaxy': 'Galassia Ago', 'Sculptor Galaxy': 'Galassia dello Scultore',
+  "Bode's Galaxy": 'Galassia di Bode', 'Cigar Galaxy': 'Galassia Sigaro', 'Whirlpool Galaxy': 'Galassia Vortice', 'Sombrero Galaxy': 'Galassia Sombrero',
+  'Pinwheel Galaxy': 'Galassia Girandola', 'Sunflower Galaxy': 'Galassia Girasole', 'Black Eye Galaxy': 'Galassia Occhio Nero', 'Virgo Galaxy': 'Virgo A',
+};
+
+// Worth a look without being asked for: what has an Italian name here, and all of Messier.
+export const famous = (all, type) => type !== '*' && Boolean(names[all[0]] || all.some(n => /^M \d+$/.test(n)));
+
+// The names of an object in the order that serves: an Italian name if there is one, then the number that
+// everybody uses (M, NGC, IC), then the nicknames, which only help the search.
+export function called(all, type) {
+  const own = all.map(n => names[n] || n), code = own.find(n => /^M \d+$/.test(n)) || own.find(n => /^(NGC|IC) \d+$/.test(n));
+  return names[all[0]] || type?.includes('*') && type !== 'Cl*' || !code ? own : [code, ...own.filter(n => n !== code)];
+}

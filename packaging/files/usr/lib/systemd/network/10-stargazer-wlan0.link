@@ -1,0 +1,5 @@
+# Its name is always the same: what follows counts on it.
+[Match]
+Type=wlan
+[Link]
+Name=wlan0
