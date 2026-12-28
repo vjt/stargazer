@@ -253,13 +253,20 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
   gotos at once (why, the driver does not say), and the tracking was on afterwards. Our patch
   (`docker/drivers/mount_lx200.patch`) asks at every poll, and gives the home of the StarGO (`:X31` with the sidereal time: the pole, with the counterweights down) to `MOUNT_HOME_SET`. MEASURED on the mount: `PX#`, and that the home ends it (answer `a00`, then a side)
-  and a goto and the parking work from there. On a simulated one only: that a sync ends it.
+  and a goto and the parking work from there.
+- **Told a star before its home, it is wrong by six hours for good.** MEASURED on the mount, switched off and on three times in one evening. Twice it was told its home first, though it was not there, and what came after was right (a goto once, two syncs the other
+  time). Once it was told a star at once: the first `:CM#` ended `PX#`, but left the declination at 90 and the right ascension six hours past the star, and so did the next two syncs, with the declination right. So our driver sends `:X31` before the first `:CM#` when
+  `:X39#` answers `PX#`. Tried on a simulated StarGO that goes wrong by the same numbers ("204.9' away"): the old driver fails with it, the new one does not. NOT MEASURED yet: whether the side of the pier is right after it for a star in the east and for one in the west.
 - **`:Mn#` and `:Ms#` turn the motor, not the sky.** MEASURED on the mount, `:Mn#` for some seconds: with the telescope in the east of the meridian (`:X39#` `PE#`) the declination grew from 70.6 to 88.2 degrees; in the west (`PW#`) it fell from
   89.2 to 82.8. Going over the pole changes the side, and so the way. East and west need nothing. Our patch adds a switch, `X_STARGO_ARROWS`: `MOTOR`, as it was, or `SKY`: it asks for the side when a movement begins from rest and gives the order
   that fits. A movement that goes over the pole goes on as it began, also when it is given a new speed. Tried on a simulated StarGO that turns its motor like the real one. Measured in the northern hemisphere only.
 - **A sync that was done looked like one that failed.** MEASURED on the real one (its bytes, with the log of INDIGO at `DEBUG`): it answers `:CM#` with `0` after 13 ms, still reports the old position 0.16 s later, and the new one 0.7 s
   after the answer. The driver read it at once, and the agent found it farther than its 0.25 degrees from the star: "Mount did not reach the target", "Sync failed". Nearer than that it passed, so it failed only now and then. The driver now reads until
-  the position is nearer to the star than to where it was, for 2 s at most. The simulated StarGO keeps the old position for 0.5 s like the real one: the old driver fails with it every time.
+  the position is nearer to the star than to where it was, for 2 s at most, and then once more: it asks one coordinate after the other, and the change can come between the two. The simulated StarGO keeps the old position for 0.5 s like the real one: the old driver fails with it every time.
+- **Switched on, it tracks at once**, and says that it is parked. MEASURED on the mount: `:X34#` 1 for the motor, `:X38#` `p2`, `:X39#` `PX`. INDIGO refuses to end the tracking of a parked mount, so no STOP reached it. Our patch ends it
+  (`:X120#`) when the driver connects to a StarGO that does not know where it looks. Tried on the simulated one only: whether the real one takes the order in this state is to be measured.
+- **A goto could arrive with a position on its way.** The driver read the position, then asked whether the mount still moved. When the movement ended between the two, it published the end with the place of a second before, and the agent said
+  "Mount did not reach the target". Our patch reads the position again when a goto ends. On the simulated StarGO 2 of 10 gotos failed so, and 0 of 10 with the patch.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 
