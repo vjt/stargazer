@@ -47,7 +47,7 @@ and sees no device until the drivers of the real ones are in the package. The sa
 | Where | What |
 |---|---|
 | `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
-| `/etc/stargazer/name` | one line, the name of the telescope: `telescope.example.org`. On its own network the machine is the DNS that knows it; at home it is up to yours. Without this file only `<hostname>.local`, which phones find by themselves on the same network |
+| `/etc/stargazer/name` | one line, the name of the telescope: `telescope.example.org`. On its own network the machine is the DNS that knows it. But a phone with the mobile network on may ask that one: the sure way is a public name with two addresses, `10.42.0.1` and the one that the machine has at home; the phone uses the one that answers. Without this file only `<hostname>.local`, which phones find by themselves on the same network |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
 | `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |

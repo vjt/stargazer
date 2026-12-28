@@ -9,4 +9,6 @@ MulticastDNS=yes
 Address=10.42.0.1/24
 DHCPServer=yes
 [DHCPServer]
+# It is not told of a way out, because there is none: a phone that hears of one tries it for minutes before it uses the mobile network again.
+EmitRouter=no
 DNS=10.42.0.1
