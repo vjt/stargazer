@@ -13,6 +13,13 @@ root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/DEBIAN" "$root/usr/share/stargazer/app/pictures" "$root/usr/share/doc/stargazer-pictures" dist
 cp app/pictures/*.webp app/pictures/index.json "$root/usr/share/stargazer/app/pictures/"
 cp docker/pictures/LICENSE-pictures.txt "$root/usr/share/doc/stargazer-pictures/copyright"
+python3 - app/pictures/index.json >> "$root/usr/share/doc/stargazer-pictures/copyright" <<'END'
+import json, sys
+print("\n\nThe photographs are from Wikimedia Commons, made smaller and saved as WebP. Each is under its own licence, with its author:\n")
+for name, one in sorted(json.load(open(sys.argv[1])).items()):
+    for photo in one.get("photos", []):
+        print(f"{name}: {photo['author']}, {photo['licence']}, {photo['page']}")
+END
 cat > "$root/DEBIAN/control" <<END
 Package: stargazer-pictures
 Version: $VERSION
