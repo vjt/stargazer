@@ -263,6 +263,10 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - **A sync that was done looked like one that failed.** MEASURED on the real one (its bytes, with the log of INDIGO at `DEBUG`): it answers `:CM#` with `0` after 13 ms, still reports the old position 0.16 s later, and the new one 0.7 s
   after the answer. The driver read it at once, and the agent found it farther than its 0.25 degrees from the star: "Mount did not reach the target", "Sync failed". Nearer than that it passed, so it failed only now and then. The driver now reads until
   the position is nearer to the star than to where it was, for 2 s at most, and then once more: it asks one coordinate after the other, and the change can come between the two. The simulated StarGO keeps the old position for 0.5 s like the real one: the old driver fails with it every time.
+- **Switched on, it tracks at once**, and says that it is parked. MEASURED on the mount: `:X34#` 1 for the motor, `:X38#` `p2`, `:X39#` `PX`. INDIGO refuses to end the tracking of a parked mount, so no STOP reached it. Our patch ends it
+  (`:X120#`) when the driver connects to a StarGO that does not know where it looks. Tried on the simulated one only: whether the real one takes the order in this state is to be measured.
+- **A goto could arrive with a position on its way.** The driver read the position, then asked whether the mount still moved. When the movement ended between the two, it published the end with the place of a second before, and the agent said
+  "Mount did not reach the target". Our patch reads the position again when a goto ends. On the simulated StarGO 2 of 10 gotos failed so, and 0 of 10 with the patch.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 
