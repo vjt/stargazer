@@ -249,7 +249,7 @@ driver talks through libusb. The symbols that the two published armhf files impo
 **Canon 6D**
 
 - It is in the table of the driver (04a9:3250). It is not among the models that the authors say they tested (1000D, 1100D, 600D).
-- The pictures go to this machine and **do not stay on the card of the camera**, for two reasons, and both are defaults. We leave it so. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
+- The pictures go to this machine and **do not stay on the card of the camera**, for two reasons, and both are defaults. The app must change both: the card is the quick way to carry a night to a computer. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
   `DSLR_DELETE_IMAGE` is `ON`: with the card as destination, each picture is deleted from it after the download. To keep a second copy on the card, set 2 or 6 and `DSLR_DELETE_IMAGE.OFF` after every connection. Which of them the 6D offers is to be seen.
 - Its README says that the driver does not work with a camera without a card. The source uses the memory of the camera when there is no room on a card, so this is worth a try.
 - The codes for formatting the card and updating the firmware have a name in the source; the Canon code never sends them.
