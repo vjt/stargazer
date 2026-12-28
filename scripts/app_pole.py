@@ -5,6 +5,7 @@ usage: app_pole.py [PART ...]     (all of them if none is given)
 
   whole   it turns by itself and says what is wrong; the knobs are turned; clouds; the end, and again without turning
   stops   a dark sky does not move the mount; STOP, and another page, end the turning
+  forget  INDIGO makes the camera's agent Busy for some milliseconds when the mount starts: that ends nothing
 The simulated cameras know nothing of the pole: the pictures are made here, in the page, from the same stars and from where the mount is,
 with an axis that is wrong by a known amount. Pictures go to docs/screenshots/app-*.jpg.
 """
@@ -56,6 +57,13 @@ SKY = """(() => {
 # And in that thread: the site lets it fetch from nowhere else, so the picture comes with the message.
 READER = """(() => { let jpeg; const real = fetch; addEventListener('message', e => { jpeg = e.data.jpeg; });
   fetch = async (...what) => { await new Promise(done => setTimeout(done)); return jpeg ? new Response(jpeg) : real(...what); }; })()"""
+
+# The end of those milliseconds comes late: what the page saw once in twenty times it sees every time.
+LATE = r"""(() => { const real = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
+  const late = m => /^\s*\{\s*"set/.test(m) && ['"Imager Agent"', '"AGENT_START_PROCESS"', '"Ok"'].every(w => m.includes(w));
+  globalThis.lates = 0;
+  Object.defineProperty(WebSocket.prototype, 'onmessage', { ...real, set(hear) { real.set.call(this, e => { late(e.data) ? (lates++, setTimeout(hear, 300, e)) : hear(e); }); } });
+})()"""
 
 
 async def begin(b, **how):
@@ -149,7 +157,18 @@ async def stops(i, b):
         print("  ended by", end)
 
 
-PARTS = {"whole": whole, "stops": stops}
+async def forget(i, b):
+    await b.call("Page.addScriptToEvaluateOnNewDocument", source=LATE)
+    await begin(b)
+    await b.press("Comincia", ".verdict")
+    await says(b, "Gira: 1 di 3", 30)
+    await asyncio.sleep(1.2)
+    assert await b.js("lates"), "nothing came late: this proves nothing"
+    print(" ", await says(b, "Gira: 1 di 3", 1))
+    await b.press("STOP", "nav")
+
+
+PARTS = {"whole": whole, "stops": stops, "forget": forget}
 
 
 async def main():

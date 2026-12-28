@@ -39,6 +39,8 @@ export class Mirror {
   items(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.items || {}; }
   state(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.state; }
   value(name, item, agent = MOUNT) { return this.items(name, agent)[item]?.value; }
+  // Whenever the mount starts, its agent has the other two forget their star: Busy for some milliseconds, and no work.
+  works(agent) { return this.state('AGENT_START_PROCESS', agent) === 'Busy' && !this.value('AGENT_START_PROCESS', 'CLEAR_SELECTION', agent); }
   at(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.at; }  // when INDIGO last spoke of it
 }
 

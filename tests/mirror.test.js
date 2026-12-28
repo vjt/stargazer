@@ -55,3 +55,15 @@ test('a device that goes away takes its properties with it, and no others', () =
   m.apply({ deleteProperty: { device: 'Mount Agent' } });
   assert.deepEqual([...m.props.keys()], ['Mount Agent 2.INFO']);
 });
+
+// Recorded at the simulators: 20 ms after every start of the mount, for 3 to 20 ms.
+test('an agent that forgets its star because the mount starts is not at work', () => {
+  const m = new Mirror(), says = (state, items) => m.apply({ setSwitchVector: { device: 'Imager Agent', name: 'AGENT_START_PROCESS', state, items } });
+  m.apply({ defSwitchVector: { device: 'Imager Agent', name: 'AGENT_START_PROCESS', state: 'Ok', items: [{ name: 'EXPOSURE', value: false }, { name: 'CLEAR_SELECTION', value: false }] } });
+  assert.equal(m.works('Imager Agent'), false);
+  says('Busy', [{ name: 'CLEAR_SELECTION', value: true }]);
+  assert.equal(m.works('Imager Agent'), false);
+  says('Ok', [{ name: 'CLEAR_SELECTION', value: false }]);
+  says('Busy', [{ name: 'EXPOSURE', value: true }]);
+  assert.equal(m.works('Imager Agent'), true);
+});
