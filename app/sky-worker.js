@@ -3,7 +3,7 @@
 importScripts('sky/stellarium-web-engine.js');
 
 const H = Math.PI / 12, D = Math.PI / 180;
-let stel, core, size, words, ring, dot, sunRing, telescope, night = true;
+let stel, core, size, words, ring, dot, sunRing, border, telescope, frame, night = true;
 const BACK = 0.7;  // seconds
 let follow = true;  // the telescope stays in the middle; only here is it decided, the page is told
 let gliding = 0;     // until when the view is on its way back to the telescope: a new position does not cut it short
@@ -52,6 +52,18 @@ function look(at, seconds) {
   wake(seconds && seconds * 1000 + 500);
 }
 
+// What is seen through the telescope, as large as it is: a circle, or a rectangle. Nobody knows yet how the camera is turned: its long side lies east-west.
+function drawFrame() {
+  const sees = telescope && frame?.width ? frame : null, [x, y, z] = sees ? vector(telescope) : [], flat = Math.hypot(x, y) || 1;
+  const east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat];
+  const to = (a, b) => { const [ra, dec] = stel.c2s([x, y, z].map((v, i) => v + east[i] * Math.tan(a) + north[i] * Math.tan(b))); return [ra / D, dec / D]; };
+  const half = sees && [sees.width / 120 * D, sees.height / 120 * D];
+  const line = !sees ? [] : sees.round ? Array.from({ length: 48 }, (_, i) => to(half[0] * Math.cos(i * Math.PI / 24), half[1] * Math.sin(i * Math.PI / 24)))
+    : [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => to(a * half[0], b * half[1]));
+  border.setData({ type: 'FeatureCollection', features: line.length ? [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...line, line[0]]] } }] : [] });
+  if (line.length) border.filterAll(() => ({ fill: [0, 0, 0, 0], stroke: [1, 0.15, 0.1, 1] }));  // the engine takes the colours only like this
+}
+
 function describe(object) {
   // The direction only (the 0): with its distance the Moon would be the one seen from the middle of the Earth, a degree away.
   const seen = object.getInfo('radec').slice(0, 3), far = Math.hypot(...seen);
@@ -59,7 +71,7 @@ function describe(object) {
   const [ra, dec] = stel.c2s(place), mag = object.getInfo('vmag');
   const names = object.designations().map(clean), { model_data: data, types } = object.jsonData || {};
   return { id: names[0], names, type: types?.[0], ra: stel.anp(ra) / H, dec: dec / D,
-           mag: mag < 90 ? mag : null, size: data?.dimx || null, moves: BODIES.includes(names[0]) };
+           mag: mag < 90 ? mag : null, size: data?.dimx || null, ...(RADIUS[names[0]] && { moves: true, away: far, size: 2 * Math.asin(RADIUS[names[0]] / far / 149597870.7) / D * 60 }) };
 }
 
 function clean(name) {
@@ -70,7 +82,8 @@ function clean(name) {
   return out;
 }
 
-const BODIES = ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
+const RADIUS = { Sun: 695700, Moon: 1737, Mercury: 2440, Venus: 6052, Mars: 3396, Jupiter: 71492, Saturn: 60268, Uranus: 25559, Neptune: 24764 };  // km; Saturn without its rings
+const BODIES = Object.keys(RADIUS);
 
 // ---- the clock: the sky is the one of now, by the phone's clock
 
@@ -135,6 +148,8 @@ function ready(engine, canvas) {
   ring = circle([0, 0, 0, 0], [1, 0.15, 0.1, 0]);
   dot = circle([1, 0.15, 0.1, 0], [1, 0.15, 0.1, 0]);
 
+  border = marks.add('geojson', { frame: stel.FRAME_ICRF });
+
   core.fov = 75 * D;
   core.observer.pitch = 35 * D;
   core.observer.yaw = Math.PI;  // south
@@ -160,10 +175,12 @@ const orders = {
     telescope = at;
     ring.border_color = [1, 0.15, 0.1, at ? 1 : 0];
     dot.color = [1, 0.15, 0.1, at ? 1 : 0];
+    drawFrame();
     if (!at) return;
     ring.pos = dot.pos = [...vector(at).slice(0, 3), 0];
     if (follow && performance.now() > gliding) look(at, at.moving ? 0.3 : 0);  // positions come five times a second: glide from one to the next
   },
+  frame(sees) { frame = sees; drawFrame(); },
   follow() {
     setFollow(true);
     if (!telescope) return;

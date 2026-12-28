@@ -3,9 +3,11 @@
 
 usage: recipe.py facts               > app/objects.json     (in the repository)
        recipe.py pictures DIRECTORY  what is there already is not asked for again
+       recipe.py together PICTURES PHOTOS DIRECTORY   both kinds, a small one of each for the lists, and the list of what there is
 
 Facts: OpenNGC (CC BY-SA 4.0) for the constellation, the two axes, the brightness of the surface and Caldwell's list; Wikidata (CC0)
 for the distance, the middle one of all that it has. A distance that nobody gives is left out.
+The Washington Double Star Catalog, from its mirror at Harvard, for the double stars.
 Pictures: the Digitized Sky Survey in colours, cut by the hips2fits service of the CDS, Strasbourg. Not free for everything: see
 LICENSE-pictures.txt. Each one has the object in the middle and north up, and its width is known, so that a frame can be drawn on it.
 """
@@ -22,13 +24,20 @@ import urllib.parse
 import urllib.request
 
 OPENNGC = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/d839b002484f4de9b3c3ead060df2bf12bc1e072/database_files/"
+WDS = "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv"
 WIKIDATA = "https://query.wikidata.org/sparql"
 CUTS = "https://alasky.cds.unistra.fr/hips-image-services/hips2fits"
 LIGHT_YEARS = {"Q531": 1, "Q12129": 3.2616, "Q11929860": 3261.6, "Q3773454": 3261564}  # light year, parsec, kilo-, megaparsec
 # Where OpenNGC gives Caldwell's number to another part of the same thing, or to one that the catalogue of the sky does not have.
-CALDWELL = {14: "NGC 884", 37: "NGC 6885", 49: "NGC 2237", 50: "NGC 2244"}
-NOT_SEEN = {99}  # the Coalsack: a hole in the Milky Way for the naked eye
+CALDWELL = {14: "NGC 884", 37: "NGC 6885", 49: "NGC 2246"}
+LEFT_OUT = {50, 99}  # the stars in the middle of the Rosette, which is 49; and the Coalsack, a hole in the Milky Way for the naked eye
+SIZES = {"NGC 2246": (80, 50)}  # the catalogue of the sky gives the Rosette the size of one of its parts
 TYPES = {"G": "G", "OCl": "OpC", "GCl": "GlC", "PN": "PN", "SNR": "SNR", "Cl+N": "Cl*"}  # OpenNGC's to the engine's (SIMBAD's); the rest is nebulae
+# Two stars for one: the number in the Washington Double Star Catalog, and which of its pairs is the one that a telescope shows.
+PAIRS = {"Albireo": ("19307+2758", "AB"), "Mizar": ("13239+5456", "AB"), "Castor": ("07346+3153", "AB"), "Almach": ("02039+4220", "A,BC"), "Algieba": ("10200+1950", "AB"),
+         "Cor Caroli": ("12560+3819", "AB"), "Achird": ("00491+5749", "AB"), "Rasalgethi": ("17146+1423", "AB"), "Epsilon Lyrae": ("18443+3940", "AB,CD"), "Izar": ("14450+2704", "AB"),
+         "Polaris": ("02318+8916", "AB"), "Rigel": ("05145-0812", "A,BC"), "Iota Cancri": ("08467+2846", ""), "61 Cygni": ("21069+3845", "AB"), "Beta Monocerotis": ("06288-0702", "AB"),
+         "Gamma Delphini": ("20467+1607", "AB"), "Sigma Orionis": ("05387-0236", "AB,E"), "Mesarthim": ("01535+1918", "AB"), "Porrima": ("12417-0127", "AB"), "Acrab": ("16054-1948", "AC")}
 WIDE = 180   # arc minutes: more than most telescopes see at once
 HERE = pathlib.Path(__file__).resolve().parents[2]
 
@@ -69,13 +78,28 @@ def distances(codes):
     return found
 
 
+def pairs(stars):
+    """The pairs, each as a fact of a star that the catalogue of the sky has, or whole, as a row of it."""
+    out = {}
+    for name, (number, which) in PAIRS.items():
+        text = get(WDS + "?" + urllib.parse.urlencode({"-source": "B/wds/wds", "WDS": number, "-out": "Comp,sep2,mag1,mag2,RAJ2000,DEJ2000"})).decode()
+        lines = [line.split("\t") for line in text.splitlines() if line and line[0] != "#"]
+        row = next(dict(zip(lines[0], line)) for line in lines[3:] if line[lines[0].index("Comp")].strip() == which)
+        out[name] = {"pair": [float(row[k]) for k in ("sep2", "mag1", "mag2")]}
+        if name not in stars:
+            (h, m, s), (d, n, t) = (row[k].split() for k in ("RAJ2000", "DEJ2000"))
+            dec = int(d.lstrip("+-")) + int(n) / 60 + float(t) / 3600
+            out[name]["row"] = [[name], "**", round(int(h) + int(m) / 60 + float(s) / 3600, 5), round(-dec if d[0] == "-" else dec, 4), float(row["mag1"]), None]
+    return out
+
+
 def facts():
     known, numbered = {}, {}
     for name in ("NGC.csv", "addendum.csv"):
         for row in csv.DictReader(io.StringIO(get(OPENNGC + name).decode()), delimiter=";"):
             code = re.fullmatch(r"(NGC|IC)0*(\d+)", row["Name"])
             caldwell = re.search(r"(?:^|,)\s*C 0*(\d+)\s*(?:,|$)", row["Identifiers"] or "") or re.fullmatch(r"C0*(\d+)", row["Name"])
-            row["caldwell"] = int(caldwell[1]) if caldwell and int(caldwell[1]) not in CALDWELL else None
+            row["caldwell"] = int(caldwell[1]) if caldwell and int(caldwell[1]) not in CALDWELL.keys() | LEFT_OUT else None
             row["code"] = f"{code[1]} {code[2]}" if code else row["Name"]
             if row["caldwell"]:
                 numbered[row["caldwell"]] = row
@@ -85,15 +109,17 @@ def facts():
     far = distances(sorted({n for names, *_ in objects for n in names if re.fullmatch(r"(M|NGC|IC) \d+", n)}))
     out = {}
     for names, _, _, size in objects:
+        big = SIZES.get(key(names))
+        size = big[0] if big else size
         row = next((known[n] for n in names if n in known), {})
         number = lambda column, digits: round(float(row[column]), digits) if row.get(column) else None
         away = [d for n in names for d in far.get(n, [])]
-        fact = {"in": (row.get("Const") or "")[:3] or None, "small": number("MinAx", 1), "glow": number("SurfBr", 1),
+        fact = {"in": (row.get("Const") or "")[:3] or None, "size": big and big[0], "small": big[1] if big else number("MinAx", 1), "glow": number("SurfBr", 1),
                 "far": float(f"{statistics.median(away):.2g}") if away else None, "wide": width(size),
                 "caldwell": next((c for c, code in CALDWELL.items() if code in names), row.get("caldwell"))}
         out[key(names)] = {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in fact.items() if v is not None}
     # Of Caldwell's list the catalogue of the sky does not have all: these come whole, as a row of it.
-    for c in sorted(set(numbered) - {f.get("caldwell") for f in out.values()} - NOT_SEEN):
+    for c in sorted(set(numbered) - {f.get("caldwell") for f in out.values()} - LEFT_OUT):
         row = numbered[c]
         hours, degrees = ([float(x) for x in row[k].lstrip("+-").split(":")] for k in ("RA", "Dec"))
         ra, dec = (x[0] + x[1] / 60 + x[2] / 3600 for x in (hours, degrees))
@@ -103,6 +129,7 @@ def facts():
         out[key(names)] = {k: v for k, v in {"in": row["Const"], "small": float(row["MinAx"]) if row["MinAx"] else None, "glow": float(row["SurfBr"]) if row["SurfBr"] else None,
             "far": float(f"{statistics.median(away):.2g}") if away else None, "caldwell": c, "wide": width(size),
             "row": [names, TYPES.get(row["Type"], "HII"), round(ra, 5), round(-dec if row["Dec"][0] == "-" else dec, 4), magnitude, size]}.items() if v is not None}
+    out |= pairs({names[0] for names, *_ in json.loads((HERE / "app/sky/catalog.json").read_text())})
     print("{" + ",\n".join(f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}" for k, v in sorted(out.items())) + "}")
 
 
@@ -132,6 +159,7 @@ def pictures(where):
 
     jobs = []
     for names, ra, dec, size in deep():
+        size = SIZES.get(key(names), [size])[0]
         name = key(names).lower().replace(" ", "")
         jobs.append((name, ra, dec, width(size), 640))
         if width(size) < WIDE:
@@ -142,9 +170,37 @@ def pictures(where):
     print(len(jobs), "pictures,", sum(sizes) // 1000, "kB new")
 
 
+def together(survey, photos, out):
+    from PIL import Image, ImageOps
+    survey, photos, out = map(pathlib.Path, (survey, photos, out))
+    out.mkdir(parents=True, exist_ok=True)
+    chosen, index = json.loads((HERE / "docker/pictures/photos.json").read_text()), {}
+    wide = {key(names): width(SIZES.get(key(names), [size])[0]) for names, _, _, size in deep()}
+    for name in sorted(chosen.keys() | wide.keys()):
+        file = name.lower().replace(" ", "")
+        own = [photos / f"{file}-{n + 1}.webp" for n in range(len(chosen.get(name, [])))]
+        plates = [survey / f"{file}{w}.webp" for w in ("", "-wide")]
+        for path in own + [p for p in plates if p.exists()]:
+            (out / path.name).unlink(missing_ok=True)
+            (out / path.name).hardlink_to(path)
+        index[name] = {"photos": [{k: p[k] for k in ("author", "licence", "page")} for p in chosen.get(name, [])],
+                       "survey": plates[0].exists(), "wide": WIDE if plates[1].exists() else None}
+        index[name] = {k: v for k, v in index[name].items() if v}
+        if not index[name]:
+            del index[name]
+            continue
+        small = out / f"{file}-small.webp"
+        if not small.exists():
+            ImageOps.fit(Image.open((own + plates)[0]).convert("RGB"), (192, 192)).save(small, "webp", quality=80)
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))
+    print(len(index), "objects,", sum(f.stat().st_size for f in out.iterdir()) // 1000000, "MB")
+
+
 if len(sys.argv) == 2 and sys.argv[1] == "facts":
     facts()
 elif len(sys.argv) == 3 and sys.argv[1] == "pictures":
     pictures(sys.argv[2])
+elif len(sys.argv) == 5 and sys.argv[1] == "together":
+    together(*sys.argv[2:])
 else:
     sys.exit(__doc__)

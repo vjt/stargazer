@@ -4,6 +4,8 @@ const hour = date => date.toLocaleTimeString('it', { hour: '2-digit', minute: '2
 const one = (n, single, many) => `${number(n)} ${n === 1 ? single : many}`;
 const number = (x, digits = 0) => x.toLocaleString('it', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const degrees = x => (Math.abs(x) < 10 ? number(x, 1) : number(x)) + '°';
+const wide = x => x >= 60 ? `${(x / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : x >= 1 ? `${x.toLocaleString('it', { maximumFractionDigits: x < 10 ? 1 : 0 })}′` : `${number(x * 60)}″`;  // from minutes of arc
+const thousands = x => x >= 1e9 ? `${number(x / 1e9, 1)} miliardi di` : x >= 1e6 ? `${(x / 1e6).toLocaleString('it', { maximumSignificantDigits: 2 })} milioni di` : number(x);
 const minutes = x => `${number(Math.abs(x), Math.abs(x) < 10 ? 1 : 0)}′`;
 const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
 const wind = azimuth => WINDS[Math.round(azimuth / 45) % 8];
@@ -63,6 +65,70 @@ export const text = {
     low: ({ altitude, lowest }) => altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${degrees(altitude)}, il minimo è ${number(lowest)}°.`,
+  },
+
+  // what is worth looking at tonight
+  best: {
+    open: 'Il meglio di stanotte', title: 'Il meglio di stanotte',
+    light: 'Qui in questa stagione non fa mai buio.',
+    night: ({ from, to, deep, rises, sets, steps }) => {
+      const lit = Math.round(steps[Math.floor(steps.length / 2)].moon.lit * 100), up = steps[0].moon.altitude > 0;
+      return `${deep ? 'Buio' : 'Quasi buio'} dalle ${hour(from)} alle ${hour(to)}. ` + (rises ? `La Luna (${lit}%) sorge alle ${hour(rises)}.` : sets ? `La Luna (${lit}%) tramonta alle ${hour(sets)}.` : up ? `La Luna (${lit}%) c’è tutta la notte.` : 'Senza Luna.');
+    },
+    with: ({ camera, title }) => camera ? `Foto con ${title}` : `A occhio: ${title}`, noGear: 'A occhio. Con che cosa guardi?',
+    now: 'Adesso', first: 'Appena è buio', later: 'Più tardi',
+    until: date => `fino alle ${hour(date)}`, at: date => `alle ${hour(date)}`,
+  },
+  object: {
+    open: 'Foto e dati', sky: 'Nel cielo', moon: 'Luna',
+    best: 'Al massimo', bestAt: ({ date, altitude, azimuth }) => `${hour(date)}, ${number(altitude)}° a ${wind(azimuth)}`, never: 'Stanotte no: resta basso',
+    good: 'Si vede bene', between: ({ from, to }) => `${hour(from)} – ${hour(to)}`,
+    size: 'Largo', sizeIs: (size, small) => wide(size) + (small && small < size * 0.95 ? ` × ${wide(small)}` : '') + (size >= 45 ? ` (${number(size / 31)} Lune)` : ''),
+    pair: 'Le due stelle', pairIs: ([apart, one, two]) => `a ${number(apart, apart < 10 ? 1 : 0)}″, ${number(one, 1)} e ${number(two, 1)}`,
+    far: 'Lontano', farIs: years => `${thousands(years)} anni luce`, awayIs: au => `${thousands(Number((au * 149597870.7).toPrecision(3)))} km`,
+    light: 'Magnitudine', lightIs: mag => number(mag, 1),
+    moonIs: (away, { altitude }) => altitude > 0 ? `a ${number(away)}°` : 'non c’è',
+    lit: 'Illuminata', litIs: part => `${number(part * 100)}%`,
+    by: ({ author, licence }) => `Foto di ${author}, ${licence}`,
+    survey: 'Come lo vede una lastra del cielo', frame: ({ camera }) => camera ? 'Quello che entra nella foto, col lato lungo a est-ovest' : 'Quello che entra nell’oculare',
+  },
+  constellations: {
+    And: 'Andromeda', Ant: 'Macchina Pneumatica', Aps: 'Uccello del Paradiso', Aql: 'Aquila', Aqr: 'Acquario', Ara: 'Altare', Ari: 'Ariete',
+    Aur: 'Auriga', Boo: 'Boote', CMa: 'Cane Maggiore', CMi: 'Cane Minore', CVn: 'Cani da Caccia', Cae: 'Bulino', Cam: 'Giraffa',
+    Cap: 'Capricorno', Car: 'Carena', Cas: 'Cassiopea', Cen: 'Centauro', Cep: 'Cefeo', Cet: 'Balena', Cha: 'Camaleonte',
+    Cir: 'Compasso', Cnc: 'Cancro', Col: 'Colomba', Com: 'Chioma di Berenice', CrA: 'Corona Australe', CrB: 'Corona Boreale', Crt: 'Cratere',
+    Cru: 'Croce del Sud', Crv: 'Corvo', Cyg: 'Cigno', Del: 'Delfino', Dor: 'Dorado', Dra: 'Dragone', Equ: 'Cavallino',
+    Eri: 'Eridano', For: 'Fornace', Gem: 'Gemelli', Gru: 'Gru', Her: 'Ercole', Hor: 'Orologio', Hya: 'Idra',
+    Hyi: 'Idra Maschio', Ind: 'Indiano', LMi: 'Leone Minore', Lac: 'Lucertola', Leo: 'Leone', Lep: 'Lepre', Lib: 'Bilancia',
+    Lup: 'Lupo', Lyn: 'Lince', Lyr: 'Lira', Men: 'Mensa', Mic: 'Microscopio', Mon: 'Unicorno', Mus: 'Mosca',
+    Nor: 'Regolo', Oct: 'Ottante', Oph: 'Ofiuco', Ori: 'Orione', Pav: 'Pavone', Peg: 'Pegaso', Per: 'Perseo',
+    Phe: 'Fenice', Pic: 'Pittore', PsA: 'Pesce Australe', Psc: 'Pesci', Pup: 'Poppa', Pyx: 'Bussola', Ret: 'Reticolo',
+    Scl: 'Scultore', Sco: 'Scorpione', Sct: 'Scudo', Ser: 'Serpente', Sex: 'Sestante', Sge: 'Freccia', Sgr: 'Sagittario',
+    Tau: 'Toro', Tel: 'Telescopio', TrA: 'Triangolo Australe', Tri: 'Triangolo', Tuc: 'Tucano', UMa: 'Orsa Maggiore', UMi: 'Orsa Minore',
+    Vel: 'Vele', Vir: 'Vergine', Vol: 'Pesce Volante', Vul: 'Volpetta',
+  },
+
+  // the equipment
+  gear: {
+    open: 'Attrezzatura', now: 'Adesso', nothing: 'Senza un setup non so quanto cielo vedi.', setups: 'Setup', compose: 'Componi un setup',
+    kinds: { tubes: 'Telescopi', eyepieces: 'Oculari', lenses: 'Barlow e riduttori', cameras: 'Camere' },
+    add: { tubes: '+ telescopio', eyepieces: '+ oculare', lenses: '+ barlow' },
+    cameras: 'Quando ne colleghi una, si scrive da sola.',
+    fields: {
+      aperture: ['Diametro', 'mm'], focal: ['Focale', 'mm'], field: ['Campo apparente', '°'], stop: ['Diaframma di campo', 'mm', 'se lo sai: è più preciso del campo apparente'],
+      factor: ['Fattore', '×', 'una barlow più di 1, un riduttore meno'], width: ['Larga', 'punti'], height: ['Alta', 'punti'], pixel: ['Un punto', 'µm'],
+    },
+    short: {
+      tubes: ({ aperture, focal }) => [aperture && number(aperture), focal && number(focal)].filter(Boolean).join('/'),
+      eyepieces: ({ focal, field }) => [focal && `${focal.toLocaleString('it')} mm`, field && `${number(field)}°`].filter(Boolean).join(' '),
+      lenses: ({ factor }) => factor ? `${factor.toLocaleString('it')}×` : '', cameras: () => '',
+    },
+    sees: ({ camera, round, width, height, scale, power, pupil }) => round ? `${number(power)} ingrandimenti, campo ${wide(width)}, pupilla ${number(pupil, 1)} mm` : `Campo ${wide(width)} × ${wide(height)}, ${number(scale, 1)}″ per punto`,
+    name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
+    missing: 'Manca ancora qualcosa.', use: 'Usa questo', byItself: 'Con la camera collegata si passa da soli alle foto.',
+    sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
+    skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
+    failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',
   },
 
   // the guiding
@@ -254,12 +320,13 @@ export const text = {
   clockIs: seconds => seconds === null ? 'non lo so ancora' : Math.abs(seconds) < 2 ? 'uguale al telefono' : `${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}`,
   night: 'Notte', day: 'Giorno',
   credits: 'Programma libero, AGPL-3.0. Il cielo è di Stellarium Web Engine (AGPL-3.0, github.com/Stellarium/stellarium-web-engine), '
-    + 'con quattro modifiche nostre. Figure delle costellazioni: Stellarium, CC BY-SA. Luna: Oleg Pluton, CC BY 4.0, da immagini della NASA. '
+    + 'con quattro modifiche nostre. Dati degli oggetti: OpenNGC (CC BY-SA 4.0), Wikidata, Washington Double Star Catalog. Foto: ognuna col suo autore. '
+    + 'Lastre del cielo: Digitized Sky Survey, © AURA e altri (CC BY-NC-SA 4.0), a colori dal CDS di Strasburgo. Figure delle costellazioni: Stellarium, CC BY-SA. Luna: Oleg Pluton, CC BY 4.0, da immagini della NASA. '
     + 'Il telescopio lo muove INDIGO.',
   noSky: 'Questo telefono non sa disegnare il cielo. Cerca per nome.',
   loadingSky: 'Carico il cielo…',
 
-  degrees, number,
+  degrees, number, hour, space: 'spazio',
 };
 
 // What the engine calls things, in few words. The codes are SIMBAD's.
@@ -267,7 +334,7 @@ const KINDS = {
   galassia: 'G GiG GiP GiC BiC IG PaG EmG SBG LSB H2G AGN SyG Sy1 Sy2 LIN rG bCG',
   'ammasso aperto': 'OpC', 'ammasso globulare': 'GlC', 'ammasso di stelle': 'Cl* As*',
   nebulosa: 'HII RNe ISM GNe BNe DNe Cld SFR EmO sh', 'nebulosa planetaria': 'PN', 'resto di supernova': 'SNR',
-  quasar: 'QSO', pianeta: 'Pla', stella: '*',
+  quasar: 'QSO', pianeta: 'Pla', 'stella doppia': '**', stella: '*',
 };
 const kinds = Object.fromEntries(Object.entries(KINDS).flatMap(([word, codes]) => codes.split(' ').map(code => [code, word])));
 export const kind = code => ['Sun', 'Moo'].includes(code) ? '' : kinds[code] || (code?.includes('*') ? 'stella' : 'oggetto');
@@ -293,6 +360,9 @@ export const names = {
 
 // Worth a look without being asked for: what has an Italian name here, and all of Messier.
 export const famous = (all, type) => type !== '*' && Boolean(names[all[0]] || all.some(n => /^M \d+$/.test(n)));
+
+// What an object is called in our files: its NGC or IC number, else the one of Messier, else its first name.
+export const key = names => names.find(n => /^(NGC|IC) \d+$/.test(n)) || names.find(n => /^M \d+$/.test(n)) || names[0];
 
 // The names of an object in the order that serves: an Italian name if there is one, then the number that
 // everybody uses (M, NGC, IC), then the nicknames, which only help the search.

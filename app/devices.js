@@ -53,7 +53,7 @@ export function devices(app) {
   }
 
   return {
-    used, gone, pixel, focal,
+    used, gone, pixel, focal, setFocal,
     // The question that is still open among these, as the content of a box; nothing when all of them are there.
     missing(...slots) {
       const slot = slots.find(s => !used(s));

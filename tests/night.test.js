@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { distance } from '../app/guard.js';
-import { chance, moon, night, sky, view } from '../app/night.js';
+import { chance, moon, night, sky, tonight, view } from '../app/night.js';
 
 const ROME = { lat: 41.9, lon: 12.5 }, near = (a, b, by, what = '') => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, should be ${b}`);
 const minutes = (date, iso, by, what) => near((date - new Date(iso)) / 60000, 0, by, what);
@@ -32,13 +32,39 @@ test('in the north the summer has a poor night, and then none', () => {
   assert.equal(night({ lat: 68, lon: 20 }, new Date('2027-06-21T12:00Z')), null);
 });
 
+const EYE = { dark: 21.5 }, evening = new Date('2026-12-28T13:00Z');
+const M31 = { id: 'M 31', type: 'G', ra: 0.712, dec: 41.27, mag: 3.4, size: 178, small: 70, fame: 50000 };
+
 test('when an object stands well', () => {
-  const n = night(ROME, new Date('2026-12-28T13:00Z'));
-  const orion = chance({ ra: 5.588, dec: -5.39 }, ROME, n), andromeda = chance({ ra: 0.712, dec: 41.27 }, ROME, n);
+  const n = night(ROME, evening), cluster = { type: 'OpC', ra: 5.588, dec: -5.39 };  // where Orion's nebula is
+  const orion = chance(cluster, ROME, { ...n, steps: n.steps.map(s => ({ ...s, moon: { ...s.moon, altitude: -5 } })) }, evening, EYE);
   near(orion.best.altitude, 90 - 41.9 - 5.36, 0.2);
   near(orion.best.azimuth, 180, 3);
-  assert.ok(+andromeda.from === +n.from && andromeda.best.altitude > 85);
-  assert.equal(chance({ ra: 12, dec: -60 }, ROME, n), null);
+  const andromeda = chance(M31, ROME, n, evening, EYE);
+  assert.ok(andromeda.already && +andromeda.from === +n.from && andromeda.best.altitude > 85);
+  assert.ok(andromeda.to > n.rises && andromeda.to < new Date('2026-12-28T22:40Z'), 'the Moon ends it before it is low');
+  assert.equal(chance({ type: 'G', ra: 12, dec: -60 }, ROME, n, evening, EYE), null);
+  const late = chance(M31, ROME, n, new Date('2026-12-28T21:00Z'), EYE);
+  assert.ok(late.from >= new Date('2026-12-28T20:50Z'), 'what is past does not count');
+});
+
+test('the Moon takes the evening from a nebula, and not from a planet', () => {
+  const n = night(ROME, evening), at = { ra: 8.5, dec: 20 };  // high at two in the morning, when the Moon is up
+  const nebula = chance({ ...at, type: 'HII' }, ROME, n, evening, EYE), planet = chance({ ...at, type: 'Pla', moves: true }, ROME, n, evening, EYE);
+  assert.ok(nebula.best.date <= n.rises, 'before the Moon');
+  minutes(planet.best.date, '2026-12-29T01:15Z', 20, 'at its highest');
+  const own = chance({ id: 'Moon', type: 'Moo', moves: true }, ROME, n, evening, EYE);
+  minutes(own.best.date, '2026-12-29T03:50Z', 12, 'the Moon itself: Horizons');
+});
+
+test('what is worth the most', () => {
+  const n = night(ROME, evening), at = { ra: 3, dec: 40, type: 'OpC', size: 30 }, dim = { ...M31, id: 'dim', mag: null, type: 'HII' };
+  const order = (list, sky) => tonight(list, ROME, n, evening, sky).map(t => t.object.id);
+  assert.deepEqual(order([{ ...at, id: 'known', fame: 100 }, { ...at, id: 'famous', fame: 1000 }, { ...at, dec: -80, id: 'never', fame: 1e6 }], EYE), ['famous', 'known']);
+  assert.deepEqual(order([dim, M31], EYE), ['M 31'], 'for the eye it is nothing');
+  assert.deepEqual(order([dim, M31], { ...EYE, camera: true }).sort(), ['M 31', 'dim']);
+  assert.deepEqual(order([{ ...at, id: 'dot', size: 0.7, fame: 900 }, { ...at, id: 'fills', fame: 800 }], { ...EYE, camera: true, field: 73 }), ['fills', 'dot']);
+  assert.equal(tonight(Array.from({ length: 30 }, (_, i) => ({ ...at, id: i, fame: 1 })), ROME, n, evening, EYE).length, 15);
 });
 
 test('moonlight', () => {

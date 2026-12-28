@@ -2,13 +2,15 @@
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
 import { Indigo } from './indigo.js';
 import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
-import { text, kind, names, called, famous } from './text.js';
+import { text, kind, key, names, called, famous } from './text.js';
+import { best } from './best.js';
 import { awake, button, h, keys, put } from './parts.js';
 import { devices } from './devices.js';
 import { guiding } from './guide.js';
 import { moving } from './move.js';
 import { pictures } from './pictures.js';
 import { polar } from './pole.js';
+import { setups } from './setups.js';
 
 const $ = id => document.getElementById(id);
 
@@ -237,6 +239,10 @@ const app = {
   goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : 'cielo',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
+  write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = (value || '').toUpperCase(); draw(); },
+  open, choose, title, about, height, worthy: () => [...planets, ...catalogue].filter(o => o.fame),
+  may: target => { const no = !mount().connected ? { why: 'mount' } : refusal(target, site(), new Date(), saved.lowest); return no ? no.why === 'mount' ? text.noMount : text.refused[no.why](no) : ''; },
+  goTo: target => { choose(target); go(target); },
   tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
 const WORK = ['move', 'guide', 'pictures'];
@@ -246,6 +252,7 @@ const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, ge
     : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';
 });
 const axle = polar(app, hand);
+const kit = setups(app, gear), night = best(app, kit);
 
 // ---- drawing the page
 
@@ -280,6 +287,7 @@ function drawNow() {
   $('center').hidden = skyState || following || !now.at;
   if (sky) tellSky(now);
   photos.watch();
+  kit.watch();
   hand.watch();
   drawPage();
 }
@@ -345,7 +353,8 @@ function card(now) {
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
-      acts: there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)],
+      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
+        [text.object.open, () => night.openObject(chosen)]],
     };
   }
   if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
@@ -354,7 +363,7 @@ function card(now) {
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
   }
   if (short) return { over: short, title: title(saved.goal), lines: [text.startText, padWords(now)] };
-  return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
+  return { title: text.start, lines: [skyState || text.startText], acts: [[text.best.open, () => open('best'), true], ...(now.tracking ? work : [])] };
 }
 
 const work = WORK.map(id => [text[id].open, () => open(id)]);
@@ -376,15 +385,20 @@ function heightWords(at) {
 const code = o => o.names.find(n => /^(M|NGC|IC) \d+$/.test(n));
 
 // "M 31 · galassia · largo 3°"
-function about(o) {
-  return [code(o) !== title(o) && code(o), kind(o.type), o.size >= 1 && text.size(o.size)].filter(Boolean).join(' · ');
+function about(o, wide = true) {
+  return [code(o) !== title(o) && code(o), kind(o.type), wide && o.size >= 1 && text.size(o.size)].filter(Boolean).join(' · ');
 }
+
+// What our own files say of an object, besides what the sky says. The pictures and those files go by its key.
+let facts = {};
+const know = o => { const k = key(o.names); return { ...o, ...facts[k], key: k }; };
 
 // ---- the sky
 
+const WONDER = 1;  // a planet is worth its width, in the measure of the others (night.js)
 let told = {};
 function tellSky(now) {
-  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day };
+  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: kit.now() };
   for (const [name, value] of Object.entries(news)) {
     const key = JSON.stringify(value);
     if (told[name] === key || name === 'site' && !value) continue;
@@ -395,12 +409,12 @@ function tellSky(now) {
 
 function hearSky(message) {
   if (message.ready) skyState = '';
-  if (message.planets) planets = message.planets.map(o => ({ ...o, names: called(o.names, o.type), famous: true })).sort((a, b) => a.mag - b.mag);
+  if (message.planets) planets = message.planets.map(o => ({ ...know(o), names: called(o.names, o.type), famous: true, fame: o.id !== 'Sun' && o.size && WONDER * o.size })).sort((a, b) => a.mag - b.mag);
   if ('follow' in message) following = message.follow;
   if ('picked' in message) {
     const { picked } = message;
     if (!picked || !chosen || !same(picked, chosen, 1)) note = '';
-    chosen = picked && { ...picked, names: called(picked.names, picked.type) };
+    chosen = picked && { ...know(picked), names: called(picked.names, picked.type) };
   }
   if (message.failed) {
     console.error('sky:', message.failed);
@@ -461,6 +475,15 @@ const pages = {
   guide: guide.page,
   pictures: photos.page,
   pole: axle.page,
+  ...night.pages, ...kit.pages,
+  // A name, for whoever asks for it.
+  words: {
+    what: () => typed,
+    build: () => [
+      h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big name' }, typed || '…'), button(text.save, () => { const { done, back } = typing; done(typed.trim()); open(back); }, 'main')),
+      keys([...QWERTY, ['⌫', 3, text.erase], ['.', 4], [text.space, 12], [',', 4]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + (k === text.space ? ' ' : k); draw(); }),
+    ],
+  },
   // One number, for whoever asks for it: a focal length, how many pictures, how long.
   number: {
     what: () => typed,
@@ -481,7 +504,7 @@ const pages = {
       const found = site() ? find(typed) : [];
       return [
         h('div', { className: typed ? 'typed' : 'typed empty' }, typed || text.hint),
-        !typed && h('h2', {}, text.now),
+        !typed && h('div', { className: 'fields first' }, button(text.best.open, () => open('best'), 'main')), !typed && h('h2', {}, text.now),
         h('div', { className: 'list' }, ...found.map(o => {
           const no = refusal(o, site(), new Date(), saved.lowest);
           return h('button', { className: no ? 'no' : '', onclick: () => choose(o) }, h('span', {}, title(o), h('small', {}, about(o))), h('span', { className: 'up' }, text.short(height(o).altitude)));
@@ -535,6 +558,7 @@ const pages = {
         connected && known && !parked && h('section', {}, button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
+        h('section', {}, h('div', {}, button(text.best.open, () => open('best')), button(text.gear.open, () => open('gear')))),
         row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
           ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),
         row(text.site, here ? text.siteIs(here) : text.siteNone, button(text.gps, () => { open(null); askGps(); }), button(text.type, () => open('site'))),
@@ -583,7 +607,7 @@ $('center').append(text.center);
 $('center').onclick = () => sky({ follow: true });
 
 // A phone that slept shows the picture that it had: say at once that it is old, and ask again on waking up.
-document.addEventListener('visibilitychange', () => { awake(); if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); } });
+document.addEventListener('visibilitychange', () => { awake(); if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); kit.load(); } });
 addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 
 readClock();
@@ -596,10 +620,14 @@ draw();
 // INDIGO lost the site (a new installation): give it the one that this phone remembers.
 indigo.until(() => true, 60).then(live => { if (live && !site() && saved.site) setSite(saved.site); });
 
-fetch('sky/catalog.json').then(r => r.json()).then(list => {
-  catalogue = list.map(([names, type, ra, dec, mag, size]) => ({ id: names[0], names: called(names, type), type, ra, dec, mag, size, famous: famous(names, type) }));
+const json = path => fetch(path).then(answer => answer.json());
+Promise.all([json('sky/catalog.json'), json('objects.json')]).then(([list, known]) => {
+  facts = known;
+  catalogue = [...list, ...Object.values(known).map(f => f.row).filter(Boolean)].map(([names, type, ra, dec, mag, size]) =>
+    ({ ...know({ id: names[0], names, type, ra, dec, mag, size }), names: called(names, type), famous: famous(names, type) }));
   draw();
 });
+kit.load();
 
 import('./sky.js').then(({ openSky }) => {
   sky = openSky($('sky'), names, hearSky);

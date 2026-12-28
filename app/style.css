@@ -110,3 +110,42 @@ nav button { flex: 0 0 76px; height: 84px; padding: 0; font-size: 16px; }
 .pad button { min-height: 96px; padding: 0; font-size: 22px; font-weight: 700; touch-action: none; }
 .pad .north { grid-area: north; } .pad .south { grid-area: south; } .pad .east { grid-area: east; } .pad .west { grid-area: west; }
 .pad .held { background: var(--fore); color: var(--back); }
+
+/* A picture of the sky, behind a red glass at night: whatever it is made of, only red comes through. The glass is larger than the
+   picture, and no corner is round: where an edge is blended, some white went past it (scripts/app_best.py). */
+.glass { position: relative; isolation: isolate; overflow: hidden; background: #000; }
+.glass img { display: block; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1); }
+.glass::after { content: ''; position: absolute; inset: -2px; background: #f00; mix-blend-mode: multiply; }
+.day .glass img { filter: none; }
+.day .glass::after { display: none; }
+.glass i { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid var(--fore); }
+.day .glass i { border-color: #ff3a28; }
+.glass i.round { border-radius: 50%; }
+.thumb { flex: 0 0 64px; height: 64px; background: var(--key); }
+.thumb img { object-fit: cover; }
+
+.best section { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.best section p { color: var(--dim); margin: 4px 0 10px; }
+.best h1, .object h1 { font-size: 26px; line-height: 1.2; }
+.best button { min-height: 84px; }
+.best button span:first-of-type { flex: 1; }
+.best .up { text-align: right; font-size: 20px; }
+.list .with { min-height: 48px; background: var(--key); border: 1px solid var(--line); border-radius: 14px; text-align: center; justify-content: center; }
+.fields.first { flex: none; padding: 12px 18px 0; }
+.fields.first button { min-height: 56px; font-size: 20px; }
+
+.object { padding-top: 0; }
+.object h1 { padding-top: 12px; }
+.strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -18px; overscroll-behavior-x: contain; }
+.strip figure { flex: 0 0 100%; scroll-snap-align: center; }
+.strip .glass { height: min(100vw, 42vh); }
+.strip .survey { width: min(100vw, 42vh); margin: 0 auto; }
+.strip figcaption { padding: 6px 18px 0; font-size: 14px; color: var(--dim); }
+dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; padding: 14px 0; }
+dt { font-size: 15px; color: var(--dim); }
+dd { font-size: 19px; font-weight: 600; }
+.curve { display: block; width: 100%; height: 130px; }
+.foot { display: flex; gap: 10px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.foot button { flex: 1; }
+.foot button.main { flex: 2; }
+.fields .name { font-size: 32px; overflow-wrap: anywhere; }

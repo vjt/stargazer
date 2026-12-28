@@ -62,15 +62,56 @@ export function sky(at, altitude, light, dark) {
   return magnitude(faint + spread * shine * 10 ** (-0.4 * LOST * through(light.altitude)) * (1 - 10 ** (-0.4 * LOST * air)));
 }
 
-// ---- when an object stands well
+// ---- what is worth looking at. Everything is weighed in magnitudes, so that it can be summed
 
 export const HIGH = 30;  // degrees: lower than that one looks through twice as much air as straight up, or more
+const POINTS = '*', CLUSTERS = ['OpC', 'GlC', 'Cl*', 'As*'];
+const spread = o => !o.type?.startsWith(POINTS) && !o.moves && !CLUSTERS.includes(o.type);  // nebulae and galaxies
 
-// { best: { date, altitude, azimuth }, from, to }: the highest that it gets while it is dark, and when it is higher than `lowest`. Null when never.
-export function chance(object, site, { steps }, lowest = HIGH) {
-  const seen = steps.map(({ date }) => ({ date, ...horizon(today(object, date), site, date) })), good = seen.filter(s => s.altitude >= lowest);
-  if (!good.length) return null;
-  return { best: good.reduce((a, b) => b.altitude > a.altitude ? b : a), from: good[0].date, to: good.at(-1).date };
+// What the air and the light of the sky take from an object. What spreads its own light loses for an eye as much as the sky gains; single
+// stars, and everything in a picture, lose half of that: there the noise counts, and it grows with the root. Planets and pairs of stars lose nothing.
+function lost(o, at, altitude, light, { dark, camera }) {
+  const share = o.moves || o.type?.startsWith(POINTS) ? 0 : spread(o) && !camera ? 1 : 0.5;
+  return LOST * through(altitude) + (share && share * (dark - sky(at, altitude, light, dark)));
+}
+
+// When it stands well from `now` on: { best: { date, altitude, azimuth, lost }, from, to }, or null when it does not. It stands well when it is
+// high, and not more than a magnitude worse than at its best: the Moon ends the good time of a galaxy, not the one of a planet.
+export function chance(o, site, { steps }, now, sky) {
+  const still = today(o, now), seen = steps.filter(s => s.date > now - STEP * 60000).map(s => {
+    const at = o.id === 'Moon' ? s.moon : still, { altitude, azimuth } = o.id === 'Moon' ? { ...horizon(at, site, s.date), altitude: s.moon.altitude } : horizon(at, site, s.date);
+    return { date: s.date, altitude, azimuth, lost: altitude >= HIGH ? lost(o, at, altitude, s.moon, sky) : Infinity };
+  });
+  const best = seen.reduce((a, b) => b.lost < a.lost ? b : a, { lost: Infinity });
+  if (best.lost === Infinity) return null;
+  let from = seen.indexOf(best), to = from;
+  while (seen[from - 1]?.lost <= best.lost + 1) from--;
+  while (seen[to + 1]?.lost <= best.lost + 1) to++;
+  return { best, from: seen[from].date, to: seen[to].date, already: from === 0 };
+}
+
+// How bright a square second of arc of it is, on the average; null when nobody knows.
+const surface = o => o.mag === null || !o.size ? null : o.mag + 2.5 * Math.log10(Math.PI / 4 * o.size * (o.small || o.size) * 3600);
+
+// The `most` objects that are worth the most tonight, each with its chance. `fame` is how often people look an object up: nothing that is in a
+// catalogue says that M 42 is a wonder and M 39 is not. `sky` is { dark, camera, field }: how dark the place is, whether a camera looks,
+// and the short side of what is seen, in minutes of arc, when it is known.
+export function tonight(objects, site, night, now, sky, most = 15) {
+  return objects.map(o => {
+    const good = chance(o, site, night, now, sky);
+    if (!good) return null;
+    let worth = 2.5 * Math.log10(o.fame) - good.best.lost;
+    if (spread(o)) {
+      const bright = surface(o);
+      if (bright === null && !sky.camera) return null;  // nobody could measure it by eye: it is for a camera
+      worth -= (bright === null ? 2 : Math.max(0, bright - sky.dark)) * (sky.camera ? 0.5 : 1);
+    }
+    if (sky.field && o.size) {
+      const fills = Math.log2(o.size / sky.field);
+      worth -= sky.camera ? Math.abs(fills + 1.5) / 2 : Math.max(0, fills);  // in a picture a third of the short side is right; an eye changes the eyepiece
+    }
+    return { object: o, worth, ...good };
+  }).filter(Boolean).sort((a, b) => b.worth - a.worth).slice(0, most);
 }
 
 // ---- what a telescope sees with something behind it
