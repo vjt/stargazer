@@ -19,10 +19,10 @@ export function setups(app, gear) {
 
   async function load() {
     const answer = await fetch('/gear.json', { cache: 'no-store' }).catch(() => null);
-    if (answer?.ok) {
+    if (answer?.status === 200) {
       all = { ...all, ...await answer.json() };
       app.save({ gear: all });
-    } else if (answer?.status === 404 && own) keep();  // the telescope is new, and this phone remembers
+    } else if (answer?.status === 204 && own) keep();  // the telescope is new, and this phone remembers
     own = false;
   }
   async function keep() {

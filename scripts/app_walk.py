@@ -237,7 +237,7 @@ async def follow(i, b):
             await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 60 + k * 22, "y": 250 + k * 8}])
         await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
         await asyncio.sleep(1.5)
-        await b.worker("path.length = 0")
+        await b.worker("path.length = 0; path.push([performance.now(), core.observer.yaw / D, core.observer.pitch / D]); 0")  # from where it is now: the first frame may come late
         await b.press("Telescopio")
         await asyncio.sleep(0.25)
         await b.worker("tick(); 0")  # what comes every second, at the worst moment: half way
@@ -249,7 +249,7 @@ async def follow(i, b):
         steps = [(a[1] - c[1]) / away[0][1] for a, c in zip(away, away[1:])]
         print(f"back from {away[0][1]:.0f} degrees in {took:.0f} ms and {sum(s > 0.001 for s in steps)} steps, the largest {max(steps):.0%}:",
               " ".join(f"{far:.0f}" for t, far in away if t <= took))
-        assert took > 650, "it jumped"
+        assert took > 650 and max(steps) < 0.99, "it jumped"
 
     await b.press("STOP")
     await i.until(lambda: not i.get(M, "MOUNT_TRACKING", "ON"), 3, "the tracking to end")

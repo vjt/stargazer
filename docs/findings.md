@@ -247,7 +247,7 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - When it connects it moves nothing: it reads the state and the guide rates, switches the ST4 port on (`:TTSFh#`), and sets the sidereal time.
 - **The StarGO has no clock.** The driver works out the sidereal time from the clock of the machine and its longitude, and sends it again every 22 seconds when no goto is running. So a wrong clock points the telescope at the wrong place,
   and a clock that is corrected later moves the sky under it. The time and the place must be right **before** the mount is connected.
-- STOP is `:Q#`; tracking on and off are `:X122#` and `:X120#`. Whether `:Q#` alone stops the tracking of a real StarGO is to be measured first.
+- STOP is `:Q#`; tracking on and off are `:X122#` and `:X120#`. A goto does not start the tracking: MEASURED on the mount, after a STOP (which sends `:X120#` too) three gotos arrived, `:X34#` said 0 for the motor and the right ascension grew with the sidereal time. A StarGO that tracked before the goto tracks after it, and one that comes out of the park tracks at once. The simulated StarGO of INDIGO starts it with every goto.
 - When the driver disconnects it sends `:Q#`. When INDIGO dies it sends nothing.
 - The limits and the meridian flip are left as they are set in the controller.
 - **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
