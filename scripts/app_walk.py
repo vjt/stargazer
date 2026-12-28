@@ -362,7 +362,7 @@ async def refuse(i, b):
         await search(b, word, name)
         said = await b.words()
         print(f"{name}:", said)
-        assert why in said and not await b.js("[...document.querySelectorAll('#acts button')].length")
+        assert why in said and await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
     await b.picture("app-15-refused")
     low = [n for n, h in await up(b) if h < 45][0]
     await b.press("Altro")

@@ -145,7 +145,7 @@ async def frame(i, b):
     await b.press("Cerca")
     await b.press("M", "#page"); await b.press("4", "#page"); await b.press("5", "#page")
     await b.press("Pleiadi", "#page")
-    await b.press("Vai")
+    await b.vai()
     await b.until("document.querySelector('#card p')?.innerText === 'Puntato su'", 60)
     await b.worker("core.fov = 4 * Math.PI / 180, wake(3000)")
     await asyncio.sleep(3)
