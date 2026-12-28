@@ -40,7 +40,7 @@ PAIRS = {"Albireo": ("19307+2758", "AB"), "Mizar": ("13239+5456", "AB"), "Castor
          "Gamma Delphini": ("20467+1607", "AB"), "Sigma Orionis": ("05387-0236", "AB,E"), "Mesarthim": ("01535+1918", "AB"), "Porrima": ("12417-0127", "AB"), "Acrab": ("16054-1948", "AC")}
 # Articles with another name than ours.
 ARTICLES = {"Castor": "Castor (star)", "Almach": "Gamma Andromedae", "Algieba": "Gamma Leonis", "Achird": "Eta Cassiopeiae", "Rasalgethi": "Alpha Herculis", "Izar": "Epsilon Boötis",
-            "Mesarthim": "Gamma Arietis", "Porrima": "Gamma Virginis", "Acrab": "Beta Scorpii", "NGC 2246": "Rosette Nebula", "Cave Nebula": "Sh 2-155", "NGC 884": "Double Cluster"}
+            "Mesarthim": "Gamma Arietis", "Porrima": "Gamma Virginis", "Acrab": "Beta Scorpii", "NGC 2246": "Rosette Nebula", "Cave Nebula": "Sh 2-155", "Hyades": "Hyades (star cluster)", "NGC 884": "Double Cluster"}
 YEAR = "/monthly/2025120100/2026113000"
 WIDE = 180   # arc minutes: more than most telescopes see at once
 HERE = pathlib.Path(__file__).resolve().parents[2]
@@ -102,7 +102,9 @@ def fame(articles):
     ours, true = sorted(set(articles.values())), {}
     for part in (ours[i:i + 50] for i in range(0, len(ours), 50)):
         answer = json.loads(get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
-            {"action": "query", "format": "json", "formatversion": 2, "redirects": 1, "titles": "|".join(part)})))["query"]
+            {"action": "query", "format": "json", "formatversion": 2, "redirects": 1, "prop": "pageprops", "ppprop": "disambiguation", "titles": "|".join(part)})))["query"]
+        if wrong := [p["title"] for p in answer["pages"] if p.get("missing") or p.get("pageprops")]:
+            raise SystemExit(f"no article, or a list of several: {wrong}")
         step = {r["from"]: r["to"] for r in answer.get("normalized", []) + answer.get("redirects", [])}
         for title in part:
             true[title] = title

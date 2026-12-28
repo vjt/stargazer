@@ -344,7 +344,7 @@ export const names = {
   W: 'O', NE: 'NE', SE: 'SE', NW: 'NO', SW: 'SO',
   Sun: 'Sole', Moon: 'Luna', Mercury: 'Mercurio', Venus: 'Venere', Mars: 'Marte', Jupiter: 'Giove', Saturn: 'Saturno', Uranus: 'Urano', Neptune: 'Nettuno',
   Polaris: 'Stella Polare', Sirius: 'Sirio', Procyon: 'Procione', Arcturus: 'Arturo', Regulus: 'Regolo', Pollux: 'Polluce', Castor: 'Castore', Spica: 'Spica',
-  Pleiades: 'Pleiadi', 'Andromeda Nebula': 'Galassia di Andromeda', 'Great Orion Nebula': 'Nebulosa di Orione', 'Double Cluster': 'Ammasso Doppio',
+  Pleiades: 'Pleiadi', Hyades: 'Iadi', 'Cave Nebula': 'Nebulosa Caverna', 'Small Sagittarius Star Cloud': 'Piccola Nube del Sagittario', 'Andromeda Nebula': 'Galassia di Andromeda', 'Great Orion Nebula': 'Nebulosa di Orione', 'Double Cluster': 'Ammasso Doppio',
   'Beehive Cluster': 'Presepe', 'Hercules Globular Cluster': 'Ammasso di Ercole', 'Triangulum Galaxy': 'Galassia del Triangolo',
   'Butterfly Cluster': 'Ammasso Farfalla', 'Wild Duck Cluster': 'Anatra Selvatica', 'Lagoon Nebula': 'Nebulosa Laguna', 'Omega Nebula': 'Nebulosa Omega',
   'Eagle Nebula': 'Nebulosa Aquila', 'Trifid Nebula': 'Nebulosa Trifida', 'Dumbbell Nebula': 'Nebulosa Manubrio', 'Ring Nebula': 'Nebulosa Anello',

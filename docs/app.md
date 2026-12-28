@@ -139,7 +139,8 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 - *What tonight takes*, at the best moment that is still to come: the air (0.2 magnitudes straight up), and the light of the Moon (Krisciunas and Schaefer, 1991). A galaxy looked at loses as much as the sky gains, a picture and a cluster half of
   that, planets and double stars nothing. So the hour that it proposes is before the Moon for a galaxy, and the highest one for a planet. "Si vede bene" is as long as it is above 30 degrees and not more than a magnitude worse than then.
 - *How much it stands out*: the brightness of its surface against the sky of the place, which he chooses once out of four. A nebula whose brightness nobody gives is only proposed to a camera.
-- *Whether it fits*: too large for what is seen now; for a camera also too small.
+  It is the average of the whole object: M 42, whose middle is much brighter than the rest, stands lower in the list than it deserves, and under the sky of a city it is not in it.
+- *Whether it fits*: too large for what is seen now; for a camera also too small. Of a double star it is the distance of the two that counts, so a camera is hardly ever sent to one.
 - *Whether it is a wonder*. No catalogue says that M 42 is one and M 39 is not, and the sums alone put dull clusters at the top. People do: it is how often the article of each object is read in the English Wikipedia, the middle month of a year.
   Planets have articles that are read for other reasons: for them it is how large they look. A double star counts at most as much as Albireo, because nobody looks Rigel up for its companion.
 

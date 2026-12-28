@@ -106,8 +106,9 @@ export function tonight(objects, site, night, now, sky, most = 15) {
       if (bright === null && !sky.camera) return null;  // nobody could measure it by eye: it is for a camera
       worth -= (bright === null ? 2 : Math.max(0, bright - sky.dark)) * (sky.camera ? 0.5 : 1);
     }
-    if (sky.field && o.size) {
-      const fills = Math.log2(o.size / sky.field);
+    const size = o.pair ? o.pair[0] / 60 : o.size;  // of two stars it is the room between them that must show
+    if (sky.field && size) {
+      const fills = Math.log2(size / sky.field);
       worth -= sky.camera ? Math.abs(fills + 1.5) / 2 : Math.max(0, fills);  // in a picture a third of the short side is right; an eye changes the eyepiece
     }
     return { object: o, worth, ...good };

@@ -64,6 +64,9 @@ test('what is worth the most', () => {
   assert.deepEqual(order([dim, M31], EYE), ['M 31'], 'for the eye it is nothing');
   assert.deepEqual(order([dim, M31], { ...EYE, camera: true }).sort(), ['M 31', 'dim']);
   assert.deepEqual(order([{ ...at, id: 'dot', size: 0.7, fame: 900 }, { ...at, id: 'fills', fame: 800 }], { ...EYE, camera: true, field: 73 }), ['fills', 'dot']);
+  const pair = { ...at, type: '**', size: null, pair: [5.4, 1.9, 3], id: 'pair', fame: 1000 }, wide = { ...EYE, field: 73 };
+  assert.deepEqual(order([pair, { ...at, id: 'fills', fame: 800 }], wide), ['pair', 'fills']);
+  assert.deepEqual(order([pair, { ...at, id: 'fills', fame: 800 }], { ...wide, camera: true }), ['fills', 'pair'], 'in a wide picture two stars are one dot');
   assert.equal(tonight(Array.from({ length: 30 }, (_, i) => ({ ...at, id: i, fame: 1 })), ROME, n, evening, EYE).length, 15);
 });
 
