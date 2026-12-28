@@ -55,6 +55,7 @@ async def search(b, word, name):
 async def up(b):
     """The app's own list of what is worth a look now: [[name, height], ...]"""
     await b.press("Cerca")
+    await b.until("document.querySelector('.typed.empty')", 2)  # until the next frame the page still has what was searched before
     names = await b.js("[...document.querySelectorAll('.list button')].map(e => [e.innerText.split('\\n')[0], parseInt(e.querySelector('.up').innerText) || 0])")
     await b.press("Chiudi")
     return names
