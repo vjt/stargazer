@@ -150,7 +150,7 @@ export function guiding(app, devices) {
         const missing = indigo.live && devices.missing('guide', 'pulses'), { running, guides } = now(), v = verdict();
         follow();
         const at = indigo.mirror.at('CCD_PREVIEW_IMAGE', GUIDER);
-        if (!running || missing || at < since) eye.clear();
+        if (!running || missing || at < since) eye.clear(running && !missing);
         else if (indigo.mirror.state('CCD_PREVIEW_IMAGE', GUIDER) === 'Ok') eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), at);
         paper.hidden = key.hidden = !guides || points.length < 2;
         if (!indigo.live) return put(verdictBox, 0, () => [h('h1', {}, text.looking), h('p', {}, text.lookingText)]);

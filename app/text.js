@@ -38,6 +38,7 @@ export const text = {
   chooseText: 'Accendila, poi scegli quale.',
   noneText: 'Il telescopio non ne trova nessuna.',
   where: 'Dove sei?', whereText: 'Serve per sapere che cosa c’è in cielo.',
+  hereNow: site => `Sei ancora qui? ${text.siteIs(site)}`,
   gps: 'Usa il GPS', gpsWait: 'Aspetto il GPS…', type: 'Scrivi',
   start: 'Che cosa guardiamo?', startText: 'Tocca il cielo, o cerca un nome.',
   go: 'Vai', asking: 'Chiedo…',
@@ -104,6 +105,14 @@ export const text = {
     stopped: 'Non guida più, e le foto vanno avanti.',
   },
 
+  // moving by hand
+  move: {
+    open: 'Sposta', hold: 'Tieni premuta una freccia', north: 'Nord', south: 'Sud', east: 'Est', west: 'Ovest',
+    speed: 'Velocità', GUIDE: 'Pianissimo', CENTERING: 'Piano',
+    parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
+    sun: 'Troppo vicino al Sole', low: 'Troppo basso',
+  },
+
   // the pictures
   pictures: {
     open: 'Foto',
@@ -118,6 +127,8 @@ export const text = {
     alarm: 'Le foto si sono fermate. Guarda la camera e il suo cavo.',
     why: said => said.length ? `Dice: «${said[0]}»` : 'Quelle già fatte sono sul telescopio.',
     still: 'Il telescopio non segue le stelle: verranno mosse.',
+    dial: 'Gira la ghiera della Canon su B', dialText: 'Su B la posa dura i secondi che scegli qui. Sulle altre decide la Canon.',
+    noCard: 'Nella Canon non c’è una scheda, o è piena: ogni foto resta in una copia sola.',
     moved: ({ from, to, dots }) => `Dalla foto ${from} alla ${to} le stelle si sono spostate` + (dots === null ? ', ma non so di quanto.' : dots < 1 ? ' di meno di un punto.' : ` di ${one(Math.round(dots), 'punto', 'punti')}.`),
     lose: 'Ci sono foto in corso',
     loseText: (n, all) => `È alla ${number(n)} di ${number(all)}. Se si muove, finiscono qui.`,

@@ -47,6 +47,8 @@ class Phone(pages.Browser):
             elif method == "Runtime.exceptionThrown":
                 d = params["exceptionDetails"]
                 self.errors.append(d.get("exception", {}).get("description", d["text"])[:400])
+            elif method == "Log.entryAdded" and params["entry"].get("url", "").endswith("/off"):
+                pass  # the simulators have no button that switches them off
             elif method == "Log.entryAdded" and params["entry"]["level"] == "error":
                 self.errors.append(params["entry"]["text"][:300] + " " + params["entry"].get("url", ""))
             elif method == "Runtime.consoleAPICalled" and params["type"] == "error":

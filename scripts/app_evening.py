@@ -258,9 +258,8 @@ async def pictures(i, b):
     await b.press("Prova", ".verdict")
     print("trial:", await says(b, "Foto di prova", 3))
     await says(b, "Inizia", 15)
-    await b.until("document.querySelector('.key').innerText.startsWith('Prova')", 3)
     files = await listing()
-    await b.press("Inizia", ".verdict")
+    await b.press("Inizia", ".verdict")  # at once: the picture that comes now must not push the button away
     print("begins:", await says(b, "Foto 1 di 9", 3))
     await says(b, "Foto 2 di 9", 10)
     new = [f for f in await listing() if f not in files]
@@ -390,7 +389,7 @@ async def light(i, b):
     await i.until(lambda: i.get(I, "AGENT_IMAGER_STATS", "FRAME") == 2, 15, "a first picture")
     for page, name in (("Foto", "pictures"), ("Guida", "guide")):
         await b.press(page, ".tabs")
-        await b.until("document.querySelector('.view:not([hidden])')", 10)
+        await b.until("document.querySelector('.view[aria-busy=false]')", 10)
         shot = (await b.call("Page.captureScreenshot", format="png"))["data"]
         print(f"{page}: most green or blue {not_red(shot)}, buttons under 44 points: {await b.js(SMALL)}")
         assert not_red(shot) < 70 and not await b.js(SMALL)
@@ -404,7 +403,7 @@ async def light(i, b):
     await asyncio.sleep(2)
     await b.picture("app-day-guide")
     await b.press("Foto", ".tabs")
-    await b.until("document.querySelector('.view:not([hidden])')", 10)
+    await b.until("document.querySelector('.view[aria-busy=false]')", 10)
     await b.picture("app-day-pictures")
     await b.press("STOP")
     await i.until(lambda: "Busy" not in (i.state(G, "AGENT_START_PROCESS"), i.state(I, "AGENT_START_PROCESS")), 10, "the end of guiding and pictures")

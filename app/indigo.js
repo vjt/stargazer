@@ -116,7 +116,7 @@ export class Indigo {
   #halt = [];  // the last of the two, for a new connection
   #complain(...said) { this.complaints = [...this.complaints, [...said, Date.now()]].slice(-9); }  // some are said again and again
   #send(orders) {
-    for (const ws of this.#sockets) if (ws.readyState === WebSocket.OPEN) orders.forEach(o => ws.send(o));
+    this.tell(...orders);
     this.#halt = orders;
     this.stopping = performance.now();
     this.#tell();
@@ -127,6 +127,11 @@ export class Indigo {
   change(name, items, agent = MOUNT) {
     this.complaints = [];
     if (this.live) this.#ws.send(order(agent, name, items));
+  }
+
+  // An order that must arrive also when nobody knows how things are: on every connection that is open.
+  tell(...orders) {
+    for (const ws of this.#sockets) if (ws.readyState === WebSocket.OPEN) orders.forEach(o => ws.send(o));
   }
 
   // INDIGO does not answer an order that it refuses: whoever gives one waits here, with a limit.

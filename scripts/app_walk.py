@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
 
-usage: app_walk.py [PART ...]     parts: way, truth, refuse, night   (all of them if none is given)
+usage: app_walk.py [PART ...]     parts: way, hand, truth, follow, refuse, night   (all of them if none is given)
 
-  way     connect, say where we are, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
+  way     say where we are, connect, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
+  hand    the arrows: a movement ends with the finger, with the page, with a phone that sleeps, with the line, with STOP
   truth   the line drops, the phone sleeps, the page is loaded again, another client moves the telescope, the clock is wrong
   follow  STOP while it follows the stars, go again; the sky dragged away comes back to the telescope in one movement
   refuse  under the horizon, near the Sun, no GPS
@@ -17,6 +18,7 @@ import json
 import math
 import subprocess
 import sys
+import time
 
 from PIL import Image
 
@@ -68,13 +70,14 @@ async def way(i, b):
     await b.call("Emulation.setGeolocationOverride", latitude=SITE["LATITUDE"], longitude=SITE["LONGITUDE"], accuracy=10)
     await b.go()
     await b.until("document.querySelector('#acts button')", 5)
-    await b.picture("app-1-connect")
-    await b.press("Collega")
-    await b.until("document.querySelector('#card h1').innerText === 'Dove sei?'", 15)
-    print("connected:", await b.words())
-    await b.picture("app-2-where")
+    print("before the mount:", await b.words())
+    await b.picture("app-1-where")
     await b.press("Usa il GPS")
-    await b.until("document.querySelector('#card h1').innerText === 'Che cosa guardiamo?'", 10)
+    await b.until("document.querySelector('#card h1').innerText === 'Montatura scollegata'", 10)
+    print("the place is known:", await b.words())
+    await b.picture("app-2-connect")
+    await b.press("Collega")
+    await b.until("document.querySelector('#card h1').innerText === 'Che cosa guardiamo?'", 15)
     assert abs(i.get(M, "MOUNT_GEOGRAPHIC_COORDINATES", "LATITUDE") - 45) < 0.001, "the site did not reach the mount"
     await asyncio.sleep(3)
     await b.picture("app-3-sky")
@@ -378,7 +381,78 @@ async def night(i, b):
     await b.picture("app-day-sky")
 
 
-PARTS = {"way": way, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+async def hand(i, b):
+    await calm(i)
+    await b.go()
+    await b.press("Altro")
+    await b.press("Sposta", "#page")
+    assert "È parcheggiato" in await b.words(), await b.words()
+    assert await b.js("[...document.querySelectorAll('.pad button')].every(e => e.disabled)")
+    await b.press("Chiudi")
+    target = next(n for n, h in await up(b) if h > 25 and n in FAR)
+    await search(b, target.split()[-1].upper()[:5], target)
+    await b.press("Vai")
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
+    await b.press("Sposta")
+    moves = lambda: [n for p in ("MOUNT_MOTION_RA", "MOUNT_MOTION_DEC") for n, v in i.props[(M, p)]["items"].items() if v["value"]]
+    where = lambda: (i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA") * 15, i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC"))
+
+    async def down(label):
+        x, y = await b.js(f"(() => {{ const r = [...document.querySelectorAll('.pad button')].find(e => e.innerText === {label!r}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
+        await i.until(lambda: moves(), 2, f"{label} to move")
+        return x, y
+
+    lift = lambda: b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    for speed in ("Pianissimo", "Piano"):
+        await b.press(speed)
+        for label, item in (("Nord", "NORTH"), ("Sud", "SOUTH"), ("Est", "EAST"), ("Ovest", "WEST")):
+            a = where()
+            await down(label)
+            assert moves() == [item], moves()
+            await b.until(f"document.querySelector('.pad .held')?.innerText === {label!r}", 5)
+            await asyncio.sleep(1.5)
+            if speed == "Piano" and label == "Nord":
+                await b.picture("app-60-move")
+            up_ = time.monotonic()
+            await lift()
+            await i.until(lambda: not moves(), 4, f"{label} to end")
+            took = time.monotonic() - up_
+            await asyncio.sleep(1.2)
+            z = where()
+            await asyncio.sleep(1.2)
+            assert math.dist(z, where()) < 0.003, "it still moves"
+            print(f"{speed}, {label}: {(z[0] - a[0]) * 60:+.1f}' of right ascension, {(z[1] - a[1]) * 60:+.1f}' of declination; it ended {took * 1000:.0f} ms after the finger")
+    # what takes the finger away without lifting it: another page, a phone that sleeps, the line
+    await down("Nord")
+    await b.js("(Object.defineProperty(document, 'hidden', { value: true, configurable: true }), document.dispatchEvent(new Event('visibilitychange')))")
+    print("the phone sleeps:", round(await i.until(lambda: not moves(), 2, "the end") - time.monotonic(), 2), "s")
+    await lift()
+    await b.js("(delete document.hidden, document.dispatchEvent(new Event('visibilitychange')))")
+    back = time.monotonic()
+    await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
+    print(f"it wakes: the arrows are back after {time.monotonic() - back:.1f} s")
+    await down("Sud")
+    line(False)
+    cut = time.monotonic()
+    await i.until(lambda: not moves(), 15, "the end without a line")
+    print(f"the line goes away: it stood still after {time.monotonic() - cut:.1f} s")
+    await lift()
+    line(True)
+    await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
+    x, y = await down("Est")
+    sx, sy = await b.js("(() => { const r = document.querySelector('#stop').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+    await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y, "id": 0}, {"x": sx, "y": sy, "id": 1}])  # another finger
+    await i.until(lambda: not moves() and not i.get(M, "MOUNT_TRACKING", "ON"), 2, "the STOP")
+    await lift()
+    print("STOP with a finger on an arrow:", await b.words())
+    await b.press("Chiudi")
+    await b.press("Altro")
+    await b.press("Parcheggia")
+    await state(b, "Parcheggiato", 40)
+
+
+PARTS = {"way": way, "hand": hand, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
 
 
 async def main():

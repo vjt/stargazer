@@ -97,6 +97,9 @@ It has reached the mount when `Mount Agent.MOUNT_GEOGRAPHIC_COORDINATES` has the
 
 There is no message for it here. INDIGO takes the time from the clock of the machine, and the simulated mount has no clock of its own.
 
+The package has a door of its own, next to INDIGO: `POST /clock` with the seconds since 1970 in the header `X-Time`. It answers 204 when the clock is set, 400 to something that is not a time, 409 when the machine
+already has its time from the network, 403 to another page. The app uses it when its phone and the machine are more than 2 seconds apart, and only before the mount is connected.
+
 READ, in the source of 3.0-12: a phone could give INDIGO's machine the time, but not as we run it.
 
 - The message is `Server.HOST_TIME`, one text item `TIME`, `2026-12-28T21:00:00+0100`. It runs `s_rpi_ctrl.sh --set-date`, which is `date -s` with root's rights.
@@ -325,7 +328,8 @@ Only the one that fits the camera is needed.
 - `LOCAL` keeps the pictures on the server: this is what must be on, or the sequence needs the phone.
 - `%3S` in `PREFIX` is a number that counts up and does not overwrite. `%o` is `OBJECT`, `%-N` the date of the evening, also after midnight: `%o_%-N_%3S` gives `M13_2026-12-27_001`.
 - The order of the messages at the end of a picture: `CCD_PREVIEW_IMAGE` `Ok`, 10 ms later `CCD_IMAGE_FILE` `Ok`, then `FRAME` + 1 and `CCD_IMAGE_FILE` `Busy`.
-- `PREVIEW_1` takes one picture with the exposure of the batch and keeps no file (`FRAMES` is 0).
+- `PREVIEW_1` takes one picture with the exposure of the batch and keeps no file (`FRAMES` is 0). With a Canon it is always a RAW file, slow to develop, so the app takes a trial as a series of one with `CCD_UPLOAD_MODE` `CLIENT`:
+  the picture is shown and no file is kept.
 - `AGENT_IMAGER_STATS`: `EXPOSURE` seconds left (once a second), `FRAME` of `FRAMES`, `PHASE`: 0 idle, 1 filter, 2 focusing, 3 capturing, 4 dithering, 5 waiting, 6 rotating, 7 slewing, 8 calibrating.
 - End: `AGENT_START_PROCESS` goes to `Ok`. Stop: `AGENT_ABORT_PROCESS`, and then it is `Alert`.
 - `AGENT_PROCESS_FEATURES` `ENABLE_DITHERING` is on by default.

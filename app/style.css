@@ -104,3 +104,9 @@ nav button { flex: 0 0 76px; height: 84px; padding: 0; font-size: 16px; }
 .pair small { font-weight: 400; }
 .fields .big { font-size: 60px; font-variant-numeric: tabular-nums; }
 .fields button.main { justify-content: center; }
+
+/* Moving by hand: the arrows where the thumbs are, north up. */
+.pad { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-areas: '. north .' 'east . west' '. south .'; gap: 10px; padding: 14px 0; }
+.pad button { min-height: 96px; padding: 0; font-size: 22px; font-weight: 700; touch-action: none; }
+.pad .north { grid-area: north; } .pad .south { grid-area: south; } .pad .east { grid-area: east; } .pad .west { grid-area: west; }
+.pad .held { background: var(--fore); color: var(--back); }

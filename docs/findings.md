@@ -123,7 +123,10 @@ MEASURED:
 | WiFi gone, behind a plain nginx | **88 s, 26 degrees** at the "find" speed |
 | WiFi gone, behind our gate (`tcp_retries2` = 3) | 7 s, 2 degrees (three times) |
 
-  Seven seconds are still too many with a tube near the tripod. This needs a dead-man's switch of ours.
+  Seven seconds are still too many with a tube near the tripod. This needs a dead-man's switch of ours. Until there is one, the app moves by hand only at the two slow speeds.
+
+  On the EAGLE CORE, with the mount connected and standing still: the connection of a phone out of reach was given up after 135 s with Linux's own setting, after 4.0 and 7.3 s with `tcp_retries2` = 3. The package brings this setting
+  (`sysctl.d/60-stargazer.conf`); it counts for all the connections of the machine, because nginx has none of its own.
 
 ## 6. Two phones, and who may command
 
@@ -250,7 +253,7 @@ driver talks through libusb. The symbols that the two published armhf files impo
 
 - It is in the table of the driver (04a9:3250). It is not among the models that the authors say they tested (1000D, 1100D, 600D).
 - The pictures go to this machine and **do not stay on the card of the camera**, for two reasons, and both are defaults. The app must change both: the card is the quick way to carry a night to a computer. `DSLR_CAPTURE_DESTINATION` is set to the memory of the camera (4) at every connection if the camera offers it; 2 is the card, 6 is both. And
-  `DSLR_DELETE_IMAGE` is `ON`: with the card as destination, each picture is deleted from it after the download. To keep a second copy on the card, set 2 or 6 and `DSLR_DELETE_IMAGE.OFF` after every connection. Which of them the 6D offers is to be seen.
+  `DSLR_DELETE_IMAGE` is `ON`: with the card as destination, each picture is deleted from it after the download. To keep a second copy on the card, the app sets 6 and `DSLR_DELETE_IMAGE.OFF` at every start.
 - Its README says that the driver does not work with a camera without a card. The source uses the memory of the camera when there is no room on a card, so this is worth a try.
 - The codes for formatting the card and updating the firmware have a name in the source; the Canon code never sends them.
 
@@ -273,8 +276,13 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
 **Canon 6D**
 
 - It connects with the dial on M and on B. Two connections failed before the camera was switched off and on; the cause was not found, the dial is not it.
-- Without a card only the memory of the camera is accepted as destination (4); 6 is refused. With a card: still to be tried. `DSLR_DELETE_IMAGE.OFF` is accepted.
-- On M an exposure lasts 30 s at most. On B 40 s were asked for, the file says 40 s, and it was on the machine after 41.7 s. A picture is about 20 MB and takes about 1.5 s.
+- **Without a card, INDIGO's driver loses the picture.** The camera offers card, both (6) and its memory (4) all the same, and accepts 6. The driver then deletes the picture that it cannot find on a card, and the exposure never ends.
+  So the package has this driver with a patch (`docker/drivers/ccd_ptp.patch`): as long as no storage has room, only 4 is offered. An order for 6 then leaves 4 in place. With a card: still to be tried.
+- On M the shutter time is the one of the camera, and the driver ignores the seconds that it is asked for. On B it opens and closes the shutter itself: 40 s were asked for, the file says 40 s, and it was on the machine after 41.7 s. A
+  picture is about 20 MB. The app wants B, and says so when the dial is somewhere else.
+- **A series of RAW files has no preview**, and to develop one takes this machine about 20 s. With RAW and a JPEG of the smallest size together (`CCD_MODE` `1006000410010e03`) INDIGO shows the JPEG, 0.07 s after the file; each picture then takes
+  about 2 s besides its exposure. The app sets this mode at every start.
+- With the lid on, the app said "stelle spostate di meno di un punto": in a JPEG the dead points of the sensor are not single any more, and count as stars. To be looked at with a real sky.
 
 **The QHY cameras**, QHY5L-II-M (guide) and PoleMaster. Plugged in, both wait for a firmware; with it they come back as 1618:0921 and 1618:0941.
 
@@ -293,7 +301,8 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
 
 ## What was not tried
 
-- The mount in movement, and stars: every picture was taken with the lid on.
+- The mount in movement, and stars: every picture was taken with the lid on. The arrows of the app moved only simulated mounts.
+- Pictures on the card of the Canon.
 - The package for i386.
 - A real phone, Safari, a real WiFi.
 - Polar alignment, plate solving, autofocus, the planner, scripts.

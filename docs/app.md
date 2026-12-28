@@ -43,8 +43,12 @@ A mirror is shown only when it is whole.
 **Orders.** INDIGO is silent when it refuses. `ask()` gives every order its condition and its time limit, and says in words what did not happen.
 An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first stop what runs.
 
-**The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. **The clock** of INDIGO's machine is read from
-the `Date` of the gate's answers, which is the same machine.
+**By hand.** An arrow moves the telescope as long as a finger is on it. The finger that goes up, another page, a phone that is put away: each of them ends it, and if the mount does not say within a second that it stands
+still, the page sends the STOP of the movement. Only the two slow speeds are there, because of the one end that the page cannot give: when the WiFi is lost INDIGO stops the mount after 6 or 7 seconds. The arrows are off
+when the telescope is parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
+
+**The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
+the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
 
 **Guiding.** One button. INDIGO does the work in one order (`CALIBRATION_AND_GUIDING`, or `GUIDING` when it is calibrated): it finds the star, learns, guides. The page only
 says how it goes. What is on it and where it comes from:
@@ -64,13 +68,17 @@ says how it goes. What is on it and where it comes from:
 **Pictures.** INDIGO takes the whole series and keeps it (`CCD_UPLOAD_MODE` `LOCAL`): the phone can be off. The names are `M13_2026-12-27_001`: object, date of the evening, number. The hour of the end
 counts the time that a camera needs besides the exposure, measured between the pictures that this phone has seen; before that it counts exposures only.
 Dithering is switched off at each start: INDIGO has it on, and it moves the stars on purpose between the pictures.
+With a Canon each picture has two copies, one on its card and one on the machine; without a card the page says that there is only one.
 
 A series that breaks off by itself is an alarm on every page (`Batch failed`, or the camera gone), and the card says how the last series of that object ended, also after the phone was away:
-INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead. At each start it puts the format back when it finds `RAW` (`docs/protocol.md`, "Sequence").
+INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead.
 
 **When a cable goes.** INDIGO's guider stays "Busy" without its camera for some 15 seconds and then gives up; the only words about it are lost on a phone that was away. So the app looks at the
 list of devices, which is `Alert` when INDIGO lost one, and at what the guider left behind: phase 8 with a good calibration means that it was guiding and broke off. While pictures go on
 that is an alarm.
+
+**A picture has its room before it comes**, from the moment he presses "Prova", "Inizia" or "Guida". The first one used to push the buttons down between the finger that lands and the one that goes up: "Inizia" did nothing, and on the page of
+the guiding a tap there chooses another star. `app_evening.py pictures` presses at that moment.
 
 **A picture on the page** comes through `picture-worker.js`: asked for once for each offer of INDIGO, made as small as the screen, and drawn with its red only at night. Everything that takes time is in
 the worker: with the picture of a camera of 20 million points, decoding on the page held it for 250 ms each time, and with it STOP.

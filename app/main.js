@@ -6,6 +6,7 @@ import { text, kind, names, called, famous } from './text.js';
 import { button, h, keys, put } from './parts.js';
 import { devices } from './devices.js';
 import { guiding } from './guide.js';
+import { moving } from './move.js';
 import { pictures } from './pictures.js';
 
 const $ = id => document.getElementById(id);
@@ -55,7 +56,7 @@ function mount() {
   const list = Object.entries(m().items('FILTER_MOUNT_LIST')).filter(([name]) => name !== 'NONE');
   const place = m().items('MOUNT_EQUATORIAL_COORDINATES');
   const connected = indigo.live && list.some(([, i]) => i.value) && m().state('FILTER_MOUNT_LIST') === 'Ok' && Boolean(place.RA);
-  const moving = connected && [m().state('AGENT_START_PROCESS'), m().state('MOUNT_EQUATORIAL_COORDINATES')].includes('Busy');
+  const moving = connected && ['AGENT_START_PROCESS', 'MOUNT_EQUATORIAL_COORDINATES', 'MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => m().state(name) === 'Busy');
   const parkedOrParking = connected && m().value('MOUNT_PARK', 'PARKED');
   return {
     connected, moving, mounts: list.map(([name, i]) => ({ name, chosen: i.value })),
@@ -190,12 +191,18 @@ function offCard(now) {
 const app = {
   indigo, mount, saved, save, ask, draw,
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
+  where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
   goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : 'cielo',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
-  tabs: here => h('div', { className: 'tabs' }, ...['guide', 'pictures'].map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
+  tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
-const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear);
+const WORK = ['move', 'guide', 'pictures'];
+const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear), hand = moving(app, () => {
+  const now = mount(), away = now.at && refusal(now.at, site(), new Date(), saved.lowest);
+  return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
+    : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';
+});
 
 // ---- drawing the page
 
@@ -230,6 +237,7 @@ function drawNow() {
   $('center').hidden = skyState || following || !now.at;
   if (sky) tellSky(now);
   photos.watch();
+  hand.watch();
   drawPage();
 }
 
@@ -261,16 +269,17 @@ function card(now) {
   if (off) return off;
   if (!indigo.live) return { title: text.looking, lines: [movedLast ? text.lookingMoving : text.lookingText] };
   movedLast = now.moving;
+  // Before the mount: when it is connected INDIGO gives it the sidereal time of this place.
+  if (!site()) return { title: text.where, lines: [asking || text.whereText], acts: [[text.gps, askGps, true], [text.type, () => open('site')]] };
   if (!now.connected) {
     const { mounts } = now, one = mounts.length === 1;
-    return { title: text.noMount, lines: [!mounts.length ? text.noneText : one ? text.connectText : text.chooseText],
-             acts: mounts.map(({ name }) => [one ? asking || text.connect : name, () => connect(name), one]) };
+    return { title: text.noMount, lines: [!mounts.length ? text.noneText : one ? text.connectText : text.chooseText, mounts.length && text.hereNow(site())],
+             acts: [...mounts.map(({ name }) => [one ? asking || text.connect : name, () => connect(name), one]), ...(mounts.length ? [[text.gps, askGps]] : [])] };
   }
   if (question && photos.now().running) {
     const { yes, act } = question, { frame, frames } = photos.now();
     return { title: text.pictures.lose, lines: [text.pictures.loseText(frame, frames)], acts: [[yes, act], [text.pictures.stay, () => { question = null; draw(); }, true]] };
   }
-  if (!site()) return { title: text.where, lines: [asking || text.whereText], acts: [[text.gps, askGps, true], [text.type, () => open('site')]] };
   if (now.moving && (!chosen || same(chosen, now.goal))) {
     return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: text.degrees(distance(now.at, now.goal)) };
   }
@@ -289,7 +298,7 @@ function card(now) {
   return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
 }
 
-const work = ['guide', 'pictures'].map(id => [text[id].open, () => open(id)]);
+const work = WORK.map(id => [text[id].open, () => open(id)]);
 const daylight = () => horizon(sun(new Date()), site(), new Date()).altitude > 0;
 
 // "Lo segue. Sotto i 15° alle 23:40."
@@ -386,6 +395,7 @@ function find(words) {
 const NUMBERS = [['7'], ['8'], ['9'], ['⌫', 1, text.erase], ['4'], ['5'], ['6'], [','], ['1'], ['2'], ['3'], ['0']];
 
 const pages = {
+  move: hand.page,
   guide: guide.page,
   pictures: photos.page,
   // One number, for whoever asks for it: a focal length, how many pictures, how long.
@@ -484,7 +494,7 @@ function typedSite() {
 // ---- the clock of the telescope. INDIGO has no message for it; the gate is the same machine, and every answer of a
 // web server has its time, in whole seconds
 
-async function readClock() {
+async function readClock(again) {
   try {
     const before = Date.now();
     const answer = await fetch('manifest.json', { method: 'HEAD', cache: 'no-store' });
@@ -492,6 +502,12 @@ async function readClock() {
     if (after - before < 2000 && theirs) clock = (theirs + 500 - (before + after) / 2) / 1000;
   } catch { clock = null; }
   draw();
+  // A machine without a battery and without a network begins with an old time. With a mount that is connected it is too late: its sky
+  // would move under it.
+  if (!again && Math.abs(clock) > 2 && await indigo.until(() => true, 10) && !mount().connected) {
+    const answer = await fetch('/clock', { method: 'POST', headers: { 'X-Time': (Date.now() / 1000).toFixed(3) } }).catch(() => null);
+    if (answer?.status === 204) readClock(true);
+  }
 }
 
 // ---- start
@@ -508,7 +524,7 @@ addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 readClock();
 fetch('/off', { method: 'HEAD', cache: 'no-store' }).then(answer => { canOff = answer.status === 204; draw(); }, () => {});
 if (!isSecureContext) fetch('/https.json', { cache: 'no-store' }).then(answer => answer.json()).then(found => { safe = found; }, () => {});  // the simulators have none
-setInterval(readClock, 60000);
+setInterval(() => readClock(), 60000);
 setInterval(draw, 1000);
 draw();
 

@@ -32,6 +32,7 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     const { clientWidth: width, clientHeight: height } = canvas, ink = canvas.getContext('2d');
     canvas.width = width * sharp;
     canvas.height = height * sharp;
+    canvas.ariaBusy = !image;
     if (!image) return;
     scale = Math.min(width / image.width, height / image.height);
     left = (width - image.width * scale) / 2;
@@ -59,9 +60,9 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     wanted = null;
     if (mine) {
       image = data.picture ? data : null;
-      canvas.hidden = !image;
+      if (image) canvas.hidden = false;
       paint();
-      if (image) seen?.(data.stars, mine);
+      if (image) seen?.(data.stars, mine, data.width);
     }
     app.draw();
   };
@@ -76,11 +77,16 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
       at = wanted = when;
       worker.postMessage({ path: `${path}?${when}`, wide: innerWidth * sharp, look: Boolean(seen) });
     },
-    // What it shows is of another place, or of who knows when.
-    clear() {
+    // What it shows is of another place, or of who knows when. With `coming` it keeps its room, empty, for the picture that will
+    // come: otherwise that one would push the buttons away from under a finger.
+    clear(coming = false) {
+      canvas.hidden = !coming;
+      if (!image && !at) return;
       image = null;
       at = 0;
-      canvas.hidden = true;
+      paint();
     },
+    waits() { canvas.hidden = false; },
+    empty: () => !image,
   };
 }
