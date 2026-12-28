@@ -545,6 +545,10 @@ async def align(i, b):
     print(f"learned after {time.monotonic() - began:.1f} s, from {before}:", await b.words())
     assert i.state(M, "AGENT_START_PROCESS") == "Ok"
     await b.picture("app-63-aligned")
+    # It was not there: the simulated camera still looks where the mount really is, and the guiding of another test with it. So it is told the truth again.
+    await i.change(M, "AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), before)))
+    await i.change(M, "AGENT_START_PROCESS", {"SYNC": True})
+    await i.until(lambda: abs(i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") - before[1]) < 1e-3, 5, "the truth")
 
 
 PARTS = {"way": way, "hand": hand, "align": align, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
