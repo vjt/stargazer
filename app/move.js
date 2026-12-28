@@ -2,7 +2,7 @@
 // that goes up, another page, a phone that sleeps. For a phone that goes away there is a brake beside INDIGO (drivers/aux_brake): it
 // ends the movement when we do not say, again and again, that the finger is still there. Without it only the two slow speeds are here.
 // A game controller that is paired with the phone moves it too, whatever page is open: its cross as the arrows, its left stick faster
-// the further it leans, also askew. Its B, a circle on some, is STOP.
+// the further it leans, also askew. Its B, a circle on some, is STOP; its A, a cross on some, says that the star is in the middle.
 import { BRAKE, MOUNT, order } from './indigo.js';
 import { button, h, put } from './parts.js';
 import { text } from './text.js';
@@ -12,7 +12,7 @@ const WAYS = { north: { [DEC]: 'NORTH' }, south: { [DEC]: 'SOUTH' }, east: { [RA
 const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
 // Of a controller with the "standard" order of the buttons (w3.org/TR/gamepad): the cross as the arrows stand on the page, and what is on the shoulders.
-const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, B = 1, SHOULDERS = { 4: -1, 5: 1 };
+const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, A = 0, B = 1, SHOULDERS = { 4: -1, 5: 1 };
 const REST = 0.2;  // a stick that nobody touches does not stand at 0
 
 // `no` says why the telescope may not move from where it is, or nothing.
@@ -92,6 +92,7 @@ export function moving(app, no) {
     down = found ? found.buttons.flatMap((b, n) => b.pressed ? [n] : []) : [];
     const pressed = n => down.includes(n) && !before.includes(n), way = CROSS[down.find(n => CROSS[n])];
     if (pressed(B)) document.getElementById('stop').click();
+    else if (pressed(A)) app.here();
     for (const n in SHOULDERS) if (pressed(+n)) { app.save({ speed: speeds()[speeds().indexOf(speed()) + SHOULDERS[n]] || speed() }); app.say(text.move.now(speeds().indexOf(speed()) + 1, speeds().length)); }
     const want = way ? [WAYS[way], speed()] : lean(found?.axes), now = JSON.stringify(want);
     if (!want) spent = false;
@@ -118,7 +119,7 @@ export function moving(app, no) {
   const arrow = way => h('button', { className: way, onpointerdown: () => move(WAYS[way]) }, text.move[way]);
 
   return {
-    drop, deaf: () => deaf,
+    drop, deaf: () => deaf, pad: () => pad,
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
       if (!indigo.live || no()) return release();
@@ -133,7 +134,8 @@ export function moving(app, no) {
       build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
       fill(box) {
         const why = no(), [words, pad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
-        put(words, [why, app.where(), pad], () => [h('h1', {}, why || text.move.hold), h('p', {}, app.where()), pad && h('p', {}, text.move.pad)]);
+        put(words, [why, app.note(), app.where(), pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()),
+          pad && h('p', {}, text.move.pad), app.padWords() && h('p', {}, app.padWords())]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, pad.children[n]])) {
           e.disabled = Boolean(why);
           const name = text.move[!turned() ? way : { north: 'south', south: 'north' }[way] || way];

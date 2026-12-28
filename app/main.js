@@ -155,11 +155,32 @@ function align(star) {
   question = null;
   stopFailed = false;
   save({ goal: star });
+  let began = false;  // when it was nearly right before, only this tells that it has learned
   return ask(text.asking, () => {
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec });
     indigo.change('AGENT_START_PROCESS', { SYNC: true });
-  }, () => m().state('AGENT_START_PROCESS') === 'Ok' && same(mount().at, star), 5, text.align.failed)
-    .then(good => good && indigo.change('MOUNT_TRACKING', { ON: true }));
+  }, () => {
+    const state = m().state('AGENT_START_PROCESS');
+    began ||= state === 'Busy';
+    return began && state === 'Ok' && same(mount().at, star);
+  }, 5, text.align.failed).then(good => {
+    if (good) indigo.change('MOUNT_TRACKING', { ON: true });
+    return good;
+  });
+}
+
+// The same with a button of the controller, his eye at the eyepiece: nobody asks him again, so the page says before which star it is.
+const centred = now => chosen || (same(saved.goal, now.goal) ? saved.goal : null);
+function here() {
+  if (asking) return;
+  const now = mount(), star = centred(now);
+  const no = !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : now.moving ? text.align.moves : busyWords() ? text.move.busy : !star ? text.align.which : '';
+  if (no) return app.say(no);
+  align(star).then(good => good && app.say(text.align.learned(title(star))));
+}
+function padWords(now = mount()) {
+  const star = hand.pad() && now.connected && !now.parked && !busyWords() && centred(now);
+  return star ? text.align.pad(title(star)) : '';
 }
 
 // The other way: he has turned it to the pole with the weights down, where every evening begins.
@@ -208,7 +229,7 @@ function offCard(now) {
 // ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
 
 const app = {
-  indigo, mount, saved, save, ask, draw,
+  indigo, mount, saved, save, ask, draw, here, padWords,
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
   goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
@@ -312,7 +333,7 @@ function card(now) {
   }
   if (now.byHand && !chosen) return { title: text.move.byHand, lines: [note ? '' : now.known ? heightWords(now.at) : ''], acts: work };
   if (now.moving && !now.byHand && (!chosen || same(chosen, now.goal))) {
-    return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: text.degrees(distance(now.at, now.goal)) };
+    return { over: text.towards, title: now.parking ? text.towardsPark : goalName(now.goal), left: now.at && text.degrees(distance(now.at, now.goal)) };
   }
   const short = now.known && !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
     && text.stoppedShort(distance(now.at, now.goal));
@@ -320,7 +341,7 @@ function card(now) {
     const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), no = refusal(chosen, site(), new Date(), saved.lowest);
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
-      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended()],
+      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
       acts: there && now.tracking ? work : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []),
         ...(now.moving || now.parked || busyWords() ? [] : [[text.align.open, () => { question = { align: chosen }; draw(); }, !now.known]])],
     };
@@ -330,7 +351,7 @@ function card(now) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
   }
-  if (short) return { over: short, title: title(saved.goal), lines: [text.startText] };
+  if (short) return { over: short, title: title(saved.goal), lines: [text.startText, padWords(now)] };
   return { title: text.start, lines: [skyState || text.startText], acts: now.tracking ? work : [] };
 }
 

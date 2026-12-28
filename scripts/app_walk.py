@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
 
-usage: app_walk.py [PART ...]     parts: way, hand, truth, follow, refuse, night   (all of them if none is given)
+usage: app_walk.py [PART ...]     parts: way, hand, align, here, truth, follow, refuse, night   (all of them if none is given)
 
   way     say where we are, connect, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
   hand    the arrows: a movement ends with the finger, with the page, with a phone that sleeps, with the line, with STOP
+  align   the star is in the middle: said on the page, after one question
+  here    the same with a button of the controller, at once
   truth   the line drops, the phone sleeps, the page is loaded again, another client moves the telescope, the clock is wrong
   follow  STOP while it follows the stars, go again; the sky dragged away comes back to the telescope in one movement
   refuse  under the horizon, near the Sun, no GPS
@@ -549,7 +551,89 @@ async def align(i, b):
     await i.until(lambda: abs(i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") - before[1]) < 1e-3, 5, "the truth")
 
 
-PARTS = {"way": way, "hand": hand, "align": align, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+# The same from the controller, his eye at the eyepiece: one press, for the place he went to or the star he has chosen.
+async def here(i, b):
+    await calm(i)
+    await b.go()
+    await b.js("""globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+        navigator.getGamepads = () => [null, globalThis.pad]; 0""")
+    button = lambda n, on: b.js(f"pad.buttons[{n}].pressed = {json.dumps(on)}; 0")
+    at = lambda: (i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA"), i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC"))
+    off = lambda a, z: math.hypot((a[0] - z[0]) * 15 * math.cos(math.radians(z[1])), a[1] - z[1])
+    busy = lambda: any(i.state(M, p) == "Busy" for p in ("MOUNT_MOTION_RA", "MOUNT_MOTION_DEC", "MOUNT_EQUATORIAL_COORDINATES", "AGENT_START_PROCESS"))
+
+    async def press(says):
+        await button(0, True)
+        await b.until(f"document.querySelector('#words').innerText.includes({says!r})", 6)
+        await button(0, False)
+
+    async def aside(speed, seconds, during=None):
+        """With the cross, away from the star; then at rest."""
+        await b.js(f"document.querySelectorAll('.sets section')[0].querySelectorAll('button')[{speed - 1}].click(); 0")
+        await button(12, True)
+        await asyncio.sleep(seconds)
+        if during:
+            await during()
+        await button(12, False)
+        await asyncio.sleep(1)
+        await i.until(lambda: not busy(), 5, "it to stand still")
+
+    async def learn(star, name):
+        """One press; then the mount is told the truth again: the simulated camera did not move with what it learned."""
+        true = at()
+        await press(f"Imparato: {name} è al centro.")
+        await i.until(lambda: off(at(), star) < 0.02, 3, "the mount to believe it")
+        print(f"it was {off(true, star) * 60:.1f}' away and has learned that it is on {name}")
+        await i.change(M, "AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), true)))
+        await i.change(M, "AGENT_START_PROCESS", {"SYNC": True})
+        await i.until(lambda: off(at(), true) < 0.005 and not busy(), 5, "the truth")
+
+    await press("È parcheggiato")
+    name, other = [n for n, h in await up(b) if h > 25 and n in FAR][:2]
+    await search(b, name.split()[-1].upper()[:5], name)
+    await b.press("Vai")
+    await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
+    star = at()
+    assert f"✕ (o A): {name} è al centro." in await b.words(), await b.words()
+    await b.press("Sposta")
+    await b.until(f"document.querySelector('.verdict').innerText.includes({name + ' è al centro.'!r})", 3)
+    await b.picture("app-64-here")
+    top = "document.querySelector('.pad').getBoundingClientRect().top"
+    still = await b.js(top)
+
+    async def moving():
+        assert await b.js(top) == still, "the arrows go away from under a finger"
+        await press("Si muove ancora")
+
+    await aside(4, 1.5, moving)
+    assert off(at(), star) > 0.1, "the cross did not move it"
+    await learn(star, name)
+    await b.until(f"document.querySelector('.verdict h1').innerText === {f'Imparato: {name} è al centro.'!r}", 3)
+    # Nearly there already: only the order itself can say that it was heard.
+    await i.change(M, "AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), star)))
+    await i.change(M, "AGENT_START_PROCESS", {"SLEW": True})
+    await i.until(lambda: off(at(), star) < 0.005 and not busy(), 20, "the star again")
+    await aside(2, 1)
+    assert 0 < off(at(), star) < 0.1, off(at(), star)
+    await learn(star, name)
+    # Another star under his eyes: the page says which one it is before he presses.
+    await b.press("Chiudi")
+    await search(b, other.split()[-1].upper()[:5], other)
+    assert f"✕ (o A): {other} è al centro." in await b.words(), await b.words()
+    # Nobody went anywhere and nothing is chosen
+    await b.js("(() => { const s = JSON.parse(localStorage.stargazer); delete s.goal; localStorage.stargazer = JSON.stringify(s); })()")
+    await b.go()
+    await b.js("""globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+        navigator.getGamepads = () => [null, globalThis.pad]; 0""")
+    await b.until("document.querySelector('#state').innerText === 'Segue le stelle'", 10)
+    true = at()
+    await press("Prima scegli nel cielo")
+    await asyncio.sleep(1)
+    assert off(at(), true) < 0.02, "it learned something without a star"
+    print("without a star, parked, or still moving: it only says why not")
+
+
+PARTS = {"way": way, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
 
 
 async def main():

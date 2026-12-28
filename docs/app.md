@@ -49,7 +49,7 @@ the last time it releases both axes. On the simulators, with the line cut under 
 parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
 
 A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) does the same on every page, with the same limits. The cross presses the arrows, the shoulders change the speed; the left stick moves eight ways, faster
-the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
+the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. The first button (A, or the cross) says "it is in the middle" (below). A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
 Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a made-up one. Two things of the iPhone, READ in WebKit and seen on it: it listens to the controller only for a page that keeps asking, and gives it only to a page that has been touched
 since one came back to it. The second cannot be asked for: the page says "Tocca qui".
 
@@ -60,6 +60,8 @@ Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
 **A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
 it asks once, because a wrong answer sends every later goto to a wrong place.
+With a controller his eye is at the eyepiece, so its first button says the same at once, without the question: for the star he has chosen, or else for the place where the mount was last sent. The page names it before he presses, and says afterwards what it
+learned. While the mount moves, is parked, guides or takes pictures it only says why not. `app_walk.py here` tries it.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").

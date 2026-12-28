@@ -120,6 +120,8 @@ export const text = {
     askText: 'La montatura imparerà da qui dove guarda. Se non è quella stella, da adesso andrà nei posti sbagliati.',
     yes: 'Sì, è al centro', no: 'Non ancora',
     failed: 'Non l’ha imparato: il telescopio non ha accettato l’ordine.',
+    pad: name => `✕ (o A): ${name} è al centro.`, learned: name => `Imparato: ${name} è al centro.`,
+    which: 'Prima scegli nel cielo la stella che hai al centro', moves: 'Si muove ancora: aspetta',
   },
 
   // moving by hand
