@@ -16,6 +16,10 @@
 | `pole.js` | the axis to the pole: its page, its turning, its pictures |
 | `axis.js`, `axis-worker.js` | which stars are in a picture of the pole, and where the axis is. No page in the first |
 | `pole-stars.js` | the 165 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
+| `best.js` | tonight's best, and the page of an object |
+| `night.js` | the sums for it: the dark, the Moon and its light, when an object stands well, what it is worth, how much a telescope sees. No page in it |
+| `setups.js` | the equipment, and the setups that are put together from it |
+| `objects.json` | what the sky does not say of an object: constellation, axes, distance, Caldwell, double stars, how often people look it up. Made by `docker/pictures/recipe.py` |
 | `text.js` | every word that he reads, and the Italian names of the objects |
 | `sky.js`, `sky-worker.js` | the sky, in a thread of its own |
 | `sky/` | not in git: `./stargazer sky` builds it from `docker/sky` |
@@ -129,6 +133,24 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 `app_pole.py` tries it with pictures made for where the simulated mount is.
 
 **Who ended the last movement** is a line in the menu: the finger, the controller, STOP, a page that was put away, a line that was cut, and after how long. A movement that stops by itself can be asked why.
+
+**Tonight's best** is fifteen objects out of Messier's list, Caldwell's, the planets, the Moon and twenty double stars, in the order in which the night takes them away. Everything is weighed in magnitudes, so it can be summed (`night.js`):
+
+- *What tonight takes*, at the best moment that is still to come: the air (0.2 magnitudes straight up), and the light of the Moon (Krisciunas and Schaefer, 1991). A galaxy looked at loses as much as the sky gains, a picture and a cluster half of
+  that, planets and double stars nothing. So the hour that it proposes is before the Moon for a galaxy, and the highest one for a planet. "Si vede bene" is as long as it is above 30 degrees and not more than a magnitude worse than then.
+- *How much it stands out*: the brightness of its surface against the sky of the place, which he chooses once out of four. A nebula whose brightness nobody gives is only proposed to a camera.
+- *Whether it fits*: too large for what is seen now; for a camera also too small.
+- *Whether it is a wonder*. No catalogue says that M 42 is one and M 39 is not, and the sums alone put dull clusters at the top. People do: it is how often the article of each object is read in the English Wikipedia, the middle month of a year.
+  Planets have articles that are read for other reasons: for them it is how large they look. A double star counts at most as much as Albireo, because nobody looks Rigel up for its companion.
+
+**What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one he looks through it, with the setup that he chose last. The camera says its own sensor, and its focal length is the one that INDIGO has.
+The field of an eyepiece comes from its field stop when he knows it, else from the apparent field that is written on it. The equipment is one file on the telescope, `/gear.json`, which nginx reads and writes by itself (64 kB at most, only for our own page):
+every phone finds the same. The phone keeps a copy, for a telescope that is new.
+
+**The frame** in the sky, and on the pictures of the survey, is as large as what is seen (`app_best.py frame`). How the camera is turned nobody knows until a picture has been compared with the stars: it is drawn with its long side east-west, and the page says so.
+
+**The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
+At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.
 
 **The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
 not the way to it, and not where it will be in two hours.

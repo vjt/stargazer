@@ -22,6 +22,7 @@ The app speaks Italian.
 `start` builds the image the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256), starts two containers and waits until
 <http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
 (`docker volume rm stargazer_indigo-home` to forget them).
+
 The first `start` also builds the sky of the app (550 MB to download, then less than a minute) into `app/sky`, which is not in git.
 
 The app is at <http://127.0.0.1:17624/app/>. INDIGO's own pages stay where they are. The GPS of a phone only works over https.
@@ -62,6 +63,15 @@ that the machine has there. In a VPN towards home put `10.42.0.0/16`, not the si
 **https.** A phone gives its position only to a page on https with a certificate that it trusts, and in a field there is nobody to ask for one. So the machine makes an authority of its own the first time,
 signs with it the certificates of the next ten years, and throws its key away: who trusts it trusts the names of this telescope and nothing else. On http the app says how to put it on the phone (once), at
 "Usa il GPS"; the file is `/ca.crt`. Another name, or `rm -r /etc/stargazer/own`, makes a new one at the next start of nginx, and the phones must be told again.
+
+The pictures of the objects are a package of their own, for all machines and rarely new: `apt install ./stargazer-pictures_*_all.deb`. The app works without it. To make it again, from the internet, in two hours:
+
+```sh
+docker/pictures/recipe.py pictures ~/survey           # 3100 cuts of the Digitized Sky Survey
+docker/pictures/photos.py ~/photos                    # the photographs that docker/pictures/photos.json names, each with its author
+docker/pictures/recipe.py together ~/survey ~/photos app/pictures
+packaging/pictures.sh
+```
 
 A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
 `LABEL=pictures /var/lib/stargazer/indigo_image_cache ext4 noatime,nofail,x-systemd.device-timeout=10 0 2`. Without the card the pictures go to the disk of the system.
@@ -131,11 +141,12 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
 | `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
+| `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 
-The last nine need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+The last ten need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
-`node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions,
+`node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the Moon, the dark and the fields against JPL's Horizons,
 the past of the graph against a log of INDIGO, and the movement of the stars on pictures made there.
 `tests/record.py` records the frames again.
 

@@ -82,7 +82,7 @@ function clean(name) {
   return out;
 }
 
-const RADIUS = { Sun: 695700, Moon: 1737, Mercury: 2440, Venus: 6052, Mars: 3396, Jupiter: 71492, Saturn: 60268, Uranus: 25559, Neptune: 24764 };  // km; Saturn without its rings
+const RADIUS = { Sun: 695700, Moon: 1737, Mercury: 2440, Venus: 6052, Mars: 3396, Jupiter: 71492, Saturn: 136775, Uranus: 25559, Neptune: 24764 };  // km; Saturn with its rings
 const BODIES = Object.keys(RADIUS);
 
 // ---- the clock: the sky is the one of now, by the phone's clock

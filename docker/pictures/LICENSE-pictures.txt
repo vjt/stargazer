@@ -1,0 +1,26 @@
+The pictures in this package do not belong to Stargazer, and are not under its licence.
+
+1. The photographs (files that end with -1, -2, -3)
+
+Each one is by the author, and under the licence, that index.json names beside it, with the address of its page: public domain, CC0,
+Creative Commons Attribution, or Creative Commons Attribution-ShareAlike. The app shows the name and the licence under the picture.
+They were made smaller and saved again as WebP. The small ones (-small) are cut from the first picture of each object.
+
+2. The pictures of the survey (all the others)
+
+Digitized Sky Survey, STScI/NASA, coloured and HEALPixed by the CDS, Strasbourg, and cut with its hips2fits service. The survey is under
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (https://archive.stsci.edu/dss/copyright.html): this package may not be sold,
+and may not be a part of something that is sold. Its colours by the CDS are under ODbL-1.0.
+
+The Digitized Sky Surveys were produced at the Space Telescope Science Institute under U.S. Government grant NAG W-2166. The images of
+these surveys are based on photographic data obtained using the Oschin Schmidt Telescope on Palomar Mountain and the UK Schmidt Telescope.
+The plates were processed into the present compressed digital form with the permission of these institutions. The National Geographic
+Society - Palomar Observatory Sky Atlas (POSS-I) was made by the California Institute of Technology with grants from the National
+Geographic Society. The Second Palomar Observatory Sky Survey (POSS-II) was made by the California Institute of Technology with funds from
+the National Science Foundation, the National Geographic Society, the Sloan Foundation, the Samuel Oschin Foundation, and the Eastman Kodak
+Corporation. The Oschin Schmidt Telescope is operated by the California Institute of Technology and Palomar Observatory. The UK Schmidt
+Telescope was operated by the Royal Observatory Edinburgh, with funding from the UK Science and Engineering Research Council (later the UK
+Particle Physics and Astronomy Research Council), until 1988 June, and thereafter by the Anglo-Australian Observatory. The blue plates of
+the southern Sky Atlas and its Equatorial Extension (together known as the SERC-J), as well as the Equatorial Red (ER), and the Second Epoch
+[red] Survey (SES) were all taken with the UK Schmidt. Supplemental funding for sky-survey work at the ST ScI is provided by the European
+Southern Observatory.

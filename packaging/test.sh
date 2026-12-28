@@ -40,6 +40,12 @@ echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
 hello http://example.org | grep -q ' 403 '
 
+# The equipment: one file, written by nginx for our own page and for nobody else, and still there after the next start.
+gear() { ask -o /dev/null -w '%{http_code}' "$@" http://localhost/gear.json; }
+setup='{"eye":1}'
+echo "/gear.json $(gear), another page $(gear -X PUT -d '{}' -H 'Origin: http://example.org'), too large $(head -c 70000 /dev/zero | gear -X PUT --data-binary @-), ours $(gear -X PUT -d "$setup" -H 'Origin: http://localhost'), then $(ask http://localhost/gear.json)"
+[ "$(ask http://localhost/gear.json)$(gear -X DELETE)" = "${setup}405" ]
+
 # https. First with the authority that the machine made: its certificates, their dates, its key gone. Then under another name, then with a certificate of ours.
 web=/run/stargazer-web own=/etc/stargazer/own me=$(uname -n).local
 over() { ask -o /dev/null -w '%{http_code}' --cacert "$1" --connect-to "::localhost:443" "https://$2/app/"; }

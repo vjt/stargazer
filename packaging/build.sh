@@ -46,6 +46,7 @@ cp -r packaging/files/. "$root/"
 mkdir -p "$root/usr/lib/firmware/qhy"
 for f in $FIRMWARE; do cp "$work/indigo/lib/firmware/qhy/$f" "$root/usr/lib/firmware/qhy/$f"; done
 cp -r app "$root/usr/share/stargazer/"
+rm -rf "$root/usr/share/stargazer/app/pictures"   # packaging/pictures.sh
 cp -r packaging/DEBIAN "$root/"
 sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBIAN/control"
 echo "$VERSION" > "$root/usr/share/stargazer/VERSION"

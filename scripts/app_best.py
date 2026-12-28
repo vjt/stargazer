@@ -78,8 +78,7 @@ async def gear(i, b):
     await b.press("+ barlow")
     await number(b, "Fattore", "2")
     await b.press("Fatto")
-    await b.press("Componi un setup")
-    await b.press("RIFRATTORE 160")
+    await b.press("Componi un setup")  # there is only one telescope: it is chosen already
     await b.press("31 mm 82°")
     await b.until("document.querySelector('#page h1 + p').innerText.startsWith('37 ingrandimenti, campo 2,2°, pupilla 4,4 mm')", 3)
     await b.press("2×")

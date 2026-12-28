@@ -92,7 +92,7 @@ export function setups(app, gear) {
           const it = now();
           return h('div', { className: 'rows' }, trouble(),
             row(text.gear.now, it.title ? h('b', {}, it.title) : text.gear.nothing, it.width && h('p', { className: 'key' }, text.gear.sees(it))),
-            row(text.gear.setups, '', ...all.setups.map(s => choice(title(s), () => show('setup', 'setups', s), used(s))), button(text.gear.compose, () => show('setup', 'setups', add('setups')), 'main')),
+            row(text.gear.setups, '', ...all.setups.map(s => choice(title(s), () => show('setup', 'setups', s), used(s))), button(text.gear.compose, () => show('setup', 'setups', { ...add('setups'), ...(all.tubes.length === 1 && { tube: all.tubes[0].id }) }), 'main', !all.tubes.length)),
             ...KINDS.map(k => row(text.gear.kinds[k], '', ...all[k].map(t => button(name(k, t), () => show('thing', k, t))), k !== 'cameras' && button(text.gear.add[k], () => show('thing', k, { ...add(k), ...(k === 'tubes' && !all.tubes.length && app.saved.focal?.camera && { focal: app.saved.focal.camera }) })),
               k === 'cameras' && !all.cameras.length && h('p', { className: 'key' }, text.gear.cameras))),
             row(text.gear.sky, h('p', { className: 'key' }, text.gear.skyText), ...text.gear.skies.map(([label, dark]) => choice(label, () => { all.dark = dark; keep(); }, (all.dark || 21) === dark))));

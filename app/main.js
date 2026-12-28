@@ -395,7 +395,7 @@ const know = o => { const k = key(o.names); return { ...o, ...facts[k], key: k }
 
 // ---- the sky
 
-const WONDER = 1;  // a planet is worth its width, in the measure of the others (night.js)
+const WONDER = 60000;  // for each minute of arc that a planet is wide: with this Jupiter is worth as much as the most famous nebulae (night.js)
 let told = {};
 function tellSky(now) {
   const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: kit.now() };

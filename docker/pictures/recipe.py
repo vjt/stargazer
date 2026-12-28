@@ -7,7 +7,7 @@ usage: recipe.py facts               > app/objects.json     (in the repository)
 
 Facts: OpenNGC (CC BY-SA 4.0) for the constellation, the two axes, the brightness of the surface and Caldwell's list; Wikidata (CC0)
 for the distance, the middle one of all that it has. A distance that nobody gives is left out.
-The Washington Double Star Catalog, from its mirror at Harvard, for the double stars.
+The Washington Double Star Catalog, from its mirror at Harvard, for the double stars. Wikipedia's page views (CC0) for how much people care.
 Pictures: the Digitized Sky Survey in colours, cut by the hips2fits service of the CDS, Strasbourg. Not free for everything: see
 LICENSE-pictures.txt. Each one has the object in the middle and north up, and its width is known, so that a frame can be drawn on it.
 """
@@ -38,6 +38,10 @@ PAIRS = {"Albireo": ("19307+2758", "AB"), "Mizar": ("13239+5456", "AB"), "Castor
          "Cor Caroli": ("12560+3819", "AB"), "Achird": ("00491+5749", "AB"), "Rasalgethi": ("17146+1423", "AB"), "Epsilon Lyrae": ("18443+3940", "AB,CD"), "Izar": ("14450+2704", "AB"),
          "Polaris": ("02318+8916", "AB"), "Rigel": ("05145-0812", "A,BC"), "Iota Cancri": ("08467+2846", ""), "61 Cygni": ("21069+3845", "AB"), "Beta Monocerotis": ("06288-0702", "AB"),
          "Gamma Delphini": ("20467+1607", "AB"), "Sigma Orionis": ("05387-0236", "AB,E"), "Mesarthim": ("01535+1918", "AB"), "Porrima": ("12417-0127", "AB"), "Acrab": ("16054-1948", "AC")}
+# Articles with another name than ours.
+ARTICLES = {"Castor": "Castor (star)", "Almach": "Gamma Andromedae", "Algieba": "Gamma Leonis", "Achird": "Eta Cassiopeiae", "Rasalgethi": "Alpha Herculis", "Izar": "Epsilon Boötis",
+            "Mesarthim": "Gamma Arietis", "Porrima": "Gamma Virginis", "Acrab": "Beta Scorpii", "NGC 2246": "Rosette Nebula", "Cave Nebula": "Sh 2-155", "NGC 884": "Double Cluster"}
+YEAR = "/monthly/2025120100/2026113000"
 WIDE = 180   # arc minutes: more than most telescopes see at once
 HERE = pathlib.Path(__file__).resolve().parents[2]
 
@@ -93,6 +97,35 @@ def pairs(stars):
     return out
 
 
+def fame(articles):
+    """How often each article of the English Wikipedia was read in the middle month of a year. {ours: title} in, {ours: times} out."""
+    ours, true = sorted(set(articles.values())), {}
+    for part in (ours[i:i + 50] for i in range(0, len(ours), 50)):
+        answer = json.loads(get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+            {"action": "query", "format": "json", "formatversion": 2, "redirects": 1, "titles": "|".join(part)})))["query"]
+        step = {r["from"]: r["to"] for r in answer.get("normalized", []) + answer.get("redirects", [])}
+        for title in part:
+            true[title] = title
+            while true[title] in step:
+                true[title] = step[true[title]]
+    read = {}
+    for title in sorted(set(true.values())):
+        months = json.loads(get("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
+                                + urllib.parse.quote(title.replace(" ", "_"), safe="") + YEAR))["items"]
+        read[title] = sorted(m["views"] for m in months)[len(months) // 2]
+        time.sleep(0.3)
+    return {our: read[true[title]] for our, title in articles.items()}
+
+
+def famous(out, objects):
+    """Tonight's best is chosen among Messier's, Caldwell's and the double stars: only these get their fame, which is what chooses them."""
+    messier = {key(names): "Messier " + n[2:] for names, *_ in objects for n in names if re.fullmatch(r"M \d+", n)}
+    articles = {k: ARTICLES.get(k, k) for k, f in out.items() if f.get("caldwell")} | messier
+    read = fame(articles | {k: ARTICLES.get(k, k) for k, f in out.items() if "pair" in f})
+    for k, times in read.items():
+        out[k]["fame"] = min(times, read["Albireo"]) if "pair" in out[k] else times  # nobody looks Rigel up for its companion
+
+
 def facts():
     known, numbered = {}, {}
     for name in ("NGC.csv", "addendum.csv"):
@@ -130,6 +163,7 @@ def facts():
             "far": float(f"{statistics.median(away):.2g}") if away else None, "caldwell": c, "wide": width(size),
             "row": [names, TYPES.get(row["Type"], "HII"), round(ra, 5), round(-dec if row["Dec"][0] == "-" else dec, 4), magnitude, size]}.items() if v is not None}
     out |= pairs({names[0] for names, *_ in json.loads((HERE / "app/sky/catalog.json").read_text())})
+    famous(out, objects)
     print("{" + ",\n".join(f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}" for k, v in sorted(out.items())) + "}")
 
 

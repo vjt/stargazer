@@ -3,6 +3,7 @@ Version: @VERSION@
 Architecture: @ARCH@
 Maintainer: stargazer <root@localhost>
 Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libusb-1.0-0, libavahi-compat-libdnssd1, nginx, openssl (>= 3.4), systemd (>= 252), systemd-resolved, wpasupplicant, iw, iproute2, firmware-ath9k-htc, fxload
+Suggests: stargazer-pictures
 Section: science
 Priority: optional
 Description: a telescope commanded from the phone
