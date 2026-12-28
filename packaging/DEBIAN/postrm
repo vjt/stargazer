@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 # Settings and pictures in /var/lib/stargazer stay, also after a purge: they are not ours to throw away.
+if [ "$1" = remove ] && hosts=$(grep -v '# stargazer$' /etc/hosts); then printf '%s\n' "$hosts" > /etc/hosts; fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     [ "$1" = remove ] && systemctl try-restart nginx.service || true

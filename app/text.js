@@ -158,6 +158,15 @@ export const text = {
     clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
   },
 
+  // the GPS on a page that is not on https
+  safe: {
+    why: 'Il telefono dà la posizione solo a una pagina protetta. Questa non lo è, ma c’è la sua gemella.',
+    get: 'Una volta sola, su questo telefono: 1. Scarica il profilo del telescopio.', getIt: 'Scarica',
+    install: '2. Impostazioni, Generali, VPN e gestione dispositivi: tocca il profilo «Stargazer» e installalo.',
+    trust: '3. Impostazioni, Generali, Info, Attendibilità certificati: accendi «Stargazer».',
+    then: '4. Da adesso usa sempre la pagina protetta.', go: 'Da adesso usa sempre quella.', open: 'Apri la pagina protetta',
+  },
+
   // switching the machine on the telescope off
   off: {
     name: 'Corrente', before: 'Prima di staccarla, spegni.', open: 'Spegni',

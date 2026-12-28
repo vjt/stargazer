@@ -47,9 +47,14 @@ and sees no device until the drivers of the real ones are in the package. The sa
 | Where | What |
 |---|---|
 | `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
-| `/etc/stargazer/web/*.conf` | lines for nginx's `server`: `listen 443 ssl sndbuf=64k` and the certificate; as it comes, only http |
+| `/etc/stargazer/name` | one line, the name of the telescope: `telescope.example.org`. On its own network the machine is the DNS that knows it; at home it is up to yours. Without this file only `<hostname>.local`, which phones find by themselves on the same network |
+| `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
 | `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
+
+**https.** A phone gives its position only to a page on https with a certificate that it trusts, and in a field there is nobody to ask for one. So the machine makes an authority of its own the first time,
+signs with it the certificates of the next ten years, and throws its key away: who trusts it trusts the names of this telescope and nothing else. On http the app says how to put it on the phone (once), at
+"Usa il GPS"; the file is `/ca.crt`. Another name, or `rm -r /etc/stargazer/own`, makes a new one at the next start of nginx, and the phones must be told again.
 
 A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
 `LABEL=pictures /var/lib/stargazer/indigo_image_cache ext4 noatime,nofail,x-systemd.device-timeout=10 0 2`. Without the card the pictures go to the disk of the system.

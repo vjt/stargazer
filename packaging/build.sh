@@ -39,7 +39,7 @@ sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBI
 echo "$VERSION" > "$root/usr/share/stargazer/VERSION"
 chmod -R u=rwX,go=rX "$root"
 chmod 755 "$root/usr/lib/stargazer/indigo/bin/indigo_server"
-chmod 755 "$root/usr/lib/stargazer/wifi-setup" "$root/usr/lib/stargazer/wifi-look-home" "$root/usr/lib/stargazer/off"
+chmod 755 "$root/usr/lib/stargazer/wifi-setup" "$root/usr/lib/stargazer/wifi-look-home" "$root/usr/lib/stargazer/web-setup" "$root/usr/lib/stargazer/off"
 for f in postinst prerm postrm; do chmod 755 "$root/DEBIAN/$f"; done
 find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 dpkg-deb --root-owner-group -Zxz -b "$root" "dist/stargazer_${VERSION}_$ARCH.deb"

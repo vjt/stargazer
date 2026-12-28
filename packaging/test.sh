@@ -19,6 +19,7 @@ command=$(sed -n 's/^ExecStart=//p' $unit | sed "s/\$DRIVERS/$DRIVERS/")
 install -d -o stargazer /var/lib/stargazer/indigo_image_cache /var/lib/stargazer
 cd /var/lib/stargazer
 HOME=/var/lib/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $command >/tmp/indigo.log 2>&1 &
+/usr/lib/stargazer/web-setup
 nginx -c /usr/share/stargazer/nginx.conf
 
 ask() { curl -s -m 5 "$@"; }
@@ -35,6 +36,34 @@ echo "WebSocket from its own page: $(hello http://localhost)"
 echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
 hello http://example.org | grep -q ' 403 '
+
+# https. First with the authority that the machine made: its certificates, their dates, its key gone. Then under another name, then with a certificate of ours.
+web=/run/stargazer-web own=/etc/stargazer/own me=$(uname -n).local
+over() { ask -o /dev/null -w '%{http_code}' --cacert "$1" --connect-to "::localhost:443" "https://$2/app/"; }
+again() { /usr/lib/stargazer/web-setup 2>/dev/null; nginx -c /usr/share/stargazer/nginx.conf -s reload; sleep 1; }
+ask http://localhost/ca.crt -o /tmp/ca.crt -w '/ca.crt %{http_code} %{content_type}\n'
+echo "https://$me $(over /tmp/ca.crt "$me"), $(ask http://localhost/https.json)"
+[ "$(over /tmp/ca.crt "$me")" = 200 ]
+for f in "$own"/2*.pem; do
+    from=$(date -d "$(openssl x509 -in "$f" -noout -startdate | cut -d= -f2)" +%s) to=$(date -d "$(openssl x509 -in "$f" -noout -enddate | cut -d= -f2)" +%s)
+    [ $(((to - from) / 86400)) -le 825 ]
+    openssl verify -x509_strict -attime $((from + 86400)) -CAfile /tmp/ca.crt "$f" >/dev/null
+    [ -z "${end:-}" ] || [ "$from" -lt "$end" ]; end=$to
+done
+echo "$(ls "$own"/2*.pem | wc -l) certificates, the last ends $(date -d "@$end" +%F); private keys left: $(grep -rl 'PRIVATE KEY' /etc/stargazer /run /tmp 2>/dev/null | tr '\n' ' ')"
+[ "$(grep -rl 'PRIVATE KEY' /etc/stargazer /run /tmp 2>/dev/null)" = "$own/privkey.pem" ]
+before=$(cat "$own/ca.crt"); again; [ "$before" = "$(cat "$own/ca.crt")" ]
+echo telescope.example.org > /etc/stargazer/name; again
+ask http://localhost/ca.crt -o /tmp/ca2.crt
+echo "https://telescope.example.org $(over /tmp/ca2.crt telescope.example.org), hosts: $(grep stargazer /etc/hosts)"
+[ "$(over /tmp/ca2.crt telescope.example.org)$(over /tmp/ca2.crt "$me")$(over /tmp/ca.crt "$me")" = 200200000 ]
+[ "$(grep -c '^10.42.0.1 telescope.example.org # stargazer$' /etc/hosts)" = 1 ]
+mkdir -p /etc/stargazer/web
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 9 -subj /CN=ours -addext subjectAltName=DNS:telescope.example.org \
+    -keyout /etc/stargazer/web/privkey.pem -out /etc/stargazer/web/fullchain.pem 2>/dev/null
+again
+echo "a certificate of ours: $(over /etc/stargazer/web/fullchain.pem telescope.example.org), /ca.crt $(ask -o /dev/null -w '%{http_code}' http://localhost/ca.crt), $(ask http://localhost/https.json)"
+[ "$(over /etc/stargazer/web/fullchain.pem telescope.example.org)$(ask -o /dev/null -w '%{http_code}' http://localhost/ca.crt)" = 200404 ]
 
 # The button that switches off. systemd-socket-activate does what stargazer-off.socket does; systemctl only writes what it was told.
 mkdir /tmp/stub; printf '#!/bin/sh\necho "$@" >> /tmp/told\n' > /tmp/stub/systemctl; chmod +x /tmp/stub/systemctl

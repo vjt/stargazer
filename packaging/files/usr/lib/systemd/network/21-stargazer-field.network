@@ -5,6 +5,7 @@ WLANInterfaceType=ap
 [Link]
 RequiredForOnline=no
 [Network]
+MulticastDNS=yes
 Address=10.42.0.1/24
 DHCPServer=yes
 [DHCPServer]

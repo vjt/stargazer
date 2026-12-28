@@ -1,0 +1,52 @@
+#!/bin/bash
+# web-setup   before each start of nginx: the name of this telescope, and its certificate for https.
+# A phone gives its position only to a page on https, and only when it trusts the certificate.
+#
+# A certificate of yours, /etc/stargazer/web/{fullchain,privkey}.pem, is used as it is. Without one the machine makes an authority of
+# its own, once. It signs the certificates of the next ten years, one for each year, and then its key is thrown away: who puts ca.crt
+# on a phone trusts the names of this telescope and nothing else, also if somebody takes the machine.
+# One certificate for ten years would be simpler: an iPhone refuses more than 825 days (https://support.apple.com/en-us/103769).
+set -euo pipefail
+etc=/etc/stargazer own=/etc/stargazer/own run=/run/stargazer-web field=10.42.0.1
+die(){ echo "web-setup: $1" >&2; exit 1; }
+
+# Every machine answers to its own name with .local, by itself. Another name needs a DNS that knows it: on our own network that is us.
+host=$(uname -n); host=${host%%.*}; host=${host,,}.local name=
+if [ -s $etc/name ]; then read -r name < $etc/name || [ -n "$name" ]; fi
+name=${name:-$host}
+[[ $name =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "$etc/name: a name in small letters, like telescope.example.org"
+names=DNS:$host; [ "$name" = "$host" ] || names=DNS:$name,$names
+
+hosts=$(sed '/# stargazer$/d' /etc/hosts; [ "$name" = "$host" ] || echo "$field $name # stargazer")
+[ "$hosts" = "$(cat /etc/hosts)" ] || printf '%s\n' "$hosts" > /etc/hosts
+
+day(){ date -u -d "$1 days" +%Y%m%d000000Z; }
+make()(
+	new=$own.new
+	rm -rf $new; mkdir $new; work=$(mktemp -d -p /run)   # /run is memory: the key of the authority never touches the disk
+	trap 'rm -rf "$work"' EXIT
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -keyout "$work/ca.key" -out $new/ca.crt -subj "/CN=Stargazer ${host%.local}" \
+		-not_before "$(day -1)" -not_after "$(day $((10 * 365)))" -addext basicConstraints=critical,CA:TRUE,pathlen:0 -addext keyUsage=critical,keyCertSign
+	openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -keyout $new/privkey.pem -out "$work/csr" -subj /CN=Stargazer
+	printf '%s\n' "subjectAltName=$names" basicConstraints=critical,CA:FALSE keyUsage=critical,digitalSignature extendedKeyUsage=serverAuth > "$work/ext"
+	for year in {0..9}; do
+		openssl x509 -req -in "$work/csr" -CA $new/ca.crt -CAkey "$work/ca.key" -extfile "$work/ext" \
+			-not_before "$(day $((year * 365 - 1)))" -not_after "$(day $((year * 365 + 800)))" -out "$new/$(day $((year * 365 - 1))).pem"
+	done
+	echo "$names" > $new/names
+	rm -rf $own; mv $new $own
+)
+
+umask 022; mkdir -p $run/www; rm -f $run/*.pem $run/www/*
+if [ -e $etc/web/fullchain.pem ]; then
+	cert=$etc/web/fullchain.pem key=$etc/web/privkey.pem ca=false
+else
+	[ "$(cat $own/names 2>/dev/null)" = "$names" ] || (umask 077; make)
+	key=$own/privkey.pem ca=true cert=
+	for f in $own/2*.pem; do   # the last one that has begun
+		[ -n "$cert" ] && [[ ${f##*/} > $(day 0).pem ]] || cert=$f
+	done
+	install -m 644 $own/ca.crt $run/www/ca.crt
+fi
+ln -s "$cert" $run/fullchain.pem; ln -s "$key" $run/privkey.pem
+printf '{"app": "https://%s/app/", "ca": %s}\n' "$name" $ca > $run/www/https.json

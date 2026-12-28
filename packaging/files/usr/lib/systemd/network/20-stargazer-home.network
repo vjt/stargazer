@@ -5,6 +5,7 @@ WLANInterfaceType=station
 [Link]
 RequiredForOnline=no
 [Network]
+MulticastDNS=yes
 DHCP=ipv4
 [DHCPv4]
 ClientIdentifier=mac

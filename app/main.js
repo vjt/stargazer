@@ -41,6 +41,7 @@ let asking = '';         // an order on its way that INDIGO has not taken yet
 let stopFailed = false;
 let question = null;     // what must be asked once: { yes, act } before an order that ends the pictures, { off } before switching off
 let canOff = false;      // the machine on the telescope has a door for it: the simulators have none
+let safe = null;         // where this same app is on https: { app, ca }. Only looked for when this page is not: then a phone gives no GPS
 let offAt = null;        // when it said that it switches itself off, or null
 let clock = null;        // seconds by which INDIGO's machine is ahead of this phone
 let sky = null, skyState = text.loadingSky, following = true, planets = [];
@@ -102,6 +103,7 @@ function setSite({ lat, lon, elevation = 0 }) {
 const same2 = (s, lat, lon) => Boolean(s) && Math.abs(s.lat - lat) < 0.001 && Math.abs(east(s.lon - lon)) < 0.001;
 
 function askGps() {
+  if (safe) return open('safe');
   note = '';
   asking = text.gpsWait;
   draw();
@@ -438,6 +440,17 @@ const pages = {
       ];
     },
   },
+  // On http: the way to the same app on https, and to the trust that it needs when the telescope made its own certificate.
+  safe: {
+    what: () => safe,
+    build: () => {
+      const to = (label, address, main) => button(label, () => { location.href = address; }, main ? 'main' : '');
+      const step = (words, ...acts) => h('section', {}, words, acts.length && h('div', {}, ...acts));
+      return h('div', { className: 'rows' }, step(text.safe.why),
+        safe.ca && step(text.safe.get, to(text.safe.getIt, '/ca.crt')), safe.ca && step(text.safe.install), safe.ca && step(text.safe.trust),
+        step(safe.ca ? text.safe.then : text.safe.go, to(text.safe.open, safe.app, true)));
+    },
+  },
   menu: {
     what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
     build: () => {
@@ -494,6 +507,7 @@ addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 
 readClock();
 fetch('/off', { method: 'HEAD', cache: 'no-store' }).then(answer => { canOff = answer.status === 204; draw(); }, () => {});
+if (!isSecureContext) fetch('/https.json', { cache: 'no-store' }).then(answer => answer.json()).then(found => { safe = found; }, () => {});  // the simulators have none
 setInterval(readClock, 60000);
 setInterval(draw, 1000);
 draw();
