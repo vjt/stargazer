@@ -8,6 +8,7 @@ import { devices } from './devices.js';
 import { guiding } from './guide.js';
 import { moving } from './move.js';
 import { pictures } from './pictures.js';
+import { polar } from './pole.js';
 
 const $ = id => document.getElementById(id);
 
@@ -30,6 +31,7 @@ function stop(event) {
   setTimeout(() => $('stop').classList.remove('sent'), 400);
   indigo.until(() => !mount().moving && !mount().tracking && !guide.now().running, 5).then(good => { stopFailed = !good; draw(); });
   hand.drop();
+  axle.end();
 }
 
 // ---- what is remembered on this phone
@@ -229,7 +231,7 @@ function offCard(now) {
 // ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
 
 const app = {
-  indigo, mount, saved, save, ask, draw, here, padWords,
+  indigo, mount, site, saved, save, ask, draw, here, padWords,
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
   goalName: () => same(saved.goal, mount().goal) ? title(saved.goal) : text.somewhere,
@@ -243,6 +245,7 @@ const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, ge
   return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
     : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';
 });
+const axle = polar(app, hand);
 
 // ---- drawing the page
 
@@ -418,6 +421,7 @@ function choose(object) {
 
 let page = null, typed = '', field = 'lat', places = {}, typing = {};
 function open(name) {
+  if (page === 'pole') axle.end();  // it would go on turning, and nobody would see it
   page = page === name ? null : name;
   typed = '';
   if (page === 'site') { const s = saved.site || site(); places = s ? { lat: String(+s.lat.toFixed(4)), lon: String(+s.lon.toFixed(4)) } : { lat: '', lon: '' }; field = 'lat'; }
@@ -456,6 +460,7 @@ const pages = {
   move: hand.page,
   guide: guide.page,
   pictures: photos.page,
+  pole: axle.page,
   // One number, for whoever asks for it: a focal length, how many pictures, how long.
   number: {
     what: () => typed,
@@ -520,7 +525,7 @@ const pages = {
     },
   },
   menu: {
-    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
+    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took, hand.last()],
     build: () => {
       const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
@@ -529,12 +534,14 @@ const pages = {
       return h('div', { className: 'rows' },
         connected && known && !parked && h('section', {}, button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
+        connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
           ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),
         row(text.site, here ? text.siteIs(here) : text.siteNone, button(text.gps, () => { open(null); askGps(); }), button(text.type, () => open('site'))),
         row(text.lowest, `${text.number(saved.lowest)}°`, button('−', lowest(-5)), button('+', lowest(5))),
         row(text.clock, text.clockIs(clock)),
         took && row(text.lastStop, text.took(took)),
+        hand.last() && row(text.move.last, text.move.ended(hand.last())),
         row(text.light, '', choice(text.night, () => save({ day: false }), !saved.day), choice(text.day, () => save({ day: true }), saved.day)),
         canOff && row(text.off.name, text.off.before, button(text.off.open, () => { open(null); question = { off: true }; draw(); })),
         row(text.about, h('small', {}, text.credits)));

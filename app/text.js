@@ -4,6 +4,7 @@ const hour = date => date.toLocaleTimeString('it', { hour: '2-digit', minute: '2
 const one = (n, single, many) => `${number(n)} ${n === 1 ? single : many}`;
 const number = (x, digits = 0) => x.toLocaleString('it', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const degrees = x => (Math.abs(x) < 10 ? number(x, 1) : number(x)) + '°';
+const minutes = x => `${number(Math.abs(x), Math.abs(x) < 10 ? 1 : 0)}′`;
 const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
 const wind = azimuth => WINDS[Math.round(azimuth / 45) % 8];
 
@@ -132,8 +133,33 @@ export const text = {
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
+    last: 'Ultimo movimento',
+    ended: ({ by, seconds }) => `${number(seconds, 1)} s. ` + ({
+      pad: 'Finito perché il pad dice che hai lasciato.', finger: 'Finito perché hai alzato il dito.', STOP: 'Finito con lo STOP.', done: 'Finito da sé, al suo posto.',
+      blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
+      line: 'Finito perché è mancato il contatto col telescopio.', no: 'Finito perché da lì non poteva muoversi.', mount: 'Finito dal telescopio, non da qui.',
+    }[by]),
     parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',
+  },
+
+  // the axis of the mount to the pole
+  pole: {
+    open: 'Polo', title: 'L’asse al polo',
+    before: 'Pesi in basso, il PoleMaster senza tappo verso il polo.',
+    turns: degrees => `La montatura gira da sola: ${number(degrees)}° da una parte, altrettanti dall’altra, e torna. Guarda i cavi, col dito vicino a STOP.`,
+    known: 'So già dov’è l’asse nella camera. Se nel frattempo l’hai smontata, ricomincia da capo.',
+    start: 'Comincia', end: 'Basta', resume: 'Riprendi', again: 'Da capo',
+    camera: () => 'Accendo il PoleMaster', look: n => `Foto ${n} di 4`, lookText: 'Cerco le stelle attorno al polo.',
+    turn: n => `Gira: ${n} di 3`, turnText: 'Se un cavo tira, premi STOP.',
+    up: x => `${x > 0 ? 'Alza' : 'Abbassa'} ${minutes(x)}`, right: x => `Verso ${x > 0 ? 'destra' : 'sinistra'} ${minutes(x)}`,
+    left: x => `Manca ${minutes(x)}.`, side: 'Destra e sinistra guardando il polo. Il cerchio è il polo, la croce è l’asse.',
+    found: n => `Riconosciute ${number(n)} stelle.`,
+    good: 'Ci sei', goodText: 'Stringi le viti, e guarda che resti qui.',
+    blind: 'Non vedo il polo', blindText: 'Nuvole? C’è qualcosa davanti? Continuo a provare.',
+    dark: n => `Non riconosco le stelle attorno al polo: ${n ? `vedo ${one(n, 'punto', 'punti')}` : 'non vedo niente'}. Il tappo? Nuvole? Il polo è davanti alla camera?`,
+    covered: 'Dopo il giro non riconosco più le stelle. C’è qualcosa davanti?',
+    halted: 'Il giro si è interrotto.', none: 'Il PoleMaster non c’è. Il cavo?', south: 'Per ora so farlo solo col polo nord.',
   },
 
   // the pictures

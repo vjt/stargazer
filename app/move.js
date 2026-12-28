@@ -4,7 +4,7 @@
 // A game controller that is paired with the phone moves it too, whatever page is open: its cross as the arrows, its left stick faster
 // the further it leans, also askew. Its B, a circle on some, is STOP; its A, a cross on some, says that the star is in the middle.
 import { BRAKE, MOUNT, order } from './indigo.js';
-import { button, h, put } from './parts.js';
+import { awake, button, h, put } from './parts.js';
 import { text } from './text.js';
 
 const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS';
@@ -26,11 +26,16 @@ export function moving(app, no) {
   const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
   let held = {}, pace = null, beat = null;  // what moves: { property: item }
   let taken = new Set();                    // of these INDIGO has said that they move
+  let began = 0, last = null;               // the last movement: { by, seconds }, who ended it and how long it was. The menu shows it
+  let alone = false;                        // it turns for the page of the pole: no finger holds it, so none that goes up ends it
 
   const brake = seconds => indigo.tell(order(BRAKE, 'BRAKE', { SECONDS: seconds }));
 
-  function move(want, at = speed()) {
-    if (no()) want = {};
+  // `by`: who ends it, when it wants nothing.
+  function move(want, at = speed(), own = false, by = 'pad') {
+    if (no()) [want, by] = [{}, 'no'];
+    alone = own;
+    ended(want, by);
     const ends = Object.keys(held).filter(name => !want[name]), moves = Object.keys(want), faster = at !== pace;
     const had = held;
     held = want;
@@ -53,19 +58,26 @@ export function moving(app, no) {
     indigo.until(m => held[name] || m.state(name) !== 'Busy' && !m.value(name, item), 1).then(good => good || indigo.abort());
   }
 
+  function ended(want, by) {
+    if (!Object.keys(held).length && Object.keys(want).length) began = performance.now();
+    if (Object.keys(held).length && !Object.keys(want).length) last = { by, seconds: (performance.now() - began) / 1000 };
+  }
+
   function rest() {
     if (beat) brake(0);
     clearInterval(beat);
     beat = pace = null;
   }
 
-  const release = () => { if (Object.keys(held).length) move({}); };
-  for (const end of ['pointerup', 'pointercancel', 'blur', 'pagehide']) addEventListener(end, release);
-  document.addEventListener('visibilitychange', release);
+  const release = by => { if (Object.keys(held).length) move({}, pace, false, by); };
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => alone || release('finger'));
+  for (const end of ['blur', 'pagehide']) addEventListener(end, () => release(end));
+  document.addEventListener('visibilitychange', () => release('hidden'));
 
   // Somebody else has ended it: STOP, or the brake. What the controller still says does not count until it is let go.
   let spent = false;
-  function drop() {
+  function drop(by = 'STOP') {
+    ended({}, by);
     held = {};
     taken.clear();
     spent = true;
@@ -86,7 +98,7 @@ export function moving(app, no) {
   // for a page that has just looked, and after a while in another app it would never be told of it again.
   // It also gives it only to a page that he has touched since he came back to it (UIGamepadProviderIOS.mm of WebKit): nothing in here
   // can ask for it, he has to be told.
-  let down = [], pad = false, last = 'null', deaf = false;
+  let down = [], pad = false, told = 'null', deaf = false;
   function look() {
     const found = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard'), before = down;
     down = found ? found.buttons.flatMap((b, n) => b.pressed ? [n] : []) : [];
@@ -96,36 +108,29 @@ export function moving(app, no) {
     for (const n in SHOULDERS) if (pressed(+n)) { app.save({ speed: speeds()[speeds().indexOf(speed()) + SHOULDERS[n]] || speed() }); app.say(text.move.now(speeds().indexOf(speed()) + 1, speeds().length)); }
     const want = way ? [WAYS[way], speed()] : lean(found?.axes), now = JSON.stringify(want);
     if (!want) spent = false;
-    if (now !== last && !spent) {
-      if (want && last === 'null') app.say(no());
-      if (want || last !== 'null') move(...want || [{}]);
+    if (now !== told && !spent) {
+      if (want && told === 'null') app.say(no());
+      if (want || told !== 'null') move(...want || [{}]);
     }
-    last = now;
-    if (pad !== Boolean(found)) { pad = !pad; awake(pad); if (pad) app.save({ pad }); app.draw(); }
+    told = now;
+    if (pad !== Boolean(found)) { pad = !pad; awake('pad', pad); if (pad) app.save({ pad }); app.draw(); }
     const mute = Boolean(app.saved.pad) && !document.hidden && !document.hasFocus();
     if (deaf !== mute) { deaf = mute; app.draw(); }
   }
   setInterval(look, 30);
 
-  // Nobody touches the screen then, and a phone that falls asleep ends the movement.
-  let lock = null;
-  function awake(on) {
-    if (on === Boolean(lock)) return;
-    if (!on) lock.then(l => l?.release());
-    lock = on ? Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null) : null;
-  }
-  document.addEventListener('visibilitychange', () => awake(pad && !document.hidden));
-
   const arrow = way => h('button', { className: way, onpointerdown: () => move(WAYS[way]) }, text.move[way]);
 
   return {
-    drop, deaf: () => deaf, pad: () => pad,
+    drop, no, deaf: () => deaf, pad: () => pad,
+    // The right ascension by itself, as fast as it can, until rest(): 'EAST' or 'WEST'. turns() is over as soon as anybody else ends it.
+    turn: way => move({ [RA]: way }, speeds().at(-1), true), rest: () => release('done'), last: () => last, turns: () => alone && Boolean(held[RA]),
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
-      if (!indigo.live || no()) return release();
+      if (!indigo.live || no()) return release(indigo.live ? 'no' : 'line');
       for (const [name, item] of Object.entries(held)) {
         if (indigo.mirror.value(name, item)) taken.add(name);
-        else if (taken.has(name)) return drop();
+        else if (taken.has(name)) return drop('mount');
       }
     },
     page: {

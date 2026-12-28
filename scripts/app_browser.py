@@ -18,7 +18,7 @@ class Phone(pages.Browser):
         pages.COMMAND[pages.COMMAND.index("--network") + 1] = network
         pages.COMMAND[-1] = pages.COMMAND[-1].replace(
             "--disable-gpu", "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --host-resolver-rules='MAP stargazer.localhost gate'")
-        self.workers, self.wire, self.trace, self.film, self.traced = [], [], [], [], asyncio.Event()
+        self.workers, self.readers, self.wire, self.trace, self.film, self.traced = [], [], [], [], [], asyncio.Event()
 
     async def __aenter__(self):
         await super().__aenter__()
@@ -39,11 +39,15 @@ class Phone(pages.Browser):
             elif method == "Target.attachedToTarget" and params["targetInfo"]["type"] == "worker":
                 if "sky-worker" in params["targetInfo"]["url"]:
                     self.workers.append(params["sessionId"])
+                if "picture-worker" in params["targetInfo"]["url"]:
+                    self.readers.append(params["sessionId"])
                 for i, domain in enumerate(("Runtime.enable", "Network.enable")):
                     self.n += 1
                     self.p.stdin.write(json.dumps({"id": self.n, "method": domain, "params": {}, "sessionId": params["sessionId"]}).encode() + b"\0")
-            elif method == "Target.detachedFromTarget" and params["sessionId"] in self.workers:
-                self.workers.remove(params["sessionId"])
+            elif method == "Target.detachedFromTarget":
+                for threads in (self.workers, self.readers):
+                    if params["sessionId"] in threads:
+                        threads.remove(params["sessionId"])
             elif method == "Runtime.exceptionThrown":
                 d = params["exceptionDetails"]
                 self.errors.append(d.get("exception", {}).get("description", d["text"])[:400])
@@ -72,8 +76,8 @@ class Phone(pages.Browser):
         self.session = page
         return await answer
 
-    async def worker(self, code):
-        page, self.session = self.session, self.workers[-1]
+    async def worker(self, code, session=None):
+        page, self.session = self.session, session or self.workers[-1]
         try:
             return await self.js(code)
         finally:

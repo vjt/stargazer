@@ -20,6 +20,18 @@ export const button = (label, onclick, className = '', disabled = false) => h('b
 export const keys = (list, columns, press) => h('div', { className: 'keys', style: `grid-template-columns: repeat(${columns}, 1fr)` },
   ...list.map(([label, wide = 1, name = label, from = 'auto']) => h('button', { style: `grid-column: ${from} / span ${wide}`, onclick: () => press(label), ariaLabel: name }, label)));
 
+// While there is a reason the screen stays on: nobody touches it then, and a phone that falls asleep ends what it was doing.
+const reasons = new Set();
+let lock = null;
+export function awake(why, on) {
+  if (why) reasons[on ? 'add' : 'delete'](why);
+  const wanted = reasons.size > 0 && !document.hidden;
+  if (wanted === Boolean(lock)) return;
+  if (!wanted) lock.then(l => l?.release());
+  lock = wanted ? Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null) : null;
+}
+document.addEventListener('visibilitychange', () => awake());
+
 // A picture from INDIGO, as wide as the page. At night only its red is left. `marks` draws over it, in the points of the
 // picture itself; `pressed` hears a finger, in the same points. `faint`: the sky behind the stars does not matter, it may go
 // dark. `seen` gets the stars that are in each new picture, and the moment at which INDIGO offered it.
@@ -62,7 +74,7 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
       image = data.picture ? data : null;
       if (image) canvas.hidden = false;
       paint();
-      if (image) seen?.(data.stars, mine, data.width);
+      if (image) seen?.(data.stars, mine, data.width, data.height);
     }
     app.draw();
   };

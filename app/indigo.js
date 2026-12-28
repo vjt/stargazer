@@ -5,7 +5,8 @@ export const MOUNT = 'Mount Agent', GUIDER = 'Guider Agent', IMAGER = 'Imager Ag
 const AGENTS = [MOUNT, GUIDER, IMAGER];
 const [ABORT, ...OTHERS] = AGENTS.map(agent => order(agent, 'AGENT_ABORT_PROCESS', { ABORT: true }));
 const STILL = order(MOUNT, 'MOUNT_TRACKING', { OFF: true });  // without it a mount that is stopped goes on after the stars
-const STATE = [...AGENTS, BRAKE].map(device => JSON.stringify({ getProperties: { version: 512, client: 'app', device } }));
+const state = device => JSON.stringify({ getProperties: { version: 512, client: 'app', device } });
+const STATE = [...AGENTS, BRAKE].map(state);
 const HELLO = JSON.stringify({ getProperties: { version: 512, client: 'app', device: 'Server', name: 'INFO' } });
 
 export function order(device, name, items) {
@@ -50,6 +51,7 @@ export class Indigo {
   stopping = null;     // when a STOP was given that INDIGO has not confirmed yet, or null
   complaints = [];     // what INDIGO said to people since the last order about something that does not go well: [device, words, when]
   #sockets = new Set();
+  #more = new Set();   // devices that a page speaks to itself, without an agent
   #ws = null;
   #heard = 0;          // when INDIGO last said something
   #asked = 0;          // when we asked it something that it always answers, or 0: only then its silence means something
@@ -71,7 +73,7 @@ export class Indigo {
     this.#sockets.add(ws);
     ws.onopen = () => {
       if (this.stopping !== null) this.#halt.forEach(o => ws.send(o));
-      STATE.forEach(o => ws.send(o));
+      [...STATE, ...[...this.#more].map(state)].forEach(o => ws.send(o));
       ws.send(HELLO);  // answered after the state: when it comes, the state is whole
     };
     ws.onmessage = ({ data }) => {
@@ -120,6 +122,13 @@ export class Indigo {
     this.#halt = orders;
     this.stopping = performance.now();
     this.#tell();
+  }
+
+  // From now on the mirror has this device too.
+  know(device) {
+    if (this.#more.has(device)) return;
+    this.#more.add(device);
+    this.tell(state(device));
   }
 
   said(agent) { return this.complaints.filter(([device]) => device === agent).map(([, words]) => words); }
