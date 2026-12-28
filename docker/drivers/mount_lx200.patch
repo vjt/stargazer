@@ -1,5 +1,5 @@
 diff --git a/indigo_drivers/mount_lx200/indigo_mount_lx200.c b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
-index cccbb04..42ea89d 100644
+index cccbb04..22403ca 100644
 --- a/indigo_drivers/mount_lx200/indigo_mount_lx200.c
 +++ b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
 @@ -198,6 +198,14 @@ typedef enum {
@@ -41,7 +41,29 @@ index cccbb04..42ea89d 100644
  static void stargo_sync_lst(indigo_device *device, double longitude);
  
  static bool meade_set_site(indigo_device *device, double latitude, double longitude, double elevation) {
-@@ -1977,8 +1988,19 @@ static bool meade_set_slew_rate(indigo_device *device) {
+@@ -1350,6 +1361,21 @@ static bool meade_read_position(indigo_device *device) {
+ 	return true;
+ }
+ 
++// A StarGO answers a sync at once, but goes on for a moment to report where it thought it was: measured, the old position 0.16 s
++// after the answer, the new one 0.7 s after it. Whoever reads too soon takes a sync that was done for one that failed. So it is read
++// until it is nearer to the target than to the old position. Synced again to the same place it never is, and the limit ends it.
++static bool stargo_read_synced_position(indigo_device *device, double ra, double dec) {
++	double old_ra = PRIVATE_DATA->positionRA, old_dec = PRIVATE_DATA->positionDec;
++	double end = indigo_monotonic_time() + 2;
++	while (meade_read_position(device)) {
++		double now_ra = PRIVATE_DATA->positionRA, now_dec = PRIVATE_DATA->positionDec;
++		if (indigo_gc_distance(now_ra, now_dec, ra, dec) < indigo_gc_distance(now_ra, now_dec, old_ra, old_dec) || indigo_monotonic_time() > end) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ static bool meade_set_tracking(indigo_device *device, bool on);
+ 
+ // Sends the target of a goto or a sync with :Sr# and :Sd#. indigo_dtos_r() carries a field that
+@@ -1977,8 +2003,19 @@ static bool meade_set_slew_rate(indigo_device *device) {
  	return true;
  }
  
@@ -61,7 +83,7 @@ index cccbb04..42ea89d 100644
  	if (PRIVATE_DATA->lastMotionNS == 'n') {
  		stopped = meade_no_reply_command(device, ":Qn#");
  	} else if (PRIVATE_DATA->lastMotionNS == 's') {
-@@ -1986,11 +2008,11 @@ static bool meade_motion_dec(indigo_device *device) {
+@@ -1986,11 +2023,11 @@ static bool meade_motion_dec(indigo_device *device) {
  	}
  	if (stopped) {
  		if (MOUNT_MOTION_NORTH_ITEM->sw.value) {
@@ -77,7 +99,7 @@ index cccbb04..42ea89d 100644
  		} else {
  			PRIVATE_DATA->lastMotionNS = 0;
  		}
-@@ -2325,6 +2347,13 @@ static bool meade_home_set(indigo_device *device) {
+@@ -2325,6 +2362,13 @@ static bool meade_home_set(indigo_device *device) {
  	if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
  		return meade_no_reply_command(device, ":hS#");
  	}
@@ -91,7 +113,7 @@ index cccbb04..42ea89d 100644
  	return false;
  }
  
-@@ -2971,19 +3000,27 @@ static void meade_update_gemini_state(indigo_device *device) {
+@@ -2971,19 +3015,27 @@ static void meade_update_gemini_state(indigo_device *device) {
  
  // A StarGO has no calendar and no clock command; it keeps the local sidereal time, which
  // :X32HHMMSS# sets, and the longitude it computes the sidereal time on from.
@@ -121,7 +143,7 @@ index cccbb04..42ea89d 100644
  	indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
  	indigo_set_switch(MOUNT_PARK_PROPERTY, MOUNT_PARK_UNPARKED_ITEM, true);
  	meade_simple_reply_command(device, ":TTSFh#");
-@@ -3014,6 +3051,13 @@ static void meade_update_stargo_state(indigo_device *device) {
+@@ -3014,6 +3066,13 @@ static void meade_update_stargo_state(indigo_device *device) {
  		// Each StarGO motor has its own status digit; RA tracking also continues during DEC motion (m15).
  		PRIVATE_DATA->tracking = PRIVATE_DATA->response[1] == '1';
  	}
@@ -135,7 +157,7 @@ index cccbb04..42ea89d 100644
  	if (meade_command(device, ":X38#")) {
  		switch (PRIVATE_DATA->response[1]) {
  			case '2':
-@@ -4254,6 +4298,7 @@ static void meade_init_mount(indigo_device *device) {
+@@ -4254,6 +4313,7 @@ static void meade_init_mount(indigo_device *device) {
  	ONSTEP_ALTITUDE_LIMITS_PROPERTY->hidden = true;
  	AP_SYNC_MODE_PROPERTY->hidden = true;
  	AP_PARK_POSITION_PROPERTY->hidden = true;
@@ -143,7 +165,7 @@ index cccbb04..42ea89d 100644
  	PRIVATE_DATA->use_dst_commands = false;
  	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
  	PRIVATE_DATA->goto_issued = PRIVATE_DATA->stopping = false;
-@@ -4780,6 +4825,7 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4780,6 +4840,7 @@ static void mount_connection_handler(indigo_device *device) {
  			indigo_define_property(device, MOUNT_MODE_PROPERTY, NULL);
  			indigo_define_property(device, GEMINI_PARK_POSITION_PROPERTY, NULL);
  			indigo_define_property(device, AP_SYNC_MODE_PROPERTY, NULL);
@@ -151,7 +173,7 @@ index cccbb04..42ea89d 100644
  			indigo_define_property(device, AP_PARK_POSITION_PROPERTY, NULL);
  			indigo_define_property(device, ZWO_BUZZER_PROPERTY, NULL);
  			indigo_define_property(device, ZWO_MERIDIAN_PROPERTY, NULL);
-@@ -4834,6 +4880,7 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4834,6 +4895,7 @@ static void mount_connection_handler(indigo_device *device) {
  			MOUNT_MODE_PROPERTY,
  			GEMINI_PARK_POSITION_PROPERTY,
  			AP_SYNC_MODE_PROPERTY,
@@ -159,7 +181,7 @@ index cccbb04..42ea89d 100644
  			AP_PARK_POSITION_PROPERTY,
  			ZWO_BUZZER_PROPERTY,
  			ZWO_MERIDIAN_PROPERTY,
-@@ -4884,6 +4931,7 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4884,6 +4946,7 @@ static void mount_connection_handler(indigo_device *device) {
  		indigo_delete_property(device, MOUNT_MODE_PROPERTY, NULL);
  		indigo_delete_property(device, GEMINI_PARK_POSITION_PROPERTY, NULL);
  		indigo_delete_property(device, AP_SYNC_MODE_PROPERTY, NULL);
@@ -167,7 +189,16 @@ index cccbb04..42ea89d 100644
  		indigo_delete_property(device, AP_PARK_POSITION_PROPERTY, NULL);
  		indigo_delete_property(device, ZWO_BUZZER_PROPERTY, NULL);
  		indigo_delete_property(device, ZWO_MERIDIAN_PROPERTY, NULL);
-@@ -5749,6 +5797,13 @@ static indigo_result mount_attach(indigo_device *device) {
+@@ -5412,7 +5475,7 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
+ 			// The result carries the position the mount reports now, a failed readback leaves it to the next poll.
+ 			// The sync moved the reported position without a motion: the slew detection of the generic decoding
+ 			// compares the next poll with this readback, or reseeds from the next poll without one.
+-			if (!PRIVATE_DATA->meade_park_silent && meade_read_position(device)) {
++			if (!PRIVATE_DATA->meade_park_silent && (MOUNT_TYPE_STARGO_ITEM->sw.value ? stargo_read_synced_position(device, ra, dec) : meade_read_position(device))) {
+ 				PRIVATE_DATA->lastRA = PRIVATE_DATA->positionRA;
+ 				PRIVATE_DATA->lastDec = PRIVATE_DATA->positionDec;
+ 				PRIVATE_DATA->last_position_valid = true;
+@@ -5749,6 +5812,13 @@ static indigo_result mount_attach(indigo_device *device) {
  		indigo_init_switch_item(AP_SYNC_MODE_RCAL_ITEM, AP_SYNC_MODE_RCAL_ITEM_NAME, "Recalibrate (keeps side of pier)", true);
  		indigo_init_switch_item(AP_SYNC_MODE_SYNC_ITEM, AP_SYNC_MODE_SYNC_ITEM_NAME, "Sync (redefines side of pier)", false);
  		AP_SYNC_MODE_PROPERTY->hidden = true;
@@ -181,7 +212,7 @@ index cccbb04..42ea89d 100644
  		AP_PARK_POSITION_PROPERTY = indigo_init_switch_property(NULL, device->name, AP_PARK_POSITION_PROPERTY_NAME, MOUNT_ADVANCED_GROUP, "Park position", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 6);
  		if (AP_PARK_POSITION_PROPERTY == NULL) {
  			return INDIGO_FAILED;
-@@ -5913,6 +5968,7 @@ static indigo_result mount_enumerate_properties(indigo_device *device, indigo_cl
+@@ -5913,6 +5983,7 @@ static indigo_result mount_enumerate_properties(indigo_device *device, indigo_cl
  		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_MODE_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(GEMINI_PARK_POSITION_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(AP_SYNC_MODE_PROPERTY);
@@ -189,7 +220,7 @@ index cccbb04..42ea89d 100644
  		INDIGO_DEFINE_MATCHING_PROPERTY(AP_PARK_POSITION_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(ZWO_BUZZER_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(ZWO_MERIDIAN_PROPERTY);
-@@ -5959,6 +6015,11 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
+@@ -5959,6 +6030,11 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
  		AP_SYNC_MODE_PROPERTY->state = INDIGO_OK_STATE;
  		indigo_update_property(device, AP_SYNC_MODE_PROPERTY, NULL);
  		return INDIGO_OK;
@@ -201,7 +232,7 @@ index cccbb04..42ea89d 100644
  	} else if (indigo_property_match_changeable(AP_PARK_POSITION_PROPERTY, property)) {
  		indigo_property_copy_values(AP_PARK_POSITION_PROPERTY, property, false);
  		AP_PARK_POSITION_PROPERTY->state = INDIGO_OK_STATE;
-@@ -6091,6 +6152,7 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
+@@ -6091,6 +6167,7 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
  			indigo_save_property(device, NULL, GEMINI_STARTUP_PROPERTY);
  			indigo_save_property(device, NULL, GEMINI_PARK_POSITION_PROPERTY);
  			indigo_save_property(device, NULL, AP_SYNC_MODE_PROPERTY);
@@ -209,7 +240,7 @@ index cccbb04..42ea89d 100644
  			indigo_save_property(device, NULL, AP_PARK_POSITION_PROPERTY);
  		}
  	}
-@@ -6107,6 +6169,7 @@ static indigo_result mount_detach(indigo_device *device) {
+@@ -6107,6 +6184,7 @@ static indigo_result mount_detach(indigo_device *device) {
  	indigo_release_property(GEMINI_STARTUP_PROPERTY);
  	indigo_release_property(GEMINI_PARK_POSITION_PROPERTY);
  	indigo_release_property(AP_SYNC_MODE_PROPERTY);

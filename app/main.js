@@ -342,11 +342,10 @@ function card(now) {
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
-      acts: there && now.tracking ? work : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []),
-        ...(now.moving || now.parked || busyWords() ? [] : [[text.align.open, () => { question = { align: chosen }; draw(); }, !now.known]])],
+      acts: there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)],
     };
   }
-  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? work : [] };
+  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
   if (!now.known) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
@@ -356,6 +355,8 @@ function card(now) {
 }
 
 const work = WORK.map(id => [text[id].open, () => open(id)]);
+// Also when it is there: the last little that he has corrected by hand is worth telling.
+const alignment = (star, now) => now.moving || now.parked || busyWords() ? [] : [[text.align.open, () => { question = { align: star }; draw(); }, !now.known]];
 const daylight = () => horizon(sun(new Date()), site(), new Date()).altitude > 0;
 
 // "Lo segue. Sotto i 15° alle 23:40."

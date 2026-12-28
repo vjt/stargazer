@@ -14,5 +14,6 @@ RUN git init -q . \
 # A Canon without a card offered to write on it, and then the pictures were lost.
 # A StarGO that has just been switched on does not know where it looks: now it says so, and can be told that it is at its home.
 # And its arrows turn the motor, not the sky: in the west of the meridian north goes to the south. Now one can choose.
+# And after a sync it reports for a moment where it was before, which was taken for a sync that failed.
 COPY ccd_ptp.patch mount_lx200.patch /
 RUN git apply /ccd_ptp.patch /mount_lx200.patch

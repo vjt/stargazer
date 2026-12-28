@@ -595,6 +595,8 @@ async def here(i, b):
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 40)
     star = at()
     assert f"✕ (o A): {name} è al centro." in await b.words(), await b.words()
+    assert "È già qui" in await b.words(), "it is there, and the last little cannot be told on the page"
+    await b.picture("app-65-there")
     await b.press("Sposta")
     await b.until(f"document.querySelector('.verdict').innerText.includes({name + ' è al centro.'!r})", 3)
     await b.picture("app-64-here")

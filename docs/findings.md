@@ -255,6 +255,9 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - **`:Mn#` and `:Ms#` turn the motor, not the sky.** MEASURED on the mount, `:Mn#` for some seconds: with the telescope in the east of the meridian (`:X39#` `PE#`) the declination grew from 70.6 to 88.2 degrees; in the west (`PW#`) it fell from
   89.2 to 82.8. Going over the pole changes the side, and so the way. East and west need nothing. Our patch adds a switch, `X_STARGO_ARROWS`: `MOTOR`, as it was, or `SKY`: it asks for the side when a movement begins from rest and gives the order
   that fits. A movement that goes over the pole goes on as it began, also when it is given a new speed. Tried on a simulated StarGO that turns its motor like the real one. Measured in the northern hemisphere only.
+- **A sync that was done looked like one that failed.** MEASURED on the real one (its bytes, with the log of INDIGO at `DEBUG`): it answers `:CM#` with `0` after 13 ms, still reports the old position 0.16 s later, and the new one 0.7 s
+  after the answer. The driver read it at once, and the agent found it farther than its 0.25 degrees from the star: "Mount did not reach the target", "Sync failed". Nearer than that it passed, so it failed only now and then. The driver now reads until
+  the position is nearer to the star than to where it was, for 2 s at most. The simulated StarGO keeps the old position for 0.5 s like the real one: the old driver fails with it every time.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 
