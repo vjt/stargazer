@@ -75,8 +75,11 @@ async def begin(b, **how):
 
 
 async def says(b, words, seconds):
-    await b.until(f"document.querySelector('.verdict')?.innerText.includes({words!r})", seconds)
-    return (await b.js("document.querySelector('.verdict').innerText")).replace("\n", " / ")
+    broken = "Il giro si è interrotto"
+    await b.until(f"[{words!r}, {broken!r}].some(w => document.querySelector('.verdict')?.innerText.includes(w))", seconds)
+    said = (await b.js("document.querySelector('.verdict').innerText")).replace("\n", " / ")
+    assert words in said, said
+    return said
 
 
 async def ready(i):

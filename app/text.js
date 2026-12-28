@@ -134,10 +134,10 @@ export const text = {
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
     last: 'Ultimo movimento',
-    ended: ({ by, seconds }) => `${number(seconds, 1)} s. ` + ({
+    ended: ({ by, why, seconds }) => `${number(seconds, 1)} s. ` + ({
       pad: 'Finito perché il pad dice che hai lasciato.', finger: 'Finito perché hai alzato il dito.', STOP: 'Finito con lo STOP.', done: 'Finito da sé, al suo posto.',
       blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
-      line: 'Finito perché è mancato il contatto col telescopio.', no: 'Finito perché da lì non poteva muoversi.', mount: 'Finito dal telescopio, non da qui.',
+      line: 'Finito perché è mancato il contatto col telescopio.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
     parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',

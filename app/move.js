@@ -26,7 +26,7 @@ export function moving(app, no) {
   const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
   let held = {}, pace = null, beat = null;  // what moves: { property: item }
   let taken = new Set();                    // of these INDIGO has said that they move
-  let began = 0, last = null;               // the last movement: { by, seconds }, who ended it and how long it was. The menu shows it
+  let began = 0, last = null;               // the last movement: { by, why, seconds }, who ended it and how long it was. The menu shows it
   let alone = false;                        // it turns for the page of the pole: no finger holds it, so none that goes up ends it
 
   const brake = seconds => indigo.tell(order(BRAKE, 'BRAKE', { SECONDS: seconds }));
@@ -60,7 +60,7 @@ export function moving(app, no) {
 
   function ended(want, by) {
     if (!Object.keys(held).length && Object.keys(want).length) began = performance.now();
-    if (Object.keys(held).length && !Object.keys(want).length) last = { by, seconds: (performance.now() - began) / 1000 };
+    if (Object.keys(held).length && !Object.keys(want).length) last = { by, why: by === 'no' && no(), seconds: (performance.now() - began) / 1000 };
   }
 
   function rest() {
