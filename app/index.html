@@ -2,7 +2,9 @@
 <html lang="it" style="background:#000">
 <meta charset="utf-8">
 <title>Stargazer</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Not viewport-fit=cover: with it iOS 26 lays its blurred glass over the top of the page, and over our first line. Without it the page begins
+     below the clock, and iOS fills what is above with the colour of the header (WebKit, _shouldHideTopScrollPocket). -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
