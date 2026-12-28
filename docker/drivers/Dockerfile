@@ -13,6 +13,6 @@ RUN git init -q . \
  && git -c remote.origin.url=https://github.com/indigo-astronomy/indigo.git -c remote.origin.promisor=true checkout -q FETCH_HEAD
 # A Canon without a card offered to write on it, and then the pictures were lost.
 # A StarGO that has just been switched on does not know where it looks: now it says so, and can be told that it is at its home.
-# And its arrows turned the motor, not the sky: in the west of the meridian north went to the south.
+# And its arrows turn the motor, not the sky: in the west of the meridian north goes to the south. Now one can choose.
 COPY ccd_ptp.patch mount_lx200.patch /
 RUN git apply /ccd_ptp.patch /mount_lx200.patch

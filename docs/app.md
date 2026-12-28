@@ -53,6 +53,10 @@ the further it leans; the second button (B, or the circle) is STOP, and after a 
 Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a made-up one. Two things of the iPhone, READ in WebKit and seen on it: it listens to the controller only for a page that keeps asking, and gives it only to a page that has been touched
 since one came back to it. The second cannot be asked for: the page says "Tocca qui".
 
+**North and south of a StarGO.** Its motor turns the same way for the same arrow, so on one side of the meridian north goes to the south (`docs/findings.md`). Two hands want two things: next to the mount, or at the eyepiece, which turns with the tube, the same
+arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
+Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
+
 **A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
 it asks once, because a wrong answer sends every later goto to a wrong place.

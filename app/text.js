@@ -128,6 +128,7 @@ export const text = {
     pad: 'Col pad: la levetta muove, più la inclini più va forte. Anche la croce, con L1 che rallenta e R1 che accelera. Cerchio (o B) è lo STOP.',
     speed: 'Velocità, da pianissimo a tutta', now: (n, all) => `Velocità ${n} di ${all}`,
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
+    arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
     parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',

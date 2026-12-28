@@ -7,7 +7,7 @@ import { BRAKE, MOUNT, order } from './indigo.js';
 import { button, h, put } from './parts.js';
 import { text } from './text.js';
 
-const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC';
+const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS';
 const WAYS = { north: { [DEC]: 'NORTH' }, south: { [DEC]: 'SOUTH' }, east: { [RA]: 'EAST' }, west: { [RA]: 'WEST' } };
 const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
@@ -20,6 +20,10 @@ export function moving(app, no) {
   const { indigo } = app;
   const speeds = () => indigo.mirror.state('BRAKE', BRAKE) ? SPEEDS : SPEEDS.slice(0, 2);
   const speed = () => speeds().includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
+  // A StarGO turns its motor always the same way for the same arrow, so past the pole its north goes south: the hand on the mount
+  // wants that, the eye on the map does not. Our driver of it does either; of another mount INDIGO says north and means it.
+  const choice = () => 'SKY' in indigo.mirror.items(ARROWS), arrows = () => app.saved.arrows === 'SKY' ? 'SKY' : 'MOTOR';
+  const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
   let held = {}, pace = null, beat = null;  // what moves: { property: item }
   let taken = new Set();                    // of these INDIGO has said that they move
 
@@ -33,6 +37,7 @@ export function moving(app, no) {
     if (moves.length) {
       brake(STILL);  // before the order that moves
       beat ??= setInterval(brake, AGAIN, STILL);
+      if (choice() && !indigo.mirror.value(ARROWS, arrows())) indigo.change(ARROWS, { [arrows()]: true });
       if (faster) indigo.change('MOUNT_SLEW_RATE', { [pace = at]: true });
     }
     for (const name of ends) end(name, had[name]);
@@ -131,12 +136,15 @@ export function moving(app, no) {
         put(words, [why, app.where(), pad], () => [h('h1', {}, why || text.move.hold), h('p', {}, app.where()), pad && h('p', {}, text.move.pad)]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, pad.children[n]])) {
           e.disabled = Boolean(why);
+          const name = text.move[!turned() ? way : { north: 'south', south: 'north' }[way] || way];
+          if (e.textContent !== name) e.textContent = name;
           e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));
         }
-        put(sets, [speed(), speeds(), app.mount().tracking], () => [
+        put(sets, [speed(), speeds(), app.mount().tracking, choice() && arrows()], () => [
           h('section', {}, h('h2', {}, text.move.speed), h('div', {}, ...speeds().map((s, n) => button(n + 1, () => app.save({ speed: s }), s === speed() ? 'chosen' : '')))),
           h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
             () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === app.mount().tracking ? 'chosen' : '')))),
+          choice() && h('section', {}, h('h2', {}, text.move.arrows), h('div', {}, ...['MOTOR', 'SKY'].map(a => button(text.move[a], () => app.save({ arrows: a }), a === arrows() ? 'chosen' : '')))),
         ]);
       },
     },
