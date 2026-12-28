@@ -68,7 +68,7 @@ learned. While the mount moves, is parked, guides or takes pictures it only says
 
 **The park.** Into it and out of it the app asks once, always. Out of it the mount is told that it stands at its home (`MOUNT_HOME_SET`: the pole, with the weights down), so it counts again from there,
 whatever it believed before, and it stands still (the simulated mount begins to follow the stars as soon as it is out); that is why the question is about where the telescope is, and not "are you sure". Parked, the card has no "Vai": the agent leaves the park by itself before a goto, and nobody would have been
-asked. On the way to the park there are no degrees left to read: a StarGO does not say where it parks, and its target is still the last star. `app_walk.py park` tries it.
+asked. On the way to the park there are no degrees left to read: a StarGO does not say where it parks, and its target is still the last star. `app_walk.py park` tries it. A StarGO that has just been switched on says that it is parked *and* does not know where it looks (MEASURED). Then the second counts: the app asks "Dove guarda?". The home takes it out of the park by itself (MEASURED); before a star, and before "Salta", the app orders the way out, and nothing follows the stars until he asks.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
@@ -136,6 +136,9 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 
 **The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
 not the way to it, and not where it will be in two hours.
+
+**Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no
+name, because something else than this page chose it, is called by its coordinates.
 
 **The sky** is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine) (AGPL-3.0) at commit e7ed3c8, compiled to WebAssembly in docker in 45 seconds, with
 the small changes in `docker/sky/engine.patch`. Of its own look nothing is left. It draws in a worker, so a slow frame cannot hold the page. At night WebGL writes only the
