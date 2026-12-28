@@ -108,6 +108,7 @@ export const text = {
   // moving by hand
   move: {
     open: 'Sposta', hold: 'Tieni premuta una freccia', north: 'Nord', south: 'Sud', east: 'Est', west: 'Ovest',
+    pad: 'Col pad: la croce muove, L1 e R1 cambiano velocità, cerchio (o B) è lo STOP.',
     speed: 'Velocità', GUIDE: 'Pianissimo', CENTERING: 'Piano',
     parked: 'È parcheggiato: prima mandalo da qualche parte', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',

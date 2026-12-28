@@ -46,6 +46,8 @@ An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first
 **By hand.** An arrow moves the telescope as long as a finger is on it. The finger that goes up, another page, a phone that is put away: each of them ends it, and if the mount does not say within a second that it stands
 still, the page sends the STOP of the movement. Only the two slow speeds are there, because of the one end that the page cannot give: when the WiFi is lost INDIGO stops the mount after 6 or 7 seconds. The arrows are off
 when the telescope is parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
+A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) presses the same arrows with its cross while they are on the page, with the same limits; its second button (B, or the circle) is STOP on every page. A
+controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it. Tried with a made-up controller only.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
