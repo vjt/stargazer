@@ -78,5 +78,15 @@ echo "off: asked $(press -I), another page $(press -X POST -H 'Origin: http://ex
 [ ! -e /tmp/told ]
 echo "off: pressed $(press -X POST -H 'Origin: http://localhost'), told: $(sleep 1; cat /tmp/told)"
 [ "$(cat /tmp/told)" = poweroff ]
+
+# The time of the phone. A machine whose clock a time server has set keeps it.
+printf '#!/bin/sh\necho "date $@" >> /tmp/told\n' > /tmp/stub/date; printf '#!/bin/sh\ncat /tmp/ntp\n' > /tmp/stub/timedatectl; chmod +x /tmp/stub/*
+systemd-socket-activate -l /run/stargazer-clock.sock --accept --inetd -E PATH=/tmp/stub:$PATH /usr/lib/stargazer/clock >/tmp/clock.log 2>&1 &
+sleep 1; chown www-data /run/stargazer-clock.sock
+tell() { ask -o /dev/null -w '%{http_code} ' -X POST -H "Origin: $1" -H "X-Time: $2" http://localhost/clock; }
+echo no > /tmp/ntp; : > /tmp/told
+set -- "$(tell http://example.org 1798466400.123)" "$(tell http://localhost 1798466400.123)" "$(tell http://localhost '1798466400; reboot')" "$(tell http://localhost '')" "$(echo yes > /tmp/ntp; tell http://localhost 1798466400.123)"
+echo "clock: another page, good, bad, none, already set: $*, told: $(cat /tmp/told)"
+[ "$(echo $*)" = "403 204 400 400 409" ]; [ "$(cat /tmp/told)" = "date -s @1798466400.123" ]
 test -s /usr/share/doc/stargazer/INDIGO-LICENSE.md
 IN

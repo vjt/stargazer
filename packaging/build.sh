@@ -16,9 +16,7 @@ esac
 FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
     lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so
-    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so"
-# Ours, from drivers/, compiled in a container against the INDIGO of that package.
-DRIVERS=ccd_qhy5l
+    lib/indigo_mount_lx200.so"
 # What two QHY cameras are given by udev each time they are plugged in: without it they are not cameras yet.
 FIRMWARE="QHY5II.HEX POLEMASTER.HEX"
 
@@ -37,12 +35,14 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/indigo/bin" "$root/usr/lib/stargazer/indigo/lib"
 dpkg-deb -x "$deb" "$work/indigo"
 for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
+# Compiled here, against the INDIGO of that package: its driver of the Canon with a patch (docker/drivers), and ours.
 docker build -q -t stargazer-drivers docker/drivers >/dev/null
-for d in $DRIVERS; do
-    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers/$d:/driver:ro" -v "$work/indigo/usr:/indigo:ro" -v "$root/usr/lib/stargazer/indigo/lib:/out" -w /driver stargazer-drivers \
-        $TRIPLET-gcc -std=gnu11 -O2 -s -fPIC -shared -Wall -Wno-unknown-pragmas -Werror -DINDIGO_LINUX -I/indigo/include -I/indigo/include/indigo \
-        "indigo_$d.c" -o "/out/indigo_$d.so" -L/indigo/lib -lindigo -lusb-1.0 -lm -Wl,--allow-shlib-undefined
-done
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers:/drivers/ours:ro" -v "$work/indigo/usr:/indigo:ro" -v "$root/usr/lib/stargazer/indigo/lib:/out" stargazer-drivers sh -euc '
+    for d in indigo_drivers/* ours/*; do
+        case $d in ours/*) warnings="-Wall -Wno-unknown-pragmas -Werror" ;; *) warnings=-w ;; esac
+        '$TRIPLET'-gcc -std=gnu11 -O2 -s -fPIC -shared $warnings -DINDIGO_LINUX -I/indigo/include -I/indigo/include/indigo \
+            $(ls $d/*.c | grep -v _main.c) -o /out/indigo_$(basename $d).so -L/indigo/lib -lindigo -lusb-1.0 -lm -Wl,--allow-shlib-undefined
+    done'
 cp -r packaging/files/. "$root/"
 mkdir -p "$root/usr/lib/firmware/qhy"
 for f in $FIRMWARE; do cp "$work/indigo/lib/firmware/qhy/$f" "$root/usr/lib/firmware/qhy/$f"; done
@@ -52,7 +52,7 @@ sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBI
 echo "$VERSION" > "$root/usr/share/stargazer/VERSION"
 chmod -R u=rwX,go=rX "$root"
 chmod 755 "$root/usr/lib/stargazer/indigo/bin/indigo_server"
-chmod 755 "$root/usr/lib/stargazer/wifi-setup" "$root/usr/lib/stargazer/wifi-look-home" "$root/usr/lib/stargazer/web-setup" "$root/usr/lib/stargazer/off"
+chmod 755 "$root/usr/lib/stargazer/wifi-setup" "$root/usr/lib/stargazer/wifi-look-home" "$root/usr/lib/stargazer/web-setup" "$root/usr/lib/stargazer/off" "$root/usr/lib/stargazer/clock"
 for f in postinst prerm postrm; do chmod 755 "$root/DEBIAN/$f"; done
 find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 dpkg-deb --root-owner-group -Zxz -b "$root" "dist/stargazer_${VERSION}_$ARCH.deb"

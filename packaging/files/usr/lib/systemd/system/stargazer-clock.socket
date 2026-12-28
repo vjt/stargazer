@@ -1,0 +1,12 @@
+[Unit]
+Description=The time of the phone, for the clock of this machine
+
+[Socket]
+ListenStream=/run/stargazer-clock.sock
+# nginx, and nobody else.
+SocketUser=www-data
+SocketMode=0600
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

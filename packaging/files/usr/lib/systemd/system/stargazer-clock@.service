@@ -1,0 +1,7 @@
+[Unit]
+Description=Sets the clock of this machine to the time of the phone
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/stargazer/clock
+StandardInput=socket

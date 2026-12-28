@@ -1,0 +1,54 @@
+--- a/indigo_drivers/ccd_ptp/indigo_ptp_canon.h
++++ b/indigo_drivers/ccd_ptp/indigo_ptp_canon.h
+@@ -346,6 +346,7 @@
+ 	uint64_t storage_sizes[2];
+ 	uint64_t storage_availables[2];
+ 	bool use_ram;
++	bool no_card;
+ } canon_private_data;
+ 
+ extern char *ptp_operation_canon_code_label(uint16_t code);
+--- a/indigo_drivers/ccd_ptp/indigo_ptp_canon.c
++++ b/indigo_drivers/ccd_ptp/indigo_ptp_canon.c
+@@ -830,6 +830,15 @@
+ 	return source;
+ }
+ 
++// Without a card the EOS 6D still offers the destinations that need one, and accepts them: the driver would then wait for an object
++// that is never added, and the picture is lost.
++static void canon_limit_destinations(indigo_device *device, ptp_property *property) {
++	if (CANON_PRIVATE_DATA->no_card && property->count > 0) {
++		property->count = 1;
++		property->value.sw.values[0] = 4;
++	}
++}
++
+ static void ptp_canon_get_event(indigo_device *device) {
+ 	void *events_buffer = NULL;
+ 	uint32_t max_size;
+@@ -1222,6 +1231,9 @@
+ 								INDIGO_DRIVER_DEBUG(DRIVER_NAME, "Unsupported type %04x", type);
+ 							}
+ 						}
++						if (code == ptp_property_canon_CaptureDestination) {
++							canon_limit_destinations(device, property);
++						}
+ 					} else if (property->count > 0) {
+ 						property->count = -1;
+ 					} else {
+@@ -1668,6 +1680,7 @@
+ 			// no space
+ 			INDIGO_DRIVER_DEBUG(DRIVER_NAME, "There is no space left on the storage.");
+ 			CANON_PRIVATE_DATA->use_ram = true;
++			CANON_PRIVATE_DATA->no_card = true;
+ 		}
+ 	}
+ 	if (buffer) {
+@@ -1685,6 +1698,7 @@
+ 		}
+ 		uint64_t selected = 4;
+ 		if (destination && destination->count > 0) {
++			canon_limit_destinations(device, destination);
+ 			selected = destination->value.sw.values[0];
+ 			for (int i = 0; i < destination->count; i++) {
+ 				if (destination->value.sw.values[i] == 2) {

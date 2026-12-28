@@ -1,5 +1,16 @@
-# The compilers for our INDIGO drivers, for both processors. packaging/build.sh builds and uses it.
+# The compilers for the INDIGO drivers that packaging/build.sh makes, for both processors, and the source of the one that is not ours.
 FROM debian:trixie-slim
 RUN dpkg --add-architecture armhf && dpkg --add-architecture arm64 && apt-get -qq update \
  && apt-get -qq install -y --no-install-recommends binutils gcc-arm-linux-gnueabihf gcc-aarch64-linux-gnu \
-    libc6-dev:armhf libc6-dev:arm64 libusb-1.0-0-dev:armhf libusb-1.0-0-dev:arm64
+    libc6-dev:armhf libc6-dev:arm64 libusb-1.0-0-dev:armhf libusb-1.0-0-dev:arm64 ca-certificates git
+
+# INDIGO 3.0-12. git checks the content against the commit's own hash.
+ARG COMMIT=85730cbd58c90c62eff2712761515ba3e3a56e49
+WORKDIR /drivers
+RUN git init -q . \
+ && git sparse-checkout set --no-cone /indigo_drivers/ccd_ptp/ \
+ && git fetch -q --depth 1 --filter=blob:none https://github.com/indigo-astronomy/indigo.git "$COMMIT" \
+ && git -c remote.origin.url=https://github.com/indigo-astronomy/indigo.git -c remote.origin.promisor=true checkout -q FETCH_HEAD
+# A Canon without a card offered to write on it, and then the pictures were lost.
+COPY ccd_ptp.patch /
+RUN git apply /ccd_ptp.patch
