@@ -16,7 +16,9 @@ esac
 FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
     lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so
-    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so"
+    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so lib/indigo_ccd_qhy2.so lib/libqhyccd.so"
+# What two QHY cameras are given by udev each time they are plugged in: without it they are not cameras yet.
+FIRMWARE="QHY5II.HEX POLEMASTER.HEX"
 
 [ -d app/sky ] || { echo "app/sky is not there: ./stargazer sky" >&2; exit 1; }
 [ -z "$(git status --porcelain -- app packaging)" ] || { echo "app or packaging has changes that are not committed" >&2; exit 1; }
@@ -34,6 +36,8 @@ root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/i
 dpkg-deb -x "$deb" "$work/indigo"
 for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
 cp -r packaging/files/. "$root/"
+mkdir -p "$root/usr/lib/firmware/qhy"
+for f in $FIRMWARE; do cp "$work/indigo/lib/firmware/qhy/$f" "$root/usr/lib/firmware/qhy/$f"; done
 cp -r app "$root/usr/share/stargazer/"
 cp -r packaging/DEBIAN "$root/"
 sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBIAN/control"

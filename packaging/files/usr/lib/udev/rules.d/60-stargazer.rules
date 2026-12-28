@@ -1,3 +1,7 @@
 # The cameras that INDIGO opens by itself, without a driver of the kernel.
 # Canon
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="04a9", GROUP="stargazer", MODE="0660"
+# QHY. A QHY5-II and a PoleMaster start without firmware, under another number: it is loaded here, and they come back as cameras.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1618", GROUP="stargazer", MODE="0660"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1618", ATTR{idProduct}=="0920", RUN+="/sbin/fxload -t fx2 -I /usr/lib/firmware/qhy/QHY5II.HEX -D $devnode"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1618", ATTR{idProduct}=="0940", RUN+="/sbin/fxload -t fx2lp -I /usr/lib/firmware/qhy/POLEMASTER.HEX -D $devnode"

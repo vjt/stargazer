@@ -6,7 +6,7 @@ systemd-sysusers stargazer.conf
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload
 /usr/lib/systemd/systemd-modules-load stargazer.conf
-udevadm control --reload && udevadm trigger --action=change --subsystem-match=usb
+udevadm control --reload && udevadm trigger --action=add --subsystem-match=usb && udevadm settle
 systemctl enable --quiet stargazer-indigo.service nginx.service stargazer-wifi@wlan0.service stargazer-wifi@wlanusb.service stargazer-look-home.timer stargazer-off.socket
 systemctl restart stargazer-indigo.service nginx.service stargazer-off.socket
 # The WiFi changes at the next start of the machine: whoever installs this may be on it.
