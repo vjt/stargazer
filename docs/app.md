@@ -26,6 +26,11 @@ stay on the server. What still moves, follows or guides after five seconds is an
 STOP never asks. "Basta guidare" and "Basta foto" end one thing only, are on their own pages, and look like any other button.
 It is an outline when nothing moves and full when something moves, or when nobody knows. The menu says how long the last one took, on that phone.
 
+**Off.** "Spegni" is in the other page, only where the machine has a door for it: `/off` answers 204 in the package, the simulators have none. It asks once, then sends what STOP sends and waits: a mount that
+still moves keeps the machine on, because afterwards nobody could stop it; a camera that does not answer does not. Then a POST: nginx passes it to a socket of systemd that only nginx may open, `sync` writes the
+last picture, the answer comes, the machine goes. INDIGO needs no rights for it. The page counts 20 seconds and says that the current may be cut. MEASURED on the Orange Pi PC Plus: the kernel of the next start
+begins 18.5 s after the order to restart, and U-Boot is in that number. Pulling the current without all this is mostly harmless too (ext4), but for the picture that is being written.
+
 **The keys** of the search are ours, laid out as on every phone: the phone's own are white, and they cover STOP. They are 36 points wide.
 
 **Back to the telescope.** "Telescopio" is one movement of 0.7 seconds. A new position that comes in the middle waits for its end: it used to cut it short with a jump

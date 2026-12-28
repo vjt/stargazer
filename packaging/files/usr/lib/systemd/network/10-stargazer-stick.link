@@ -1,0 +1,6 @@
+# A WiFi stick, if there is one. The names count: stargazer-wifi@.service is there for these two.
+[Match]
+Type=wlan
+Property=ID_BUS=usb
+[Link]
+Name=wlanusb

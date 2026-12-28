@@ -1,0 +1,7 @@
+[Unit]
+Description=Switches this machine off, because the app asked for it
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/stargazer/off
+StandardInput=socket

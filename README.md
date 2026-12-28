@@ -48,7 +48,7 @@ and sees no device until the drivers of the real ones are in the package. The sa
 |---|---|
 | `/etc/stargazer/indigo.conf` | the drivers that INDIGO loads; as it comes, the simulators |
 | `/etc/stargazer/web/*.conf` | lines for nginx's `server`: `listen 443 ssl sndbuf=64k` and the certificate; as it comes, only http |
-| `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start |
+| `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later |
 | `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
 
 A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
@@ -116,10 +116,11 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/fingers.py` | taps on INDIGO's own pages, and what the mount does |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
+| `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 
-The last seven need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+The last eight need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
 `node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions,
 the past of the graph against a log of INDIGO, and the movement of the stars on pictures made there.

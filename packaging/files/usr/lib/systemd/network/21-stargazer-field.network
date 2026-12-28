@@ -1,6 +1,6 @@
 # Away: our own network. The phone gets an address and our DNS, which knows the names in /etc/hosts.
 [Match]
-Name=wlan0
+Name=wlan0 wlanusb
 WLANInterfaceType=ap
 [Link]
 RequiredForOnline=no

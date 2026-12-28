@@ -1,0 +1,5 @@
+# The radio of the board. It is used when there is no stick.
+[Match]
+Type=wlan
+[Link]
+Name=wlan0

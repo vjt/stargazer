@@ -1,8 +1,8 @@
 #!/bin/bash
-# Turns /etc/stargazer/wifi.conf into the configuration of wpa_supplicant, before each start.
+# wifi-setup <radio> [conf out]   turns /etc/stargazer/wifi.conf into the configuration of wpa_supplicant, before each start.
 # With ap_scan=1 wpa_supplicant looks for the home network and starts the mode=2 one, our own, when it does not find it.
 set -euo pipefail
-conf=${1:-/etc/stargazer/wifi.conf}; out=${2:-/run/stargazer-wifi.conf}
+radio=$1; conf=${2:-/etc/stargazer/wifi.conf}; out=${3:-/run/stargazer-wifi-$radio.conf}
 declare -A v=([FIELD_SSID]=Stargazer [FIELD_CHANNEL]=6)
 while IFS= read -r l || [ -n "$l" ]; do
 	l=${l%$'\r'}
@@ -24,4 +24,4 @@ umask 077
 	printf 'network={\n\tssid=%s\n\tmode=2\n\tfrequency=%d\n\tkey_mgmt=WPA-PSK\n\tproto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tpsk="%s"\n}\n' \
 		"$(hex "${v[FIELD_SSID]}")" $((2407 + 5 * v[FIELD_CHANNEL])) "${v[FIELD_PSK]}"
 } > "$out"
-if [ -n "${v[MAC]:-}" ] && [ -z "${1:-}" ]; then ip link set wlan0 down; ip link set wlan0 address "${v[MAC]}"; fi
+if [ -n "${v[MAC]:-}" ] && [ -z "${2:-}" ]; then ip link set "$radio" down; ip link set "$radio" address "${v[MAC]}"; fi

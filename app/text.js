@@ -158,6 +158,19 @@ export const text = {
     clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
   },
 
+  // switching the machine on the telescope off
+  off: {
+    name: 'Corrente', before: 'Prima di staccarla, spegni.', open: 'Spegni',
+    ask: 'Spengo tutto?', askText: 'Si fermano telescopio, guida e foto.',
+    lose: (n, all) => `La foto ${number(n)} di ${number(all)} finisce qui.`,
+    place: 'Il telescopio resta puntato dov’è. Se lo vuoi a posto, prima parcheggialo.',
+    yes: 'Spegni', stay: 'Annulla',
+    going: 'Si spegne', wait: 'Non staccare ancora la corrente.',
+    done: 'Spento', doneText: 'Adesso puoi staccare la corrente. Per riaccenderlo, ridagliela.',
+    moves: 'Non lo spengo: il telescopio si muove ancora. Premi STOP.',
+    failed: 'Non si è spento. Riprova.',
+  },
+
   // the search
   hint: 'M31, Vega, Giove', erase: 'Cancella', now: 'Adesso in cielo', nothing: 'Non lo conosco.',
 

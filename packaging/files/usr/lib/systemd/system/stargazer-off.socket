@@ -1,0 +1,12 @@
+[Unit]
+Description=The button of the app that switches this machine off
+
+[Socket]
+ListenStream=/run/stargazer-off.sock
+# nginx, and nobody else.
+SocketUser=www-data
+SocketMode=0600
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

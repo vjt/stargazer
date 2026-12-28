@@ -1,0 +1,18 @@
+[Unit]
+Description=WiFi on %i: the home network when it is there, our own when it is not
+# Without this file the WiFi of the machine stays as it is.
+ConditionPathExists=/etc/stargazer/wifi.conf
+Conflicts=wpa_supplicant@%i.service
+BindsTo=sys-subsystem-net-devices-%i.device
+After=sys-subsystem-net-devices-%i.device dbus.service
+Before=network.target
+Wants=network.target
+
+[Service]
+ExecStartPre=/usr/lib/stargazer/wifi-setup %i
+ExecStart=/usr/sbin/wpa_supplicant -c/run/stargazer-wifi-%i.conf -i%i
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=sys-subsystem-net-devices-%i.device

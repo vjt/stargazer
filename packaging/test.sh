@@ -35,5 +35,15 @@ echo "WebSocket from its own page: $(hello http://localhost)"
 echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
 hello http://example.org | grep -q ' 403 '
+
+# The button that switches off. systemd-socket-activate does what stargazer-off.socket does; systemctl only writes what it was told.
+mkdir /tmp/stub; printf '#!/bin/sh\necho "$@" >> /tmp/told\n' > /tmp/stub/systemctl; chmod +x /tmp/stub/systemctl
+systemd-socket-activate -l /run/stargazer-off.sock --accept --inetd -E PATH=/tmp/stub:$PATH /usr/lib/stargazer/off >/tmp/off.log 2>&1 &
+sleep 1; chown www-data /run/stargazer-off.sock
+press() { ask -o /dev/null -w '%{http_code}' "$@" http://localhost/off; }
+echo "off: asked $(press -I), another page $(press -X POST -H 'Origin: http://example.org'), told: $(cat /tmp/told 2>/dev/null || echo nothing)"
+[ ! -e /tmp/told ]
+echo "off: pressed $(press -X POST -H 'Origin: http://localhost'), told: $(sleep 1; cat /tmp/told)"
+[ "$(cat /tmp/told)" = poweroff ]
 test -s /usr/share/doc/stargazer/INDIGO-LICENSE.md
 IN

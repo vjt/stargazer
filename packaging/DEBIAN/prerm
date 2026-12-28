@@ -1,5 +1,5 @@
 #!/bin/sh
 set -e
-[ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --quiet --now stargazer-indigo.service stargazer-look-home.timer &&
-    systemctl disable --quiet stargazer-wifi.service
+[ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --quiet --now stargazer-indigo.service stargazer-look-home.timer stargazer-off.socket &&
+    systemctl disable --quiet stargazer-wifi@wlan0.service stargazer-wifi@wlanusb.service
 exit 0

@@ -1,5 +1,6 @@
 [Unit]
 Description=Look for the home WiFi again when nobody uses ours
+ConditionPathExists=/etc/stargazer/wifi.conf
 
 [Service]
 Type=oneshot

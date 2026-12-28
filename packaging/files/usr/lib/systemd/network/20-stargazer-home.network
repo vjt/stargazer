@@ -1,6 +1,6 @@
 # At home: a client of the home network.
 [Match]
-Name=wlan0
+Name=wlan0 wlanusb
 WLANInterfaceType=station
 [Link]
 RequiredForOnline=no

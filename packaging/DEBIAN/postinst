@@ -5,6 +5,6 @@ mkdir -p /etc/stargazer/web
 systemd-sysusers stargazer.conf
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload
-systemctl enable --quiet stargazer-indigo.service nginx.service stargazer-wifi.service stargazer-look-home.timer
-systemctl restart stargazer-indigo.service nginx.service
+systemctl enable --quiet stargazer-indigo.service nginx.service stargazer-wifi@wlan0.service stargazer-wifi@wlanusb.service stargazer-look-home.timer stargazer-off.socket
+systemctl restart stargazer-indigo.service nginx.service stargazer-off.socket
 # The WiFi changes at the next start of the machine: whoever installs this may be on it.

@@ -1,0 +1,8 @@
+#!/bin/sh
+# One request from nginx, on the socket that is our stdin and stdout (stargazer-off.socket): write what waits for the
+# disks, however long that takes, answer, then switch the machine off. The app counts from the answer.
+end=$(printf '\r')
+while read -r line && [ "$line" != "$end" ]; do :; done
+sync
+printf 'HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n'
+exec systemctl poweroff

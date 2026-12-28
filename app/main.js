@@ -39,7 +39,9 @@ let chosen = null;       // the object under his eyes: { id, names, type, ra, de
 let note = '';           // what did not happen, until he does something else
 let asking = '';         // an order on its way that INDIGO has not taken yet
 let stopFailed = false;
-let question = null;     // what must be asked once before an order that ends the pictures: { yes, act }
+let question = null;     // what must be asked once: { yes, act } before an order that ends the pictures, { off } before switching off
+let canOff = false;      // the machine on the telescope has a door for it: the simulators have none
+let offAt = null;        // when it said that it switches itself off, or null
 let clock = null;        // seconds by which INDIGO's machine is ahead of this phone
 let sky = null, skyState = text.loadingSky, following = true, planets = [];
 
@@ -150,6 +152,37 @@ async function park(sure) {
   if (await free()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parking || mount().parked, 3, text.failed.park);
 }
 
+// Everything stands still, then the machine on the telescope switches itself off. Pictures and guiding that do not end in time do not keep
+// it on; a mount that still moves does, because afterwards nobody could stop it.
+const OFF = 20;  // seconds from its answer until the disks are closed: docs/app.md
+async function switchOff() {
+  question = null;
+  stopFailed = false;
+  if (indigo.live) {
+    if (!await ask(text.asking, () => indigo.stop(), () => !mount().moving && !mount().tracking, 5, text.off.moves)) return;
+    await indigo.until(() => !guide.now().running && !photos.now().busy, 5);
+  }
+  asking = text.asking;  // the answer comes when the last picture is written
+  draw();
+  const answer = await fetch('/off', { method: 'POST' }).catch(() => null);
+  asking = '';
+  if (answer?.status === 204) offAt = Date.now(); else note = text.off.failed;
+  draw();
+}
+
+function offCard(now) {
+  const left = offAt && OFF - (Date.now() - offAt) / 1000;
+  if (offAt && left <= 0 && indigo.live) {  // it is on again, or it never went
+    offAt = null;
+  } else if (offAt) {
+    return left > 0 ? { title: text.off.going, left: `${Math.ceil(left)} s`, lines: [text.off.wait] } : { title: text.off.done, lines: [text.off.doneText] };
+  }
+  if (!question?.off) return null;
+  const { running, frame, frames } = photos.now();
+  return { title: text.off.ask, lines: [text.off.askText, running && text.off.lose(frame, frames), now.connected && !now.parked && text.off.place],
+           acts: [[text.off.yes, switchOff], [text.off.stay, () => { question = null; draw(); }, true]] };
+}
+
 // ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
 
 const app = {
@@ -222,6 +255,8 @@ function alarmWords(now) {
 
 let movedLast = false;  // it was moving when we last heard of it
 function card(now) {
+  const off = offCard(now);
+  if (off) return off;
   if (!indigo.live) return { title: text.looking, lines: [movedLast ? text.lookingMoving : text.lookingText] };
   movedLast = now.moving;
   if (!now.connected) {
@@ -305,6 +340,7 @@ function hearSky(message) {
 function choose(object) {
   chosen = object;
   note = '';
+  question = null;
   sky?.({ find: object });
   open(null);
 }
@@ -403,7 +439,7 @@ const pages = {
     },
   },
   menu: {
-    what: () => [mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
+    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took],
     build: () => {
       const { connected, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
@@ -419,6 +455,7 @@ const pages = {
         row(text.clock, text.clockIs(clock)),
         took && row(text.lastStop, text.took(took)),
         row(text.light, '', choice(text.night, () => save({ day: false }), !saved.day), choice(text.day, () => save({ day: true }), saved.day)),
+        canOff && row(text.off.name, text.off.before, button(text.off.open, () => { open(null); question = { off: true }; draw(); })),
         row(text.about, h('small', {}, text.credits)));
     },
   },
@@ -456,6 +493,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { ind
 addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 
 readClock();
+fetch('/off', { method: 'HEAD', cache: 'no-store' }).then(answer => { canOff = answer.status === 204; draw(); }, () => {});
 setInterval(readClock, 60000);
 setInterval(draw, 1000);
 draw();
