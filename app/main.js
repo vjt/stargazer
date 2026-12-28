@@ -3,7 +3,7 @@
 import { Indigo } from './indigo.js';
 import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
 import { text, kind, names, called, famous } from './text.js';
-import { button, h, keys, put } from './parts.js';
+import { awake, button, h, keys, put } from './parts.js';
 import { devices } from './devices.js';
 import { guiding } from './guide.js';
 import { moving } from './move.js';
@@ -583,7 +583,7 @@ $('center').append(text.center);
 $('center').onclick = () => sky({ follow: true });
 
 // A phone that slept shows the picture that it had: say at once that it is old, and ask again on waking up.
-document.addEventListener('visibilitychange', () => { if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); } });
+document.addEventListener('visibilitychange', () => { awake(); if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); } });
 addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 
 readClock();

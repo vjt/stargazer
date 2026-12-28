@@ -30,7 +30,6 @@ export function awake(why, on) {
   if (!wanted) lock.then(l => l?.release());
   lock = wanted ? Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null) : null;
 }
-document.addEventListener('visibilitychange', () => awake());
 
 // A picture from INDIGO, as wide as the page. At night only its red is left. `marks` draws over it, in the points of the
 // picture itself; `pressed` hears a finger, in the same points. `faint`: the sky behind the stars does not matter, it may go
