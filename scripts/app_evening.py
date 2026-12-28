@@ -313,7 +313,7 @@ async def middle(i, b):
         if not i.get(G, "AGENT_START_PROCESS", "GUIDING"):
             await b.press("Guida", "#acts")
             await b.press("Guida", ".verdict")
-            await says(b, "Guida", 20)
+            await says(b, "Guida", 240)  # it learns first, when no group before this one has let it
             await i.until(lambda: stat(i, "FRAME") > 2, 20, "the guiding")
             await b.press("Foto", ".tabs")
         else:
