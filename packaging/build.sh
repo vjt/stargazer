@@ -12,10 +12,11 @@ armhf) SHA256=485f6903fd5bf3706fb1d1968a2ea43d2f94677f8c8362348bfd05548a72f231 ;
 arm64) SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71 ;;
 *) echo "no INDIGO known for $ARCH" >&2; exit 2 ;;
 esac
-# The server, its two libraries, the agents, the simulators. The drivers of the real devices come with the devices.
+# The server, its two libraries, the agents, the simulators, and the drivers of real devices that were read before (docs/findings.md).
 FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
-    lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so"
+    lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so
+    lib/indigo_mount_lx200.so lib/indigo_ccd_ptp.so"
 
 [ -d app/sky ] || { echo "app/sky is not there: ./stargazer sky" >&2; exit 1; }
 [ -z "$(git status --porcelain -- app packaging)" ] || { echo "app or packaging has changes that are not committed" >&2; exit 1; }

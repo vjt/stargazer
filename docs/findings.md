@@ -238,7 +238,7 @@ driver talks through libusb. The symbols that the two published armhf files impo
 
 **StarGO**
 
-- It is recognised by its answer to `:GVP#`, which must start with `Avalon`. The serial port has to be given: the driver looks for only two other makers by itself.
+- It is recognised by its answer to `:GVP#`, which must start with `Avalon`. The driver takes the first USB serial line that is free: with the mount as the only one, nothing has to be chosen.
 - When it connects it moves nothing: it reads the state and the guide rates, switches the ST4 port on (`:TTSFh#`), and sets the sidereal time.
 - **The StarGO has no clock.** The driver works out the sidereal time from the clock of the machine and its longitude, and sends it again every 22 seconds when no goto is running. So a wrong clock points the telescope at the wrong place,
   and a clock that is corrected later moves the sky under it. The time and the place must be right **before** the mount is connected.

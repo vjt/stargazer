@@ -1,6 +1,7 @@
 [Unit]
 Description=INDIGO, which talks to the mount and to the cameras
-After=network.target
+# The kinds of device below are looked up once, at the start: their modules must be there (modules-load.d/stargazer.conf).
+After=network.target systemd-modules-load.service
 
 [Service]
 EnvironmentFile=/etc/stargazer/indigo.conf
@@ -24,7 +25,12 @@ IPAddressAllow=localhost
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 # INDIGO's own package is not signed: it gets what it needs and nothing else.
+# Of the devices, the USB ones: serial lines for the mount, and what the rules in 60-stargazer.rules give to its group.
 DevicePolicy=closed
+DeviceAllow=char-ttyUSB rw
+DeviceAllow=char-ttyACM rw
+DeviceAllow=char-usb_device rw
+SupplementaryGroups=dialout
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
