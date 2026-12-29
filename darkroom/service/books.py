@@ -116,9 +116,9 @@ def folders(db):
 
 
 def state(db, picture, digest, new, why=None, **more):
-    """Only if the picture is still the one that was meant: its set may have changed under who worked on it."""
+    """Only if the picture is still the one that was meant: its set may have changed under who worked on it, or its raw pictures may have gone. Only `waiting` brings it back from there."""
     more |= {"state": new, "why": json.dumps(why) if why else None, "since": time.time()}
-    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ?", (*more.values(), picture, digest)).rowcount == 1
+    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ? AND (state IS NOT 'gone' OR ? = 'waiting')", (*more.values(), picture, digest, new)).rowcount == 1
 
 
 def press(db):

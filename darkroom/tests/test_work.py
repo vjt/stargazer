@@ -116,6 +116,17 @@ class Work(unittest.TestCase):
         work.run()
         self.assertEqual((os.listdir(self.tmp + "/WORK"), self.rows()[0][1]), ([], "gone"))
 
+    def test_gone_while_it_is_finished(self):
+        self.put("light", "light", 1, 2, 3)
+
+        def develop(*a):
+            shutil.rmtree(self.tmp + "/ARCHIVE/light")
+            work.run()
+            self.develop(*a)
+        with mock.patch.object(recipe, "develop", develop):
+            self.press()
+        self.assertEqual(work.db().execute("SELECT state FROM pictures").fetchone()[0], "gone")
+
     def test_another_recipe(self):
         self.put("light", "light", 1, 2, 3)
         self.press()
