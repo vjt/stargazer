@@ -91,12 +91,22 @@ test('while it goes the brake is told after each position, and only for what was
 });
 
 test('what comes too low is stopped, whoever moves it, and all are told why', () => {
-  const { keeper } = telescope({ at: { ra: 5.588, dec: -25 } });
-  const { up, all } = keeper.heard(place({ ra: 5.588, dec: -31 }, 'Busy'));
-  assert.deepEqual(names(up), ['Brake.STOP.ID,WHY']);
+  const { keeper } = telescope({ at: { ra: 5.588, dec: -16 } });
+  // From 26 degrees up, 3 at a time: at 23 it may still stand above 15, at 20 no longer.
+  assert.equal(keeper.heard(place({ ra: 5.588, dec: -19 }, 'Busy')).up, undefined);
+  const { up, all } = keeper.heard(place({ ra: 5.588, dec: -22 }, 'Busy'));
+  assert.deepEqual(names(up || []), ['Brake.STOP.ID,WHY']);
   const [stopped] = Object.values(all[0]);
   assert.equal(stopped.name, 'STOPPED');
   assert.equal(JSON.parse(stopped.items[0].value).why, 'low');
+});
+
+test('a mount that is told where it looks has not gone there', () => {
+  const { keeper } = telescope({ at: { ra: 5.588, dec: 40 } });
+  keeper.heard(say('setSwitch', MOUNT, 'AGENT_START_PROCESS', { SYNC: true }, 'Busy'));
+  assert.equal(keeper.heard(place({ ra: 5.588, dec: 0 }, 'Busy')).up, undefined, 'one more step like this would be under the horizon');
+  keeper.heard(say('setSwitch', MOUNT, 'AGENT_START_PROCESS', { SYNC: false }));
+  assert.equal(keeper.heard(place({ ra: 5.588, dec: 0 })).up, undefined);
 });
 
 test('what follows is told to the brake until it sinks, and again when the clock jumps', () => {
@@ -189,13 +199,14 @@ test('the lowest height is one for all, and stays', () => {
 });
 
 test('after INDIGO has started again it loads what was chosen, each once', () => {
-  const first = telescope(), a = phone(first.keeper, 'a');
-  give(first.keeper, a, order(MOUNT, 'FILTER_MOUNT_LIST', { 'Mount X': true }), order(GUIDER, 'FILTER_CCD_LIST', { 'Camera Y': true }), order(MOUNT, 'FILTER_RELATED_AGENT_LIST', { [GUIDER]: true }));
-  give(first.keeper, a, order(GUIDER, 'FILTER_CCD_LIST', { NONE: true }), order(IMAGER, 'FILTER_CCD_LIST', { 'Camera Z': true }));
+  const first = telescope(), a = phone(first.keeper, 'a');  // with Mount X, which is loaded already
+  for (const m of [say('defSwitch', GUIDER, 'FILTER_CCD_LIST', { NONE: false, 'Camera Y': true }), say('defSwitch', IMAGER, 'FILTER_CCD_LIST', { NONE: false, 'Camera Z': true }), say('defSwitch', MOUNT, 'FILTER_RELATED_AGENT_LIST', { [GUIDER]: true, [IMAGER]: false }),
+    say('setSwitch', IMAGER, 'FILTER_CCD_LIST', { NONE: true, 'Camera Z': false })]) first.keeper.heard(m);
+  give(first.keeper, a, order(GUIDER, 'FILTER_CCD_LIST', { NONE: true }));  // he has taken it out; Camera Z has gone away by itself
   const { keeper } = telescope({ remembered: first.saved.at(-1) });
   keeper.closed();
   keeper.opened();
   const all = [say('defSwitch', MOUNT, 'FILTER_MOUNT_LIST', { NONE: true }), say('defSwitch', MOUNT, 'FILTER_MOUNT_LIST', { NONE: true, 'Mount X': false }), say('setSwitch', MOUNT, 'FILTER_MOUNT_LIST', { NONE: true }),
-    say('defSwitch', GUIDER, 'FILTER_CCD_LIST', { NONE: true, 'Camera Y': false }), say('defSwitch', IMAGER, 'FILTER_CCD_LIST', { NONE: false, 'Camera Z': true }), say('defSwitch', MOUNT, 'FILTER_RELATED_AGENT_LIST', { [GUIDER]: false })];
-  assert.deepEqual(all.map(m => names(keeper.heard(m).up)), [[], ['Mount Agent.FILTER_MOUNT_LIST.Mount X'], [], [], [], ['Mount Agent.FILTER_RELATED_AGENT_LIST.Guider Agent']]);
+    say('defSwitch', GUIDER, 'FILTER_CCD_LIST', { NONE: true, 'Camera Y': false }), say('defSwitch', IMAGER, 'FILTER_CCD_LIST', { NONE: true, 'Camera Z': false }), say('defSwitch', MOUNT, 'FILTER_RELATED_AGENT_LIST', { [GUIDER]: false })];
+  assert.deepEqual(all.map(m => names(keeper.heard(m).up)), [[], ['Mount Agent.FILTER_MOUNT_LIST.Mount X'], [], [], ['Imager Agent.FILTER_CCD_LIST.Camera Z'], ['Mount Agent.FILTER_RELATED_AGENT_LIST.Guider Agent']]);
 });

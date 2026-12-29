@@ -25,14 +25,14 @@ const line = (from, to, steps) => Array.from({ length: steps + 1 }, (_, n) => fr
 test('a movement by hand to the horizon ends before the lowest height', () => {
   const no = run(new Watch(), line([0, 40], [0, -60], 50), night);  // 2 degrees a second, straight down
   assert.equal(no.why, 'low');
-  assert.ok(height(no.at, no.when) >= 15 && height(no.at, no.when) < 17.1, `${height(no.at, no.when)}`);
+  assert.ok(height(no.at, no.when) >= 15 && height(no.at, no.when) < 19.1 && height(no.at, no.when) - 2 >= 15, `${height(no.at, no.when)}`);
 });
 
 test('a movement to the Sun ends before it is too near', () => {
   const s = today(sun(noon), noon), no = run(new Watch(), line([-60, 0], [0, 0], 30), noon);
   assert.equal(no.why, 'sun');
   assert.ok(looks(no.at, site, no.when).away >= 20, `${looks(no.at, site, no.when).away}`);
-  assert.ok(looks(no.at, site, no.when).away < 22.1);
+  assert.ok(looks(no.at, site, no.when).away < 24.1 && looks(no.at, site, no.when).away - 2 >= 20);
   assert.ok(s);
 });
 

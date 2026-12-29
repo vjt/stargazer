@@ -153,7 +153,7 @@ export class Keeper {
       this.#save();
       return { all: [said('set', 'LIMITS', { LOWEST: this.lowest })] };
     }
-    if (CHOICES[device]?.includes(name)) this.#remember(device, name, items);
+    if (items.NONE && CHOICES[device]?.includes(name)) this.#remember(device, name, []);
     if (device !== MOUNT) return { up: [up] };
     // A target alone waits for what must be done with it. INDIGO takes one also while it drops the order for it.
     if (name === 'AGENT_MOUNT_EQUATORIAL_COORDINATES') {
@@ -209,8 +209,9 @@ export class Keeper {
     const now = mount(this.mirror), here = site(this.mirror), date = this.#date();
     const goes = this.mirror.state('AGENT_START_PROCESS') === 'Busy';
     if (!goes && this.#let?.began) this.#let = null;
+    if (goes && this.mirror.value('AGENT_START_PROCESS', 'SYNC')) return this.#watch.forget(), {};
     if (!now.at || !here) return {};  // without them nobody can judge: then only a hand moves it
-    const no = this.#watch.look({ ...now, target: goes && this.#let?.target }, here, date, this.lowest);
+    const no = this.#watch.look({ ...now, target: goes ? this.#let?.target : null }, here, date, this.lowest);
     if (no) {
       this.#let = null;
       const told = this.#stopped ? {} : this.#still(JSON.stringify(no));  // the first reason is the true one
@@ -227,20 +228,21 @@ export class Keeper {
 
   // ---- what he has chosen
 
-  #remember(agent, list, items) {
-    const key = `${agent}.${list}`, on = Object.keys(items).filter(i => items[i] && i !== 'NONE'), off = Object.keys(items).filter(i => !items[i]);
-    // Of the related agents there may be more than one.
-    const kept = list === 'FILTER_RELATED_AGENT_LIST' ? (this.#devices[key] || []).filter(i => !off.includes(i) && !on.includes(i)) : [];
-    this.#devices[key] = [...kept, ...on];
+  // What is loaded, whoever has chosen it. A device that is gone stays in here, unless he has taken it out himself.
+  #remember(agent, list, names) {
+    const key = `${agent}.${list}`;
+    if (String(this.#devices[key] || []) === String(names)) return;
+    this.#devices[key] = names;
     this.#save();
   }
 
   // Once each time that INDIGO starts, as soon as the device is there. The one that has loaded may be taken out again by him.
   #load(agent, list) {
-    const key = `${agent}.${list}`, there = this.mirror.items(list, agent);
+    const key = `${agent}.${list}`, there = this.mirror.items(list, agent), loaded = Object.keys(there).filter(name => name !== 'NONE' && there[name].value);
+    if (loaded.length && this.mirror.state(list, agent) === 'Ok') this.#remember(agent, list, loaded);
     const want = (this.#devices[key] || []).filter(name => there[name] && !this.#asked.has(`${key}.${name}`));
     want.forEach(name => this.#asked.add(`${key}.${name}`));
-    const missing = want.filter(name => !there[name].value);
+    const missing = want.filter(name => !loaded.includes(name));
     return missing.length ? [order(agent, list, Object.fromEntries(missing.map(name => [name, true])))] : [];
   }
 }
