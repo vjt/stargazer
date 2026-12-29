@@ -556,7 +556,7 @@ const pages = {
   },
   // Our own keys: the ones of the phone are white, and they cover STOP.
   search: {
-    what: () => [typed, planets.length, catalogue.length, Boolean(site()), Math.floor(Date.now() / 60000)],
+    what: () => [typed, planets.length, catalogue.length, Boolean(site()), lowest(), Math.floor(Date.now() / 60000)],
     build: () => {
       const found = site() ? find(typed) : [];
       return [
@@ -605,7 +605,7 @@ const pages = {
     },
   },
   menu: {
-    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), saved, clock === null ? null : Math.round(clock), asking, took, hand.last()],
+    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), lowest(), indigo.guarded(), saved, clock === null ? null : Math.round(clock), asking, took, hand.last()],
     build: () => {
       const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));

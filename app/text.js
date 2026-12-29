@@ -70,9 +70,9 @@ export const text = {
     target: () => 'Non so dov’è: non ci vado.',
     site: () => 'Prima dimmi dove sei.',
     sun: ({ distance, way }) => way ? `Per strada passerebbe a ${degrees(distance)} dal Sole.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
-    low: ({ altitude, lowest, way }) => way ? `Per strada scenderebbe a ${degrees(altitude)}, il minimo è ${number(lowest)}°.` : altitude < 0
+    low: ({ altitude, lowest, way }) => way ? `Per strada scenderebbe sotto i ${number(lowest)}°.` : altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
-      : `Non ci vado: è alto ${degrees(altitude)}, il minimo è ${number(lowest)}°.`,
+      : `Non ci vado: è alto ${number(Math.floor(altitude))}°, il minimo è ${number(lowest)}°.`,
     // a way that is refused has another one
     via: name => `Prima vai su ${name}: da lì si può.`, noVia: 'Prima portalo più in alto.',
     lost: () => 'Non sa dove guarda: da solo non va da nessuna parte.',

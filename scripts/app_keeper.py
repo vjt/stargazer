@@ -37,9 +37,9 @@ def follows(i):
 
 async def up_there(i, b, ra=None, dec=60.0):
     """Out of the park, high in the sky, with nothing chosen."""
-    await calm(i)
-    await i.change(K, "COMMAND", {"TAKE": True})
+    await i.change(K, "COMMAND", {"TAKE": True})  # a phone keeps it when it goes, also the one of a test before this
     await i.change(K, "LIMITS", {"LOWEST": 15.0})
+    await calm(i)
     await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
     await i.until(lambda: i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok", 5, "the way out of the park")
     await tell(i, i.get(M, "MOUNT_LST_TIME", "TIME") - 1 if ra is None else ra, dec)
@@ -78,7 +78,6 @@ async def two(i, b):
         print("STOP is his too")
         await b.press("Comanda tu", "#other")
         await b.until(f"{BAND} === ''", 2)
-        await b.press("Chiudi") if await b.js("!document.querySelector('#page').hidden") else None
         await b.press("Altro")
         await b.press("Sposta", "#page")
         await finger(b, "west")
@@ -90,6 +89,7 @@ async def two(i, b):
         await b.until(f"{BAND} === 'Comanda un altro telefono'", 2)
         await b.picture("app-keeper-lost")
         await finger(b, "west", False)
+        await b.press("Chiudi", "nav")
         await b.press("Altro")
         assert "altro telefono" in await b.js("document.querySelector('#sheet').innerText"), "the menu does not say who ended it"
     await i.change(K, "COMMAND", {"TAKE": True})
@@ -142,9 +142,9 @@ async def half(i, b):
     assert not busy(i) and not follows(i) and not i.get(M, "MOUNT_PARK", "PARKED") or i.state(M, "MOUNT_PARK") != "Ok"
     await b.picture("app-keeper-half")
     await b.press("Altro")
-    for n in range(7):
+    while i.get(K, "LIMITS", "LOWEST") > 25:
         await b.press("−", "#page")
-    await i.until(lambda: i.get(K, "LIMITS", "LOWEST") == 25, 3, "the new lowest height")
+    await b.until("document.querySelector('#sheet').innerText.includes('25°')", 3)
     await b.press("Parcheggia", "#page")
     await b.press("Sì, parcheggia", "#acts")
     await state(b, "Parcheggiato", 30)
@@ -192,7 +192,6 @@ async def dead(i, b):
             await e.until(lambda: e.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the arrow")
             await b.press("STOP", "nav")
             await e.until(lambda: not e.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the STOP")
-            await finger(b, "north", False)
             await b.until("!document.querySelector('#stop').classList.contains('sent')", 2)
             print("  the arrows and STOP work, Vai and the parking are not there")
     finally:
