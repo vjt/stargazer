@@ -1,6 +1,6 @@
 // Every word on the page, in two languages: the browser says which one.
-const number = (x, digits = 0) => x.toLocaleString(language, { maximumFractionDigits: digits });
-const time = seconds => new Date(seconds * 1000).toLocaleString(language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const number = (x, digits = 0) => x.toLocaleString(locale, { maximumFractionDigits: digits });
+const time = seconds => new Date(seconds * 1000).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const it = {
   process: 'Elabora', empty: 'Ancora niente. Metti le foto nella cartella e premi Elabora.', silent: 'Il servizio non risponde.',
@@ -9,7 +9,7 @@ const it = {
   writing: n => n === 1 ? 'Un file era ancora in copia: quando ha finito, premi di nuovo.' : `${number(n)} file erano ancora in copia: quando hanno finito, premi di nuovo.`,
   others: n => n === 1 ? 'Un file non è una foto grezza che conosco (.cr2).' : `${number(n)} file non sono foto grezze che conosco (.cr2).`,
   states: { waiting: 'In attesa', adding: 'Sommo', denoise: 'Aspetta che venga tolto il rumore', done: 'Finita', failed: 'Non riuscita', gone: 'Le sue foto grezze non ci sono più' },
-  since: s => `dalle ${time(s)}`, made: s => `Finita: ${time(s)}`, old: 'Sotto c’è ancora quella di prima.',
+  since: s => `dal ${time(s)}`, made: s => `Finita: ${time(s)}`, old: 'La foto qui sopra è ancora quella di prima.',
   why: { changed: 'i file sono cambiati mentre lavoravo: premi di nuovo quando la copia è finita', catalogue: 'Manca il catalogo delle stelle: si scarica una volta, con «catalogue» (vedi README).' },
   darks: n => n ? `${number(n)} dark` : 'senza dark', flats: n => n ? `${number(n)} flat` : 'senza flat',
   light: (seconds, focal) => `${seconds < 90 ? number(seconds) + ' s' : number(seconds / 60) + ' min'} di luce, ${number(focal)} mm`, used: (n, of) => n < of ? `, usate ${number(n)} su ${number(of)}` : '',
@@ -27,7 +27,7 @@ const en = {
   writing: n => n === 1 ? 'One file was still being copied: when it is finished, press again.' : `${number(n)} files were still being copied: when they are finished, press again.`,
   others: n => n === 1 ? 'One file is no raw picture that I know (.cr2).' : `${number(n)} files are no raw pictures that I know (.cr2).`,
   states: { waiting: 'Waiting', adding: 'Adding up', denoise: 'Waiting for the denoise', done: 'Finished', failed: 'Failed', gone: 'Its raw pictures are not here any more' },
-  since: s => `since ${time(s)}`, made: s => `Finished: ${time(s)}`, old: 'Below is still the one of before.',
+  since: s => `since ${time(s)}`, made: s => `Finished: ${time(s)}`, old: 'The picture above is still the one from before.',
   why: { changed: 'the files changed while I worked: press again when the copy is finished', catalogue: 'The star catalogue is missing: it is downloaded once, with “catalogue” (see the README).' },
   darks: n => n ? `${number(n)} darks` : 'no darks', flats: n => n ? `${number(n)} flats` : 'no flats',
   light: (seconds, focal) => `${seconds < 90 ? number(seconds) + ' s' : number(seconds / 60) + ' min'} of light, ${number(focal)} mm`, used: (n, of) => n < of ? `, ${number(n)} of ${number(of)} used` : '',
@@ -40,5 +40,6 @@ const en = {
 };
 
 export const language = navigator.language.startsWith('it') ? 'it' : 'en';
+export const locale = navigator.language.startsWith(language) ? navigator.language : language;  // how a date and a number are written: British is not American
 export const text = { it, en }[language];
 export { number };

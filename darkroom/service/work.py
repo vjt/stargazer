@@ -37,9 +37,9 @@ now = {}  # what the worker is doing, for the page
 own = threading.local()
 
 
-def say(step=None, n=0, of=0, what=""):
+def say(step=None, n=0, of=0):
     now.clear()
-    now.update(step=step, n=n, of=of, what=what) if step else None
+    now.update(step=step, n=n, of=of) if step else None
 
 
 def db():
@@ -119,7 +119,7 @@ def anywhere(p, pool, focals):
     return None
 
 
-def place(night, lights):
+def place(lights):
     """Finds the place of every light that has none. The first of each series is looked for in the whole sky, the others near their neighbours."""
     tried = decide.digest([[p.sha, hints(p)] for p in lights], None)  # who had no place is asked again only when something is different: what comes out must not depend on when the button was pressed
     hopeless = {r[0] for r in db().execute("SELECT sha FROM unplaced WHERE tried = ?", (tried,))}
@@ -132,7 +132,7 @@ def place(night, lights):
     def keep(p, at):
         nonlocal done
         done += 1
-        say("place", done, len(todo), night)
+        say("place", done, len(todo))
         p.at = at
         if at:
             books.tell(db(), p.sha, "place", "look", at)
@@ -140,7 +140,7 @@ def place(night, lights):
         else:
             db().execute("INSERT OR REPLACE INTO unplaced VALUES (?, ?)", (p.sha, tried))
 
-    say("place", 0, len(todo), night)
+    say("place", 0, len(todo))
     with ThreadPoolExecutor(CPUS) as pool:
         starts = [p for i, p in enumerate(lights) if i % 12 == 0 or (p.exposure, p.iso) != (lights[i - 1].exposure, lights[i - 1].iso) or (p.when - lights[i - 1].when).total_seconds() > 600 + p.exposure]
         for p in starts:  # one at a time, the whole machine looks for it
@@ -189,6 +189,8 @@ def plan(night, lights, store):
         if i and rows[i]["digest"] == digest and there(rows[i]):
             db().execute("UPDATE pictures SET object = ?, source = ?, state = CASE state WHEN 'gone' THEN 'done' ELSE state END WHERE id = ?", (name, source, i))
             continue
+        if i:
+            unwanted(rows[i])
         db().execute("BEGIN")
         i = i or db().execute("INSERT INTO pictures (night) VALUES (?)", (night,)).lastrowid
         db().execute("UPDATE pictures SET object = ?, source = ?, digest = ?, recipe = ? WHERE id = ?", (name, source, digest, decide.RECIPE, i))
@@ -202,9 +204,15 @@ def plan(night, lights, store):
     return aside, todo
 
 
+def unwanted(row):
+    """What waits for the denoise, of a set of files that is not the right one any more: nobody should spend a GPU on it."""
+    shutil.rmtree(f"{WORK}/{row['digest']}", ignore_errors=True)
+
+
 def gone(row):
     if row["state"] != "gone":
         books.state(db(), row["id"], row["digest"], "gone")
+        unwanted(row)
 
 
 def there(row):
@@ -261,7 +269,7 @@ def run():
         raise recipe.Failed("catalogue") from None
     say("read")
     keep = {r[0] for r in db().execute("SELECT digest FROM pictures WHERE state = 'denoise'")}
-    for d in os.listdir(WORK):  # of a machine that went off, or of a picture that is made of other files now
+    for d in os.listdir(WORK):  # of a machine that went off in the middle
         if re.fullmatch(r"[0-9a-f]{64}", d) and d not in keep:
             shutil.rmtree(f"{WORK}/{d}", ignore_errors=True)
     writing, others = books.scan(db(), ARCHIVE, say)
@@ -286,7 +294,7 @@ def run():
             gone(r)
     for night in sorted(nights, reverse=True):
         lights = nights[night]
-        place(night, lights)
+        place(lights)
         aside, todo = plan(night, lights, store)
         db().execute("INSERT OR REPLACE INTO nights VALUES (?, ?)", (night, json.dumps(aside + wrong[night])))
         for picture in todo:

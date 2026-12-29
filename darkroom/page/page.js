@@ -1,5 +1,5 @@
 // Asks the service what there is, every 2 seconds, and shows it. All words come from text.js, and nothing is put in as HTML: names come from folders.
-import { text, number, language } from './text.js';
+import { text, number, language, locale } from './text.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, more = {}, ...inside) => { const e = Object.assign(document.createElement(tag), more); e.append(...inside.filter(x => x)); return e; };
@@ -9,7 +9,7 @@ $('process').textContent = text.process;
 
 function card(p) {
   const t = p.told, why = p.why && (text.why[p.why] || p.why), base = `pictures/${p.id}/`;
-  const state = p.state === 'done' ? text.made(p.made) : text.states[p.state] + (p.state === 'gone' ? '' : ` ${text.since(p.since)}`);
+  const state = p.state === 'done' ? text.made(p.made) : text.states[p.state] + (['gone', 'failed'].includes(p.state) ? '' : ` ${text.since(p.since)}`);
   return make('article', {},
     p.made && make('a', { href: `${base}picture.jpg?${p.made}`, target: '_blank' }, make('img', { src: `${base}small.jpg?${p.made}`, alt: p.object, loading: 'lazy' })),
     make('div', {},
@@ -25,7 +25,7 @@ function card(p) {
 }
 
 function night(n) {
-  const day = n.night ? new Date(`${n.night}T12:00`).toLocaleDateString(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : text.undated;
+  const day = n.night ? new Date(`${n.night}T12:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : text.undated;
   const aside = Object.entries(n.aside).map(([why, many]) => `${number(many)} ${text.aside[why]}`).join(', ');
   return make('section', {}, make('h2', {}, day), aside && line(text.left + aside + '.'), n.pictures.length > 0 && make('div', { className: 'pictures' }, ...n.pictures.map(card)));
 }
@@ -41,8 +41,8 @@ async function ask() {
     $('now').textContent = text.silent;
     return;
   }
-  const { step, n, of, what } = all.now, seen = all.seen;
-  $('now').textContent = step ? `${text.steps[step]}${of ? ` ${number(Math.min(n + 1, of))}/${number(of)}` : ''}${what ? ` (${what})` : ''}…`
+  const { step, n, of } = all.now, seen = all.seen;
+  $('now').textContent = step ? `${text.steps[step]}${of ? ` ${number(Math.min(n + 1, of))}/${number(of)}` : ''}…`
     : all.busy ? '…' : [text.idle(seen), seen?.writing && text.writing(seen.writing), seen?.others && text.others(seen.others)].filter(Boolean).join(' ');
   $('trouble').textContent = text.why[all.trouble] || all.trouble || '';
   $('trouble').hidden = !all.trouble || all.busy;

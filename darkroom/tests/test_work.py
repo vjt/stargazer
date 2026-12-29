@@ -104,6 +104,18 @@ class Work(unittest.TestCase):
         self.assertEqual(self.press(), [])
         self.assertEqual(self.rows(), [("Hercules", "done")])
 
+    def test_nobody_denoises_what_is_out_of_date(self):
+        self.put("light", "light", 1, 2, 3)
+        work.run()
+        old = os.listdir(self.tmp + "/WORK")
+        self.put("light", "light", 4)
+        work.run()
+        new = os.listdir(self.tmp + "/WORK")
+        self.assertEqual((len(old), len(new), old == new), (1, 1, False))
+        shutil.rmtree(self.tmp + "/ARCHIVE/light")
+        work.run()
+        self.assertEqual((os.listdir(self.tmp + "/WORK"), self.rows()[0][1]), ([], "gone"))
+
     def test_another_recipe(self):
         self.put("light", "light", 1, 2, 3)
         self.press()
