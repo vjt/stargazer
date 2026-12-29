@@ -17,7 +17,7 @@ $('middleword').textContent = text.middle;
 
 // ---- where it lies
 
-const size = () => p.told?.size || [3, 2];  // one that was made before there was this page does not say it
+const size = () => p.told?.size || [3, 2];  // one that was finished before there was this page does not say it
 const fit = () => Math.min(stage.clientWidth, stage.clientHeight * size()[0] / size()[1]);
 const wide = w => Math.min(Math.max(w, fit()), Math.max(fit(), size()[0] * 4 / devicePixelRatio));  // as near as 4 points of the screen for one of the picture
 const inside = (at, length, room) => length <= room ? (room - length) / 2 : Math.min(0, Math.max(room - length, at));
@@ -227,7 +227,7 @@ export function show(picture, state, again) {
   $('view').hidden = false;
   document.body.classList.add('open');
   $('name').textContent = p.object;
-  $('state').textContent = [state, p.said.published && p.state !== 'thrown' && text.published, p.said.stretch && text.his, p.made && !p.told?.stretch && p.state === 'done' && text.older].filter(Boolean).join(' ');
+  $('state').textContent = [state, p.said.published && p.state !== 'thrown' && text.published, p.said.stretch && text.his, p.made && !p.told?.size && p.state === 'done' && text.older].filter(Boolean).map(words => words.replace(/\.?$/, '.')).join(' ');
   if (fresh) {
     fingers.clear();
     box.w = 0;

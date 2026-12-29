@@ -19,7 +19,7 @@ function failed(why) {
 // What there is to say of a picture; of one that waits, for whom.
 function status(p) {
   const adding = all.nights.flatMap(n => n.pictures).find(q => q.state === 'adding');
-  if (p.state === 'done') return p.told.stretch && `${p.said.stretch || p.measured}` !== `${p.told.stretch}` ? text.states.stretch : text.made(p.made);
+  if (p.state === 'done') return p.told.size && `${p.said.stretch || p.measured}` !== `${p.told.stretch}` ? text.states.stretch : text.made(p.made);
   if (p.state === 'failed') return failed(p.why);
   if (p.state === 'waiting') return all.held.length ? text.held(all.held) : adding ? text.turn(adding.object) : text.states.waiting;
   if (p.state === 'gone') return text.states.gone;
@@ -70,7 +70,9 @@ function render() {
   }
   if (!sections.length) sections.push(same(bin ? 'nothing thrown' : 'nothing', 0, () => line(bin ? text.nothingthrown : text.empty)).element);
   const nights = $('nights');
-  if (sections.length !== nights.children.length || sections.some((s, i) => s !== nights.children[i])) nights.replaceChildren(...sections);
+  // Only a night that is another one now: to put all in again costs a layout of the whole list, 30 times as long with 300 pictures.
+  sections.forEach((s, i) => { const old = nights.children[i]; if (s !== old) sections.includes(old) || !old ? nights.insertBefore(s, old || null) : old.replaceWith(s); });
+  while (nights.children.length > sections.length) nights.lastChild.remove();
   if (picture) show(picture, status(picture), ask); else hide();
 }
 

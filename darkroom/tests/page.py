@@ -113,6 +113,11 @@ class Phone(pages.Browser):
             with open(f"{SHOTS}/{name}.jpg", "wb") as f:
                 f.write(base64.b64decode(data["data"]))
 
+    async def spent(self):
+        """Seconds that the page has had of the processor, whatever else the machine does."""
+        all = {m["name"]: m["value"] for m in (await self.call("Performance.getMetrics"))["metrics"]}
+        return {k: all[k] for k in ("ScriptDuration", "LayoutDuration", "RecalcStyleDuration")}
+
     async def fine(self, where):
         """Nothing goes over the edge, a cold finger hits every button, and nothing went wrong."""
         bad = await self.js("""[...document.querySelectorAll('button, #view *, #nights *')].filter(e => e.checkVisibility() && !e.closest('#sheet')).filter(e => {
@@ -132,6 +137,7 @@ async def walk(port, many):
         await b.js("Object.defineProperty(navigator, 'language', { get: () => 'it-IT' })")
         await b.call("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(navigator, 'language', { get: () => 'it-IT' })")
         await b.call("Page.enable")
+        await b.call("Performance.enable", timeDomain="threadTicks")
 
         await b.call("Emulation.setCPUThrottlingRate", rate=4)
         await b.call("Page.navigate", url=b.url)
@@ -140,10 +146,13 @@ async def walk(port, many):
         await b.until("[...document.querySelectorAll('article img')][0].naturalWidth")
         await b.fine("the list")
         await b.shot("list")
-        await b.js("scrollTo(0, 3000); window.stays = document.querySelectorAll('article')[20]; window.long = []; new PerformanceObserver(l => long.push(...l.getEntries().map(e => e.duration))).observe({ type: 'longtask' })")
+        await b.js("scrollTo(0, 3000); window.stays = document.querySelectorAll('article')[20]")
+        before = await b.spent()
         urllib.request.urlopen(urllib.request.Request(f"http://localhost:{port}/pictures/{many}/publish", method="POST"))
-        await b.until("[...document.querySelectorAll('article p')].some(p => p.innerText === 'Da pubblicare.')")
-        print("one picture changes: the longest work of the page", await b.js("Math.max(0, ...long)"), "ms, the others stay:", await b.js("stays === document.querySelectorAll('article')[20] && scrollY === 3000"))
+        await asyncio.sleep(4)  # the page asks every two seconds
+        spent = {k: round((v - before[k]) * 1000) for k, v in (await b.spent()).items()}
+        assert await b.js("document.querySelector('a[href=\"#%d\"]').parentNode.textContent.includes('Da pubblicare.')" % many)
+        print("one picture changes, and the page asks twice: milliseconds of the processor", spent)
         assert await b.js("stays === document.querySelectorAll('article')[20] && scrollY === 3000")
         await b.call("Emulation.setCPUThrottlingRate", rate=1)
 
