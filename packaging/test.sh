@@ -58,6 +58,10 @@ mkdir -p /var/lib/stargazer/indigo_image_cache/book; echo path > /var/lib/starga
 echo "keeper: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs); /stop $(ask -X POST -H 'X-Stop: test' http://localhost/stop -w ' %{http_code}'), another page $(code -X POST -H 'Origin: http://example.org' http://localhost/stop); /book/ $(code http://localhost/book/) $(ask http://localhost/book/2026-12-29.txt), written $(code -X PUT -d x http://localhost/book/2026-12-29.txt)"
 [ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)$(code -X POST -H 'Origin: http://example.org' http://localhost/stop)" = "204Keeper Brake Mount Agent200403" ]
 [ "$(ask http://localhost/book/2026-12-29.txt)$(code -X PUT -d x http://localhost/book/2026-12-29.txt)" = path403 ]
+# To delete is for INDIGO's files only: 404 is INDIGO's own word, 403 the gate's.
+deletes="$(code -X DELETE http://localhost/files/none) $(code -X DELETE -H 'Origin: http://example.org' http://localhost/files/none) $(code -X DELETE http://localhost/none)"
+echo "DELETE of a file that is not there, from another page, elsewhere: $deletes"
+[ "$deletes" = "404 403 403" ]
 kill $keeper; sleep 1
 echo "keeper dead: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs), /stop $(code -X POST http://localhost/stop)"
 [ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)" = "502Brake Mount Agent200" ]
