@@ -53,8 +53,9 @@ The two may arrive one after the other, the second when he has already given the
 - Each STOP has a name, the same on both ways. The brake counts the STOPs (`STOPS.COUNT`).
 - Before an order goes how many of them its sender knows (`KNOWS`). An order from before a STOP does nothing after it.
 - A STOP whose name the brake has done already does nothing *when somebody who knew of it has given an order since*. Otherwise it stops once more. A doubt always ends in a STOP.
-- **After a STOP nothing begins to move, or to follow, until somebody who knows of it gives an order for the mount.** What does is stopped again. One abort is not enough: INDIGO's agent says that it works and tells the mount only afterwards, so an abort
-  between the two ended the work of the agent while the mount went all the way. MEASURED: 40 STOPs, 0 to 6 ms after a goto or a parking; 14 did not stop the mount, or left it following. With this rule none. An order for a camera does not count: after a STOP the page puts the pictures in order by itself, and the mount may still be about to begin.
+- **After a STOP nothing begins to move, or to follow, until somebody who knows of it gives an order for the mount.** What does is stopped again, each time that the mount says something of itself: its place, the time of the stars (each second), the end of a parking. One abort is not enough: INDIGO's agent says that it works and tells the mount only afterwards, so an abort
+  between the two ended the work of the agent while the mount went all the way. MEASURED: 40 STOPs, 0 to 6 ms after a goto or a parking; 14 did not stop the mount, or left it following. To stop it again only when it *began* to move was not enough either, 9 of 80 on a busy machine: the driver says `Busy` and only then puts the order in its queue, it drops an abort while the one before
+  is at work, and while it parks it takes no "following off". With this rule none of 400. An order for a camera does not count: after a STOP the page puts the pictures in order by itself, and the mount may still be about to begin.
 - The page repeats it, under the same name, each second until the brake says that name.
 
 ## Who commands
@@ -83,7 +84,7 @@ The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at
 | a star that sinks, no phone there, lowest height 30.260 | stands at 30.261, follows no more |
 | STOP, everything alive, 5 times each: WebSocket; POST; both | answer after 8 to 21 ms; 18 to 63; 17 to 89 |
 | STOP, keeper dead; keeper hung | POST answered after 5 ms; 23 ms |
-| STOP up to 6 ms after a goto or a parking, 40 times | never lost (14 times before) |
+| STOP up to 6 ms after a goto or a parking, 400 times | never lost (14 of 40 with INDIGO's own abort); the mount stands still after 0.06 s at the latest |
 | the keeper killed in a goto | the mount stands still after 3.0 s; the phones straight on INDIGO after 0.1 s; a new goto moves for 0.00 s; the keeper is there again after 1.3 s |
 | the keeper hung in a goto (all its processes frozen) | the mount stands still after 3.1 s; straight on INDIGO after 2.1 s; a new goto moves for 0.00 s |
 | systemd with the lines of our unit (`WatchdogSec=10`), a keeper that hangs; one that is killed | killed after 10 s and there again 0.9 s later; there again after 0.9 s |

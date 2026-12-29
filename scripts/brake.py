@@ -176,7 +176,8 @@ async def twins(i, track, star, other):
 
 async def races(i, track, star, other):
     """STOP some milliseconds after an order: INDIGO's agent says that it works before it has told the mount (its own abort comes too early then)."""
-    lost = []
+    lost, late, run = [], 0, int(time.time())  # a name that the brake has heard before is the twin of an old STOP
+    stands = lambda: not follows(i) and i.state(M, "MOUNT_EQUATORIAL_COORDINATES") != "Busy"
     for name, orders in (("goto", [("AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), other))), ("AGENT_START_PROCESS", {"SLEW": True})]), ("park", [("AGENT_START_PROCESS", {"PARK": True})])):
         for n in range(20):
             if n % 10 == 0 or i.get(M, "MOUNT_PARK", "PARKED"):
@@ -189,13 +190,20 @@ async def races(i, track, star, other):
             for order in orders:
                 await i.change(M, *order)
             await asyncio.sleep(n * 0.0003)
-            sent = await i.change(B, "STOP", {"ID": f"{name}{n}"})
-            await asyncio.sleep(1)
-            if still(track, sent) > 0.6 or follows(i) or i.get(M, "MOUNT_PARK", "PARKED"):
-                lost.append(f"{name} after {n * 0.3:.1f} ms: moved {still(track, sent):.2f} s, follows {follows(i)}, parked {i.get(M, 'MOUNT_PARK', 'PARKED')} {i.state(M, 'MOUNT_PARK')}")
-                await i.change(B, "STOP", {"ID": f"{name}{n} again"})
+            sent = await i.change(B, "STOP", {"ID": f"{name}{n}-{run}"})
+            # A mount that has not heard the abort is stopped at its next look: one each second at rest, five while it goes.
+            end = sent
+            while time.monotonic() < sent + 2:
+                await asyncio.sleep(0.02)
+                if not stands():
+                    end = time.monotonic()
+            late = max(late, end - sent)
+            # The simulated mount says once in 100 times that it is parked, when it has only been stopped at once.
+            if end - sent > 1.5 or still(track, sent) > 1.5:
+                lost.append(f"{name} after {n * 0.3:.1f} ms: moved {still(track, sent):.2f} s, follows {follows(i)}, parked {i.get(M, 'MOUNT_PARK', 'PARKED')} {i.state(M, 'MOUNT_PARK')}, at dec {i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC'):.1f}")
+                await i.change(B, "STOP", {"ID": f"{name}{n}-{run} again"})
                 await asyncio.sleep(1)
-    print(f"  40 times, 0 to 6 ms after the order; it went on: {lost or 'never'}")
+    print(f"  40 times, 0 to 6 ms after the order; it went on: {lost or 'never'}; at the latest it stood still after {late:.2f} s")
     assert not lost
 
 

@@ -11,7 +11,8 @@
 //
 // After a STOP nothing may begin to move, or to follow, until somebody gives an order who knows of it: else it is stopped again. One abort is
 // not enough. INDIGO's agent says that it works, and tells the mount only then: an abort between the two ends the work of the agent, and the
-// mount goes all the way. And an order for a property that is still busy with the last one is dropped without a word.
+// mount goes all the way. And an order for a property that is still busy with the last one is dropped without a word, also an abort. So each
+// time that the mount says where it is and still goes or follows, it is stopped once more.
 //
 // The time is counted by a thread of its own, which waits for nobody else in here, on a clock that does not jump: the clock of the day
 // is set by the phone.
@@ -32,7 +33,7 @@
 
 #include "indigo_aux_brake.h"
 
-#define DRIVER_VERSION 0x03000003
+#define DRIVER_VERSION 0x03000004
 #define DEVICE "Brake"
 #define MOUNT "Mount Agent"
 #define LONGEST 2.0           // seconds by hand
@@ -74,10 +75,15 @@ static void release(void) {
 	indigo_change_switch_property(&client, MOUNT, MOUNT_MOTION_DEC_PROPERTY_NAME, 2, dec, none);
 }
 
-// The mount before all the rest. Without the second one a mount that is stopped goes on after the stars.
-static void halt(void) {
+// Without the second one a mount that is stopped goes on after the stars.
+static void stand(void) {
 	indigo_change_switch_property_1(&client, MOUNT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 	indigo_change_switch_property_1(&client, MOUNT, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true);
+}
+
+// The mount before all the rest.
+static void halt(void) {
+	stand();
 	indigo_change_switch_property_1(&client, "Guider Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 	indigo_change_switch_property_1(&client, "Imager Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
 }
@@ -136,7 +142,7 @@ static void *guard(void *unused) {
 			if (nobody || low) stop("", nobody ? "unwatched" : "sinks");
 			else if (again) {
 				INDIGO_LOG(indigo_log("%s: it moves after the STOP, and nobody has ordered it: once more", DEVICE));
-				halt();
+				stand();
 			}
 			if (tell) {
 				indigo_update_property(&device, stops, NULL);
@@ -176,7 +182,7 @@ static void look(indigo_property *property, bool gone) {
 	if (strcmp(property->device, MOUNT)) return;
 	bool busy = !gone && property->state == INDIGO_BUSY_STATE, all = gone && !*property->name;
 	pthread_mutex_lock(&mutex);
-	bool turned = turns, went = runs || parks || homes, gone_to = goes, followed = stars;
+	bool turned = turns, went = runs || parks || homes, followed = stars;
 	if (all || !strcmp(property->name, MOUNT_MOTION_RA_PROPERTY_NAME)) ra = !gone && chosen(property, NULL);
 	if (all || !strcmp(property->name, MOUNT_MOTION_DEC_PROPERTY_NAME)) dec = !gone && chosen(property, NULL);
 	if (all || !strcmp(property->name, AGENT_START_PROCESS_PROPERTY_NAME)) runs = busy && (chosen(property, AGENT_MOUNT_START_SLEW_ITEM_NAME) || chosen(property, AGENT_MOUNT_START_PARK_ITEM_NAME) || chosen(property, AGENT_MOUNT_START_HOME_ITEM_NAME));
@@ -184,9 +190,13 @@ static void look(indigo_property *property, bool gone) {
 	if (all || !strcmp(property->name, MOUNT_HOME_PROPERTY_NAME)) homes = busy;
 	if (all || !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) follows = !gone && chosen(property, MOUNT_TRACKING_ON_ITEM_NAME);
 	if (all || !strcmp(property->name, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)) goes = busy;
-	if (all || !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) stars = follows && property->state == INDIGO_OK_STATE;
+	if (all || !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) stars = follows && !busy;  // Alert: "following on" was refused, and it may follow all the same
 	turns = ra || dec;
-	if (!known && ((goes && !gone_to) || (stars && !followed))) begins = true;
+	// What the mount says by itself: the place, the time of the stars each second also when the place stays the same, the end of a parking
+	// (while it parks it takes no "following off"). MOUNT_TRACKING is also the answer to our own order: only when it begins, or it goes round and round.
+	static const char *looks[] = { MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME, MOUNT_LST_TIME_PROPERTY_NAME, MOUNT_PARK_PROPERTY_NAME };
+	for (int i = 0; i < 3; i++) if (!known && (goes || stars) && !strcmp(property->name, looks[i])) begins = true;
+	if (!known && stars && !followed) begins = true;
 	if (turns && !turned && !held) let_go = true;
 	if ((runs || parks || homes) && !went && !watched) unwatched = true;
 	if (let_go || unwatched || begins) pthread_cond_signal(&news);

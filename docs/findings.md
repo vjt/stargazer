@@ -55,7 +55,7 @@ All MEASURED on the simulator, `mount.py` and `stop_races.py`.
   have this fault, and frees an agent that is stuck this way.
 - After STOP tracking stays on.
 - **A STOP some milliseconds after an order can be lost.** MEASURED, 14 times of 40: the agent sets its process to `Busy`, and gives the mount its order from another thread after that. An `AGENT_ABORT_PROCESS` between the two ends the process, and the mount goes on to its target.
-  And an order for a property that is still `Busy` is dropped without a word: `MOUNT_TRACKING` off right after on. Eight good tries out of eight, above, did not see it. Our brake stops the mount again when it moves after a STOP ([keeper.md](keeper.md)).
+  And an order for a property that is still `Busy` is dropped without a word: `MOUNT_TRACKING` off right after on, or an abort while the one before is at work. During a parking "following off" is refused, and after an abort of it the mount follows. Eight good tries out of eight, above, did not see it. Our brake stops the mount again when it moves after a STOP ([keeper.md](keeper.md)).
 - **Setting the time was not proved**: the simulated mount has no clock property, and INDIGO as we run it takes no message for its own (`protocol.md`, "Time"). It uses the clock of the machine. Without internet
   the EAGLE CORE may start with a wrong one, and then every altitude and hour angle is wrong. Something of ours must take the time from the phone.
 
