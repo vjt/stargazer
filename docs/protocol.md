@@ -349,6 +349,48 @@ Only the one that fits the camera is needed.
 - End: `AGENT_START_PROCESS` goes to `Ok`. Stop: `AGENT_ABORT_PROCESS`, and then it is `Alert`.
 - `AGENT_PROCESS_FEATURES` `ENABLE_DITHERING` is on by default.
 
+### Dithering
+
+The imager asks the guider (`AGENT_GUIDER_DITHER` `TRIGGER`), and takes the next picture when the guider says that the star stands still again. MEASURED with `dither.py`, unless it says READ.
+
+| What | Where |
+|---|---|
+| on or off; the switch is read again after every picture | Imager Agent, `AGENT_PROCESS_FEATURES` `ENABLE_DITHERING` |
+| after how many pictures | Imager Agent, `AGENT_IMAGER_BATCH` `FRAMES_TO_SKIP_BEFORE_DITHER`: 0, as it comes, is after each one; never after the last |
+| how far at most, in points of the guide camera | Guider Agent, `AGENT_GUIDER_SETTINGS` `DITHERING_MAX_AMOUNT`: 1 as it comes, up to 15 |
+| where to | Guider Agent, `AGENT_GUIDER_DITHERING_STRATEGY`. `RANDOM`: anywhere in the square of that size around the first place. READ: `RANDOMIZED_SPIRAL`, as it comes, stays within one point the first four times, whatever the amount |
+| when the star stands still | `DITHERING_LIMIT` pictures of the guider (5 as it comes, up to 50) with an error under 1.5 times the usual one, or after `DITHERING_SETTLE_TIME_LIMIT` (60 s) in any case. **The first is not to be trusted**, see below |
+
+- On the wire it is `PHASE` 4 in `AGENT_IMAGER_STATS`, with `EXPOSURE` 0 and the picture before it already a file. `PHASE` 5 comes for a moment after it, and before every picture.
+- What it costs: `DITHERING_LIMIT` pictures of the guider, the seconds of the pulses, and sometimes some pictures more. Up to 3 points away, `STACK` 10, 0.44 points for each second of pulse:
+
+| Picture of the guider | `DITHERING_LIMIT` | One dither | How far the star still was |
+|---|---|---|---|
+| 1 s | 5, as it comes | 10 to 17 s, 12 on average | 0.03 to 2.6 points |
+| 1 s | 19 | 26 to 35 s, 30 on average | 0.01 to 0.1 |
+| 2 s | 19 | 44 to 82 s, 60 on average | 0.01 to 0.12 |
+
+- Nobody guides, or there is no guider: 0.2 s, or nothing, for each one. The series neither hangs nor fails.
+- The star is lost: each one lasts the whole 60 s, and then the series goes on. The guiding ends during one: the next picture begins 0.4 s later.
+- **INDIGO can say that the star stands still while it is on its way.** READ: with the integral part on (`STACK` over 1) an error more than five times larger than usual is left out of the numbers, and a dither is just that: then
+  INDIGO looks at the quiet pictures from before, and `DITHERING_LIMIT` is only a number of pictures to wait. MEASURED: with 5, and up to 3 points away, the next picture began while the star was still 1.3 to 2.6 points
+  from its place, in about every third dither. So the number must have room for the way: the star goes `SPEED_RA` x cos(declination) points for each second of pulse, with one pulse of at most `MAX_PULSE` after each picture.
+  With that room, 10 of 10 were within 0.12 points when the next picture began.
+- **The end of the series does not end the dither.** MEASURED: the guider went on for 41 seconds. READ: until it is done it ignores another `TRIGGER`; the imager waits 3 seconds for it and takes the next picture without a dither.
+  So the first pictures of a series that begins right then can have a star that is still on its way.
+
+### The end after the picture that is being taken
+
+`AGENT_ABORT_PROCESS` ends the exposure too. INDIGO has no order for an end after it, only for a pause: `AGENT_IMAGER_BREAKPOINT` `PRE_DELAY`, which comes after the picture is a file and after the dither.
+There it waits (`AGENT_PAUSE_PROCESS` `Busy`, `AGENT_START_PROCESS` still `Busy`) until somebody sends `AGENT_ABORT_PROCESS`; without anybody it waits for ever, and takes no more. MEASURED with `dither.py last`:
+
+- The counts are right then: `FRAME` is the number of files, `CCD_IMAGE_FILE` is `Ok`, `AGENT_START_PROCESS` `Alert`.
+- While the breakpoint is set there are no dithers. An order that comes during one is seen at its end.
+- Twice is the same as once. READ: `PAUSE_WAIT` of `AGENT_PAUSE_PROCESS` waits in the same way, but a second one takes the first back.
+- 60 series of short pictures, with the order at any moment and every third time a STOP up to 0.4 s after it: the files and the counts agreed each time, and no picture was begun after the one of the order.
+- The abort ends a series that waits within 2 ms, one that takes a picture within 0.2 s.
+- The breakpoint stays set until somebody takes it back: the next series would stop after its first picture. READ: a restart of INDIGO forgets it.
+
 Look at `CCD_IMAGE_FORMAT` before a series. The agents set the camera to `RAW` for a trial and for guiding, and set it back at the end; when the camera goes away in the middle it stays `RAW`,
 and the files of the next series are `.raw`, without a header (seen with the simulator). A DSLR has `NATIVE`, its own files, and starts with that (READ).
 

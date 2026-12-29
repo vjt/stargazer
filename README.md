@@ -120,6 +120,7 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/guide.py` | star, calibration, two minutes of guiding |
 | `scripts/drift.py` | guiding against a drift, integral part off and on |
 | `scripts/sequence.py` | three pictures, preview, files |
+| `scripts/dither.py` | what a dither costs, a series without a guider, the end after the picture that is being taken |
 | `scripts/away.py` | the phone goes away in the middle and comes back |
 | `scripts/frozen.py` | a phone that stops reading |
 | `scripts/lost.sh` | a phone that vanishes with the finger on an arrow |
