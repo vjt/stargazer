@@ -5,6 +5,7 @@ const time = seconds => new Date(seconds * 1000).toLocaleString(locale, { day: '
 const it = {
   process: 'Elabora', empty: 'Ancora niente. Metti le foto nella cartella e premi Elabora.', silent: 'Il servizio non risponde.',
   steps: { read: 'Leggo le foto', look: 'Guardo le foto nuove', place: 'Cerco dove guardava il telescopio', add: 'Sommo' },
+  held: 'Aspetto: la macchina adesso serve tutta ad altri.',
   idle: seen => seen ? `Fermo. ${number(seen.pictures)} foto grezze viste.` : 'Fermo.',
   writing: n => n === 1 ? 'Un file era ancora in copia: quando ha finito, premi di nuovo.' : `${number(n)} file erano ancora in copia: quando hanno finito, premi di nuovo.`,
   others: n => n === 1 ? 'Un file non è una foto grezza che conosco (.cr2).' : `${number(n)} file non sono foto grezze che conosco (.cr2).`,
@@ -23,6 +24,7 @@ const it = {
 const en = {
   process: 'Process', empty: 'Nothing yet. Put the pictures into the folder and press Process.', silent: 'The service does not answer.',
   steps: { read: 'Reading the pictures', look: 'Looking at the new pictures', place: 'Finding where the telescope looked', add: 'Adding up' },
+  held: 'Waiting: somebody else needs the whole machine now.',
   idle: seen => seen ? `Idle. ${number(seen.pictures)} raw pictures seen.` : 'Idle.',
   writing: n => n === 1 ? 'One file was still being copied: when it is finished, press again.' : `${number(n)} files were still being copied: when they are finished, press again.`,
   others: n => n === 1 ? 'One file is no raw picture that I know (.cr2).' : `${number(n)} files are no raw pictures that I know (.cr2).`,

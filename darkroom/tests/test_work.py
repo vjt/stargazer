@@ -141,6 +141,21 @@ class Work(unittest.TestCase):
         os.rename(self.tmp + "/away", self.tmp + "/ARCHIVE/M 13")
         self.assertEqual((self.press(), self.rows()), ([], [("M 13", "done")]))
 
+    def test_waits_while_somebody_needs_the_machine(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        busy, slept = self.tmp + "/busy.game", []
+        open(busy, "w").close()
+
+        def sleep(seconds):
+            slept.append((list(self.added), list(self.search)))
+            if len(slept) == 3:
+                os.remove(busy)
+        with mock.patch.dict(os.environ, HOLD=self.tmp + "/busy.*"), mock.patch.object(recipe.time, "sleep", sleep):
+            self.assertEqual(self.press(), [{"light": 3, "dark": 0, "flat": 0}])
+        self.assertEqual(slept, [([], [])] * 3)
+        with mock.patch.dict(os.environ, HOLD=self.tmp + "/not here/busy.*"), self.assertRaises(OSError):
+            recipe.held()
+
     def test_off_in_the_middle(self):
         self.put("light", "light", 1, 2, 3)
         with mock.patch.object(recipe, "add", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):

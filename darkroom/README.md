@@ -65,6 +65,9 @@ docker compose run --rm denoise once
 
 Let a script of yours start it, one that knows when the GPU is free. The pictures wait. It ends at once when nothing does, and with an error when the machine fails: then the pictures still wait.
 
+**A processor that others use too**: `HOLD` in the environment of `darkroom` is a file name, with `*` if you like, for example `/jobs/busy.*` in a folder that you mount. While such a file exists
+Darkroom begins nothing new: what Siril is doing at that moment ends first, some 30 seconds for a sum. The page says that it waits.
+
 **The model** is GraXpert's denoise 3.0.2, by the GraXpert team, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): not for commercial use. It is not in the image and not in this repository. GraXpert's
 programs fetch it with a key of their own, so Darkroom takes a [copy](https://huggingface.co/jromanghf/graxpert-models) that comes with its licence, and checks it: SHA-256 `e61c880e7fb955917e91141660e66801c9de5c4f3d9946dc449e5a7dd7346563`.
 Without a way out, put it by hand into the volume `model`, as `model.onnx`.

@@ -1,10 +1,12 @@
 """From raw pictures to a finished one: what Siril is told, step by step. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
 One thing differs: seqsubsky -nodither. Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured);
 without it two runs are equal in every pixel, and the noise is between the two of before."""
+import fnmatch
 import math
 import os
 import re
 import subprocess
+import time
 
 import numpy as np
 
@@ -20,8 +22,21 @@ class Failed(Exception):
     pass
 
 
+def held():
+    """Does somebody else need the whole machine? HOLD is a name with * in it: while such a file exists, nothing new begins.
+    A folder that may not be read is an error (glob would say that nothing is there)."""
+    folder, name = os.path.split(os.environ.get("HOLD", ""))
+    return bool(name) and bool(fnmatch.filter(os.listdir(folder), name))
+
+
+def wait():
+    while held():
+        time.sleep(2)
+
+
 def siril(where, script, log=None):
     """Runs a script in a folder; (went well, what it said). It has its settings and its home to itself: it writes into both, and many run at once."""
+    wait()
     os.makedirs(where, exist_ok=True)
     with open(where + "/siril.ini", "w") as f:
         f.write(f"[core]\ncatalogue_gaia_astro={STARS}\nswap_dir={where}\ncheck_updates=false\n")

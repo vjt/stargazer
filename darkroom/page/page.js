@@ -42,7 +42,7 @@ async function ask() {
     return;
   }
   const { step, n, of } = all.now, seen = all.seen;
-  $('now').textContent = step ? `${text.steps[step]}${of ? ` ${number(Math.min(n + 1, of))}/${number(of)}` : ''}…`
+  $('now').textContent = all.held && all.busy ? text.held : step ? `${text.steps[step]}${of ? ` ${number(Math.min(n + 1, of))}/${number(of)}` : ''}…`
     : all.busy ? '…' : [text.idle(seen), seen?.writing && text.writing(seen.writing), seen?.others && text.others(seen.others)].filter(Boolean).join(' ');
   $('trouble').textContent = text.why[all.trouble] || all.trouble || '';
   $('trouble').hidden = !all.trouble || all.busy;

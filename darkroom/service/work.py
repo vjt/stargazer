@@ -49,6 +49,11 @@ def db():
     return own.db
 
 
+def reading(*a):
+    say(*a)
+    recipe.wait()
+
+
 def on_disk(p):
     return f"{ARCHIVE}/{p.paths[0]}"
 
@@ -70,6 +75,7 @@ def look_at_new():
     new = db().execute("SELECT sha, MIN(path) AS path, size, written, changed FROM paths WHERE sha NOT IN (SELECT sha FROM files) GROUP BY sha").fetchall()
 
     def one(r):
+        recipe.wait()
         try:
             seen = look(f"{ARCHIVE}/{r['path']}")
             return seen if books.stamp(f"{ARCHIVE}/{r['path']}") == tuple(r)[2:] else None
@@ -272,7 +278,7 @@ def run():
     for d in os.listdir(WORK):  # of a machine that went off in the middle
         if re.fullmatch(r"[0-9a-f]{64}", d) and d not in keep:
             shutil.rmtree(f"{WORK}/{d}", ignore_errors=True)
-    writing, others = books.scan(db(), ARCHIVE, say)
+    writing, others = books.scan(db(), ARCHIVE, reading)
     writing += look_at_new()
     books.folders(db())
     pics = decide.pics(db())

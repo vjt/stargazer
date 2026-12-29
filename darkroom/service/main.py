@@ -34,7 +34,7 @@ def all_there_is(db):
         night = nights.setdefault(r["night"], {"night": r["night"], "aside": {}, "pictures": []})
         night["pictures"].append({k: r[k] for k in ("id", "object", "state", "since", "made")} | {"why": json.loads(r["why"]) if r["why"] else None, "told": json.loads(r["told"]) if r["told"] else None})
     desk = {k: books.desk(db, k) for k in ("pressed", "served", "trouble", "seen")}
-    return {"busy": desk["pressed"] != desk["served"], "now": dict(work.now), "trouble": desk["trouble"], "seen": desk["seen"],
+    return {"busy": desk["pressed"] != desk["served"], "now": dict(work.now), "held": recipe.held(), "trouble": desk["trouble"], "seen": desk["seen"],
             "nights": sorted(nights.values(), key=lambda n: n["night"], reverse=True)}
 
 
@@ -128,6 +128,7 @@ def serve():
     except OSError:
         sys.exit("another Darkroom works in this state folder")
     books.books(work.STATE).close()  # says at once if the state folder is not ours to write
+    recipe.held()  # or if HOLD is in a folder that we may not read
     for f in (work.worker, work.finisher):
         threading.Thread(target=vital, args=(f,), daemon=True).start()
     port = int(os.environ.get("PORT", 8080))
