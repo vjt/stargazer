@@ -1,0 +1,12 @@
+# INDIGO and the keeper with a clock that can be set, for scripts/clock.py: one that jumps by hours, as when a phone or a time server sets it.
+#
+#   for i in stargazer-indigo:3.0-12 stargazer-keeper; do docker build -t ${i%:*}-clock --build-arg BASE=$i docker/clock; done
+#   docker compose -f compose.yaml -f compose.clock.yaml up -d
+x-clock: &clock { LD_PRELOAD: /libfaketime.so, FAKETIME_TIMESTAMP_FILE: /home/indigo/clock, FAKETIME_NO_CACHE: "1", FAKETIME_DONT_FAKE_MONOTONIC: "1" }
+services:
+  indigo:
+    image: stargazer-indigo-clock
+    environment: *clock
+  keeper:
+    image: stargazer-keeper-clock
+    environment: *clock

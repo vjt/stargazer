@@ -201,7 +201,8 @@ export class Keeper {
     if (body?.device === 'Server') this.live = true;  // asked for after all the rest
     if (body?.device === BRAKE && this.#let && this.#let.stops !== this.#stops()) this.#let = null;
     if (CHOICES[body?.device]?.includes(body.name)) return { up: this.#load(body.device, body.name) };
-    if (body?.device === MOUNT && body.name === 'MOUNT_EQUATORIAL_COORDINATES') return this.#look();
+    // INDIGO says a place only when it has changed: of a mount that follows a star it tells, at each look, only the sidereal time.
+    if (body?.device === MOUNT && (body.name === 'MOUNT_EQUATORIAL_COORDINATES' || body.name === 'MOUNT_LST_TIME' && !mount(this.mirror).moving)) return this.#look();
     return {};
   }
 

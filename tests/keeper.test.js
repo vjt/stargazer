@@ -81,6 +81,7 @@ test('while it goes the brake is told after each position, and only for what was
   const { keeper, busy } = telescope(), a = phone(keeper, 'a');
   give(keeper, a, ...go(ALSO));
   busy();
+  assert.equal(keeper.heard(say('setNumber', MOUNT, 'MOUNT_LST_TIME', { TIME: 1 })).up, undefined, 'the time is no place');
   assert.deepEqual(names(keeper.heard(place({ ra: 5.7, dec: 21 }, 'Busy')).up), ['Brake.WATCH.MOVES,STOPS']);
   keeper.heard(say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }));
   assert.equal(keeper.heard(place({ ra: 5.8, dec: 22 }, 'Busy')).up, undefined, 'after a STOP nobody holds it any more');
@@ -110,7 +111,7 @@ test('a mount that is told where it looks has not gone there', () => {
 });
 
 test('what follows is told to the brake until it sinks, and again when the clock jumps', () => {
-  const { keeper, clock } = telescope(), follow = () => JSON.parse(keeper.heard(place(GOOD)).up[0]).newNumberVector.items.find(i => i.name === 'FOLLOWS').value;
+  const { keeper, clock } = telescope(), time = say('setNumber', MOUNT, 'MOUNT_LST_TIME', { TIME: 1 }), follow = () => JSON.parse(keeper.heard(time).up[0]).newNumberVector.items.find(i => i.name === 'FOLLOWS').value;
   keeper.heard(say('setSwitch', MOUNT, 'MOUNT_TRACKING', { ON: true, OFF: false }));
   const first = follow();
   assert.ok(first > 3600 && first < 10 * 3600, `${first}`);
@@ -119,7 +120,7 @@ test('what follows is told to the brake until it sinks, and again when the clock
   clock.date = new Date(+night - 3 * 3600000);
   assert.ok(Math.abs(follow() - first - 3 * 3600) < 30);
   clock.date = new Date(+night + 9 * 3600000);
-  assert.deepEqual(names(keeper.heard(place(GOOD)).up), ['Brake.STOP.ID,WHY'], 'by the new clock it is down');
+  assert.deepEqual(names(keeper.heard(time).up), ['Brake.STOP.ID,WHY'], 'by the new clock it is down');
 });
 
 test('an order from before a STOP does nothing', () => {

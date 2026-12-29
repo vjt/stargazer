@@ -301,6 +301,28 @@ async def phone(p, track):
         assert b.state(M, "AGENT_START_PROCESS") == "Ok"
 
 
+async def stops(p, track):
+    """STOP with everything alive, five times on each of its two ways, and with both."""
+    for what in ("WebSocket", "POST", "both"):
+        answers, moved = [], []
+        for n in range(5):
+            await p.arrive(-1, 80)
+            await p.goto(p.lst, 10)
+            await p.until(lambda: busy(p), 3, "the goto")
+            await asyncio.sleep(0.6 + n * 0.037)
+            sent, name = time.monotonic(), f"{what}-{n}-{time.time()}"
+            if what != "POST":
+                await p.change(B, "STOP", {"ID": name})
+            if what != "WebSocket":
+                await post(name)
+            await p.until(lambda: p.get(B, "STOP", "ID") == name, 2, "the answer")
+            answers.append(time.monotonic() - sent)
+            await asyncio.sleep(1)
+            moved.append(still(track, sent))
+            assert not busy(p) and not follows(p)
+        print(f"  {what}: answer after {', '.join(f'{x * 1000:.0f}' for x in answers)} ms; last movement seen after {', '.join(f'{x * 1000:.0f}' for x in moved)} ms")
+
+
 async def two(p, track):
     """Two phones."""
     who = lambda i: "mine" if i.get(K, "COMMAND", "MINE") else "other" if i.get(K, "COMMAND", "OTHER") else "nobody"
@@ -346,7 +368,7 @@ async def again(p, track):
             await asyncio.sleep(0.2)
 
 
-CASES = [low, sink, light, during, killed, frozen, old, phone, two, again]
+CASES = [low, sink, light, during, stops, killed, frozen, old, phone, two, again]
 
 
 async def main():
@@ -358,6 +380,13 @@ async def main():
             await setup(p)
             await p.give("MOUNT_PARK", {"UNPARKED": True})
             await asyncio.sleep(0.3)
+            if p.height() < 15:  # a case that failed has left it there
+                await p.give("MOUNT_SLEW_RATE", {"MAX": True})
+                hold = asyncio.create_task(p.hold("DEC", "NORTH", 60))
+                await p.until(lambda: p.height() > 25, 30, "the hand to bring it up")
+                hold.cancel()
+                await p.change(B, "BRAKE", {"SECONDS": 0})
+                await asyncio.sleep(1)
             await case(p, Track(p))
     await post("end")
     print("all right")
