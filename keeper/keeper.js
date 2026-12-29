@@ -27,7 +27,8 @@ const ORDERS = {
   [BRAKE]: { STOP: null, BRAKE: null, KNOWS: null },
   [KEEPER]: { LIMITS: ['LOWEST'], COMMAND: ['TAKE'], PHONE: ['ID'] },
 };
-const CAMERA = { ...VIEW, CONNECTION: null, CCD_EXPOSURE: null };  // the page of the pole speaks to its camera without an agent
+// The page of the pole speaks to its camera without an agent. SIMULATION_SETUP: only a simulated camera has it, for the scripts.
+const CAMERA = { ...VIEW, CONNECTION: null, CCD_EXPOSURE: null, SIMULATION_SETUP: null };
 const own = (o, k) => Object.hasOwn(o, k) ? o[k] : undefined;
 
 export function passes(device, name, items, cameras) {

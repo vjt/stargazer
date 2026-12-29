@@ -21,9 +21,10 @@ command=$(sed -n 's/^ExecStart=//p' $unit | sed "s/\$DRIVERS/$DRIVERS $real/")
 install -d -o stargazer /var/lib/stargazer/indigo_image_cache /var/lib/stargazer
 cd /var/lib/stargazer
 HOME=/var/lib/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $command >/tmp/indigo.log 2>&1 &
-keeper=/usr/lib/systemd/system/stargazer-keeper.service
+unit=/usr/lib/systemd/system/stargazer-keeper.service
 install -d -o stargazer /var/lib/stargazer/keeper
-env $(sed -n 's/^Environment=//p' $keeper) STATE_DIRECTORY=/var/lib/stargazer/keeper setpriv --reuid stargazer --regid stargazer --clear-groups $(sed -n 's/^ExecStart=//p' $keeper) >/tmp/keeper.log 2>&1 &
+env $(sed -n 's/^Environment=//p' $unit) STATE_DIRECTORY=/var/lib/stargazer/keeper setpriv --reuid stargazer --regid stargazer --clear-groups $(sed -n 's/^ExecStart=//p' $unit) >/tmp/keeper.log 2>&1 &
+keeper=$!
 /usr/lib/stargazer/web-setup
 nginx -c /usr/share/stargazer/nginx.conf
 
@@ -32,12 +33,13 @@ n=0; until ask -f -o /dev/null http://localhost/mng.html; do
     n=$((n + 1)); [ $n -lt 60 ] || { echo "INDIGO does not answer"; cat /tmp/indigo.log; exit 1; }; sleep 1
 done
 echo "INDIGO answers after $n s"
+until ask -f http://localhost/keeper; do n=$((n + 1)); [ $n -lt 60 ] || { echo "the keeper does not answer"; cat /tmp/keeper.log; exit 1; }; sleep 1; done
 for d in $real indigo_aux_brake; do grep -o "Driver $d .* loaded" /tmp/indigo.log || { echo "$d does not load"; cat /tmp/indigo.log; exit 1; }; done
 for f in "" main.js sky/stellarium-web-engine.wasm; do
     code=$(ask -o /dev/null -w '%{http_code}' "http://localhost/app/$f"); echo "/app/$f $code"
     [ "$code" = 200 ]
 done
-hello() { ask -N -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: c3RhcmdhemVyc3Rhcmdhegg==' -H "Origin: $1" http://localhost/ | head -1 | tr -d '\r'; }
+hello() { ask -N -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: c3RhcmdhemVyc3Rhcmdheg==' -H "Origin: $1" http://localhost/ | head -1 | tr -d '\r'; }
 echo "WebSocket from its own page: $(hello http://localhost)"
 echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
@@ -56,7 +58,7 @@ mkdir -p /var/lib/stargazer/indigo_image_cache/book; echo path > /var/lib/starga
 echo "keeper: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs); /stop $(ask -X POST -H 'X-Stop: test' http://localhost/stop -w ' %{http_code}'), another page $(code -X POST -H 'Origin: http://example.org' http://localhost/stop); /book/ $(code http://localhost/book/) $(ask http://localhost/book/2026-12-29.txt), written $(code -X PUT -d x http://localhost/book/2026-12-29.txt)"
 [ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)$(code -X POST -H 'Origin: http://example.org' http://localhost/stop)" = "204Keeper Brake Mount Agent200403" ]
 [ "$(ask http://localhost/book/2026-12-29.txt)$(code -X PUT -d x http://localhost/book/2026-12-29.txt)" = path403 ]
-pkill -f keeper/main.js; sleep 1
+kill $keeper; sleep 1
 echo "keeper dead: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs), /stop $(code -X POST http://localhost/stop)"
 [ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)" = "502Brake Mount Agent200" ]
 
