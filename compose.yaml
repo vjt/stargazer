@@ -34,6 +34,23 @@ services:
     volumes: ["indigo-home:/home/indigo"]
     networks: [closed]
 
+  keeper:
+    <<: *locked
+    image: stargazer-keeper
+    pull_policy: never
+    init: true
+    environment: { INDIGO_URL: "ws://indigo:7624/", HOST: "0.0.0.0", STATE_DIRECTORY: /home/indigo/keeper, PICTURES: /home/indigo/indigo_image_cache }
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 32
+    volumes:
+      - ./app:/srv/app:ro
+      - ./keeper:/srv/keeper:ro
+      - indigo-home:/home/indigo
+    networks: [closed]
+    depends_on: [indigo]
+
   gate:
     <<: *locked
     image: nginx:stable@sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
@@ -51,9 +68,10 @@ services:
     volumes:
       - ./docker/gate/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./app:/srv/app:ro
+      - indigo-home:/home/indigo:ro
     ports: ["127.0.0.1:17624:8080"]
     networks: [closed, door]
-    depends_on: [indigo]
+    depends_on: [indigo, keeper]
 
 networks:
   # No way out: no route to the internet or to the home network, and no

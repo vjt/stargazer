@@ -42,6 +42,7 @@ ENV HOME=/home/indigo
 WORKDIR /home/indigo
 # Pictures and guiding logs go here. INDIGO makes the folder with the first picture: a log that comes before it is lost,
 # and only INDIGO's own log says so. A new volume gets the folder from here.
-RUN mkdir /home/indigo/indigo_image_cache
+# The gate shows what the keeper writes there (/book/), so others may look in.
+RUN mkdir /home/indigo/indigo_image_cache && chmod 755 /home/indigo
 EXPOSE 7624
 ENTRYPOINT ["/usr/bin/indigo_server"]
