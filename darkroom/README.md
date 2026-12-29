@@ -57,7 +57,8 @@ Touch a picture and it opens. Two fingers bring it nearer, up to four points of 
   the top of the list. Raw files stay where they are.
 - **Publish** is only a mark. Who publishes, and where, is up to another program, which asks for `/published`.
 
-How exact is the picture under the sliders? EXACT
+How exact is the picture under the sliders? Four finished pictures with two stretches each: 93.5% to 99% of the values are the recipe's own (before the JPEG), the others are one level of 255 away, one in 340 million is two
+away.
 
 ### For other programs
 

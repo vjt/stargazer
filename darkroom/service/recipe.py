@@ -128,18 +128,26 @@ def add(w, out, sets, file, log):
     return together(w, f"{process}/r_{seq}", sets, out + ".fit", log)
 
 
+def spread(v):
+    """How far the values lie apart, as Siril measures it for -norm=addscale (IKSSlite in its statistics.c): the biweight midvariance of what is within 6 MAD. Within 0.2% of its own number."""
+    v = v[np.abs(v - np.median(v)) <= 6 * np.median(np.abs(v - np.median(v)))]
+    d = v - np.median(v)
+    u = (d / (9 * np.median(np.abs(d)))) ** 2
+    d, u = d[u < 1], u[u < 1]
+    return 0.991 * float(np.sqrt(len(v) * (d ** 2 * (1 - u) ** 4).sum(dtype="f8")) / abs(((1 - u) * (1 - 5 * u)).sum(dtype="f8")))
+
+
 def measured(path):
     """Of an aligned frame: the sky of each colour, how far its values are spread, the noise of the green, how much light over the sky each block of 16 x 16 has got in the green (not a
     number where the frame does not reach), and in which a star may be full: half as high as the highest point of all. Half is a guess on the safe side."""
     a = fits.read(path)[1]
     some = a[:, ::4, ::4][:, a[1, ::4, ::4] != 0]
     sky = np.median(some, 1)
-    spread = np.median(np.abs(some - sky[:, None]), 1)
     c = a[1]
     apart = (c[:, 8:] - c[:, :-8])[(c[:, 8:] != 0) & (c[:, :-8] != 0)]  # not from the sky, as the spread: a large nebula is no noise
     c = c[:c.shape[0] // 16 * 16, :c.shape[1] // 16 * 16].reshape(c.shape[0] // 16, 16, -1, 16)
     top = c.max((1, 3)) - sky[1]
-    return sky, spread, float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
+    return sky, [spread(v) for v in some], float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
 
 
 def lights(blocks, full, guess):
@@ -174,9 +182,9 @@ def together(w, aligned, sets, out, log):
     exposures = [exposures[n - 1] for n in frames]
     paths = [f"{aligned}{n:05d}.fit" for n in frames]
     with ThreadPoolExecutor(4) as pool:  # each holds a frame or two, 250 MB with 20 megapixels
-        sky, spread, noise, blocks, full = zip(*pool.map(measured, paths))
+        sky, wide, noise, blocks, full = zip(*pool.map(measured, paths))
     light = lights(blocks, full, [e for _, e in exposures])
-    colour = np.mean(spread, 0) / np.mean(spread, 0)[1]  # the three get the same spread, as Siril's -rgb_equal does it: MINE is measured on such sums
+    colour = np.mean(wide, 0) / np.mean(wide, 0)[1]  # the three colours get the same spread, as from Siril's -rgb_equal: MINE is measured on such sums
     with open(aligned + ".seq", "a") as f:
         for k in range(len(frames)):
             for c in range(3):

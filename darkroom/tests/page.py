@@ -15,7 +15,6 @@ import time
 import urllib.request
 
 import numpy as np
-from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -173,9 +172,9 @@ async def walk(port, many):
         await b.press("Tieni")
         took2 = await b.until("document.querySelector('#whole').hidden", 20)
         got = await b.js(colours + "(document.querySelector('#after img'))")
-        # The pretended Siril leaves the colours as they are, and the noise of the sky has some: 1 level apart. The old picture was at 23.
+        # 0.4 levels apart, measured: the JPEG, and the screen that makes one of them smaller. The old picture was at 23.
         print(f"the sliders after {took:.1f} s, the new picture {took2:.1f} s after it was wanted; green, on the mean: {seen:.1f} seen, {got:.1f} made")
-        assert abs(seen - got) < 2 and picture(4)["said"]["stretch"] == picture(4)["told"]["stretch"]
+        assert abs(seen - got) < 1 and picture(4)["said"]["stretch"] == picture(4)["told"]["stretch"]
         assert "sono i tuoi" in await b.js("document.querySelector('#state').innerText")
         await b.press("Ritocca")
         await b.press("Come misurato")
