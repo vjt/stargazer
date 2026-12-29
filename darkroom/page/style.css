@@ -1,0 +1,29 @@
+/* The colours and the buttons are those of the app (app/style.css): red on black, as in a darkroom; black on white for who has a light screen. */
+:root { --back: #000; --fore: #ff3a28; --dim: #c22c1e; --line: #5a140d; --key: #220806; }
+@media (prefers-color-scheme: light) { :root { --back: #fff; --fore: #000; --dim: #444; --line: #bbb; --key: #e8e8e8; } }
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--back); color: var(--fore); font: 18px/1.35 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+a { color: inherit; }
+button { font: inherit; color: inherit; background: var(--key); border: 1px solid var(--line); border-radius: 14px; min-height: 56px; padding: 0 28px; touch-action: manipulation; }
+button.main { background: var(--fore); color: var(--back); border-color: var(--fore); font-size: 24px; font-weight: 700; }
+
+header { position: sticky; z-index: 1; top: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; padding: 12px 18px; background: var(--back); border-bottom: 1px solid var(--line); }
+h1 { font-size: 26px; line-height: 1.2; }
+header p { flex-basis: 100%; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#trouble { background: var(--fore); color: var(--back); font-weight: 700; border-radius: 14px; padding: 12px 18px; }
+
+main { max-width: 1400px; margin: 0 auto; padding: 0 18px 40px; }
+main > p { padding: 28px 0; color: var(--dim); }
+section { padding: 18px 0; border-bottom: 1px solid var(--line); }
+h2 { font-size: 20px; }
+section > p { font-size: 15px; color: var(--dim); }
+.pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; margin-top: 12px; }
+article { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+article img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #000; }
+article div { padding: 12px 18px 14px; }
+h3 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+article p { font-size: 15px; color: var(--dim); overflow-wrap: anywhere; }
+article p.state { font-size: 17px; }
+article p.loud { color: var(--fore); font-weight: 600; }

@@ -1,0 +1,45 @@
+name: darkroom
+
+on:
+  push:
+    paths: ['darkroom/**', '.github/workflows/darkroom.yml']
+  pull_request:
+    paths: ['darkroom/**', '.github/workflows/darkroom.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darkroom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  darkroom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: darkroom
+    env:
+      PICTURES: ${{ github.workspace }}/pictures
+      DARKROOM_USER: "1234:1234"   # not the user of the images: new volumes must be open to it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose build
+      - name: What decides, without Siril, stars or GPU
+        run: docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests
+      - name: Siril starts in the image
+        run: docker run --rm --network none --entrypoint /opt/siril/AppRun darkroom siril-cli --version
+      - name: The page, the button, the books
+        run: |
+          mkdir -p "$PICTURES" && sudo chown 1234:1234 "$PICTURES"
+          docker compose up -d darkroom
+          for i in $(seq 20); do curl -fsS localhost:8017/ > /dev/null && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://elsewhere' localhost:8017/process)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8017/process)" = 202
+          sleep 4; curl -s localhost:8017/state | tee /dev/stderr | grep '"trouble": "catalogue"'
+          docker compose exec -T darkroom sh -c 'touch /deliver/x && ! touch /archive/y'
+      - name: Nothing waits, so the denoise ends without its model
+        run: docker compose run --rm denoise once
+      - if: failure()
+        run: docker compose logs

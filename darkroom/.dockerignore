@@ -1,0 +1,6 @@
+*
+!service
+!page
+!denoise
+!tests
+**/__pycache__

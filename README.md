@@ -9,6 +9,7 @@ The app speaks Italian.
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
 - [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
 - [docs/protocol.md](docs/protocol.md): the messages that our app needs
+- [darkroom](darkroom): another program, for a computer at home: it turns the raw pictures of a night into finished ones
 - [docs/screenshots](docs/screenshots): INDIGO's own pages at the size of a phone, and ours (`app-*.jpg`)
 
 ## Start and stop

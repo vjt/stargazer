@@ -3,7 +3,7 @@ name: package
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'darkroom/**', '.github/workflows/darkroom.yml']   # nothing of it is in the package
   pull_request:
 
 permissions:

@@ -1,0 +1,55 @@
+# See README.md. What is set from outside, in a file `.env` next to this one or in the environment:
+#   PICTURES        the folder of the raw pictures; the finished ones go into it too
+#   DARKROOM_USER   who owns that folder, user:group in numbers
+#   DARKROOM_PORT   the port of the page
+#   DENOISE         no = pictures are finished without the denoise, and the second service is not needed
+#   DENOISE_BASE    the image that the denoise is built on: README.md has one for each GPU
+name: darkroom
+
+x-common: &common
+  user: "${DARKROOM_USER:-1000:1000}"
+  init: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  darkroom:
+    <<: *common
+    image: darkroom
+    build: .
+    environment:
+      DENOISE: "${DENOISE:-yes}"
+    ports: ["${DARKROOM_PORT:-8017}:8080"]
+    volumes:
+      - "${PICTURES:?the folder of the raw pictures}:/archive:ro"  # a raw file cannot be changed, by anything in there
+      - "${PICTURES}:/deliver"                                     # the same folder, only to put finished pictures into `processed`
+      - state:/state
+      - work:/work
+      - catalogs:/catalogs
+
+  denoise:
+    <<: *common
+    image: darkroom-denoise
+    build:
+      context: .
+      dockerfile: denoise/Dockerfile
+      args:
+        BASE: "${DENOISE_BASE:-python:3.13-slim}"
+    volumes:
+      - work:/work
+      - model:/model
+    # With an NVIDIA GPU:
+    #   gpus: all
+    # With an AMD GPU; the two groups are those that own the devices on the host, in numbers:
+    #   devices: [/dev/kfd, /dev/dri]
+    #   group_add: ["44", "992"]
+
+volumes:
+  state:
+  work:
+  catalogs:
+  model:

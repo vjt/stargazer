@@ -1,0 +1,180 @@
+"""The worker with a Siril that only pretends: what is made, what is made again, and what is left alone."""
+import glob
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../service"))
+import recipe
+import work
+from PIL import Image
+
+LIGHT = {"camera": "Canon EOS 6D", "exposure": 120, "iso": 1600, "lens": 0, "warm": 20, "points": 100, "taken": "2020-08-08T23:00:00", "damaged": None}
+
+
+class Work(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        for name in ("ARCHIVE", "STATE", "WORK"):
+            os.makedirs(f"{self.tmp}/{name}")
+        self.added, self.search, self.places, self.made = [], [], True, 0
+        self.addCleanup(lambda: vars(work.own).pop("db").close())
+        stars = self.tmp + "/stars"
+        open(stars, "w").close()
+        for target, name, new in (
+                (work, "ARCHIVE", self.tmp + "/ARCHIVE"), (work, "DELIVER", self.tmp + "/ARCHIVE"), (work, "STATE", self.tmp + "/STATE"), (work, "WORK", self.tmp + "/WORK"),
+                (work, "look", self.look), (recipe, "STARS", stars), (recipe, "solve", self.solve), (recipe, "add", self.add), (recipe, "linear", self.linear),
+                (recipe, "stretch", lambda path: (0.01, 0.02)), (recipe, "develop", self.develop)):
+            p = mock.patch.object(target, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    # The content of a file says what it is: "dark 1", "light 2".
+    def look(self, path):
+        with open(path) as f:
+            kind = f.read().split()[0]
+        return (LIGHT | {"damaged": "half"}, None) if kind == "half" else (LIGHT, kind)
+
+    def solve(self, where, path, *a):
+        self.search.append(path)
+        return [16.6949, 36.46, 2.05, 987.0] if self.places else None
+
+    def add(self, w, out, sets, file, log):
+        self.added.append({role: sum(len(s[role]) for s in sets) for role in ("light", "dark", "flat")})
+        open(out + ".fit", "w").close()
+        return len(sets[0]["light"])
+
+    def linear(self, w, total, *a):
+        open(w + "/linear.fit", "w").close()
+        return []
+
+    def develop(self, w, clean, low, mid, out, log):
+        self.made += 1
+        os.makedirs(w, exist_ok=True)
+        Image.new("RGB", (30, 20), (100 * self.made % 256, 0, 0)).save(out + ".jpg")
+
+    def put(self, folder, kind, *numbers):
+        os.makedirs(f"{self.tmp}/ARCHIVE/{folder}", exist_ok=True)
+        for n in numbers:
+            with open(f"{self.tmp}/ARCHIVE/{folder}/{kind}{n}.CR2", "w") as f:
+                f.write(f"{kind} {n}")
+
+    def press(self):
+        """One round: the worker, somebody who denoises, the finisher. What was added up in it."""
+        self.added.clear()
+        work.run()
+        for f in glob.glob(self.tmp + "/WORK/*/linear.fit"):
+            shutil.copy(f, os.path.dirname(f) + "/clean.fit")
+        for row in work.db().execute("SELECT * FROM pictures WHERE state = 'denoise'").fetchall():
+            work.finish(row)
+        return list(self.added)
+
+    def rows(self):
+        return [(r["object"], r["state"]) for r in work.db().execute("SELECT * FROM pictures ORDER BY id")]
+
+    def test_once_and_only_once(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        self.assertEqual(self.press(), [{"light": 3, "dark": 0, "flat": 0}])
+        self.assertEqual(self.press(), [])
+        self.assertEqual(self.rows(), [("M 13", "done")])
+        self.assertTrue(os.path.exists(self.tmp + "/ARCHIVE/M 13/2020-08-08/processed/M 13 2020-08-08.jpg"))
+
+    def test_pressed_too_early(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        self.put("M 13/2020-08-08/light", "half", 4)
+        self.press()
+        self.assertEqual(json.loads(work.db().execute("SELECT aside FROM nights").fetchone()[0]), {"damaged": 1})
+        os.remove(self.tmp + "/ARCHIVE/M 13/2020-08-08/light/half4.CR2")
+        self.put("M 13/2020-08-08/light", "light", 4)
+        self.assertEqual(self.press(), [{"light": 4, "dark": 0, "flat": 0}])
+        self.assertEqual(self.rows(), [("M 13", "done")])  # the same picture again, not a second one
+
+    def test_new_darks_make_it_out_of_date_and_a_move_does_not(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        self.press()
+        self.put("store", "dark", 1, 2, 3)
+        self.assertEqual(self.press(), [{"light": 3, "dark": 3, "flat": 0}])
+        os.rename(self.tmp + "/ARCHIVE/store", self.tmp + "/ARCHIVE/dark")
+        os.rename(self.tmp + "/ARCHIVE/M 13", self.tmp + "/ARCHIVE/Hercules")
+        self.assertEqual(self.press(), [])
+        self.assertEqual(self.rows(), [("Hercules", "done")])
+
+    def test_another_recipe(self):
+        self.put("light", "light", 1, 2, 3)
+        self.press()
+        with mock.patch.object(work.decide, "RECIPE", work.decide.RECIPE + 1):
+            self.assertEqual(len(self.press()), 1)
+
+    def test_files_that_go_and_come_back(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        self.press()
+        os.rename(self.tmp + "/ARCHIVE/M 13", self.tmp + "/away")
+        self.assertEqual((self.press(), self.rows()), ([], [("M 13", "gone")]))
+        os.rename(self.tmp + "/away", self.tmp + "/ARCHIVE/M 13")
+        self.assertEqual((self.press(), self.rows()), ([], [("M 13", "done")]))
+
+    def test_off_in_the_middle(self):
+        self.put("light", "light", 1, 2, 3)
+        with mock.patch.object(recipe, "add", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            work.run()
+        self.assertEqual(self.rows()[0][1], "adding")
+        self.assertEqual((len(self.press()), self.rows()[0][1]), (1, "done"))
+
+    def test_a_failure_says_why_and_is_tried_again(self):
+        self.put("light", "light", 1, 2, 3)
+        with mock.patch.object(recipe, "add", side_effect=recipe.Failed("no stars")):
+            self.press()
+        self.assertEqual(tuple(work.db().execute("SELECT state, why FROM pictures").fetchone()), ("failed", '"no stars"'))
+        self.assertEqual((len(self.press()), self.rows()[0][1]), (1, "done"))
+
+    def test_a_file_that_changes_during_the_sum(self):
+        self.put("light", "light", 1, 2, 3)
+        good = self.add
+
+        def add(*a):
+            self.put("light", "light", 3)
+            return good(*a)
+        with mock.patch.object(recipe, "add", add):
+            self.press()
+        self.assertEqual(tuple(work.db().execute("SELECT state, why FROM pictures").fetchone()), ("failed", '"changed"'))
+
+    def test_a_place_that_was_not_found_is_asked_again_only_with_other_files(self):
+        self.put("light", "light", 1, 2, 3)
+        self.places = False
+        self.press()
+        asked = len(self.search)
+        self.press()
+        self.assertEqual(len(self.search), asked)
+        self.places = True
+        self.put("light", "light", 4)
+        self.assertEqual(self.press(), [{"light": 4, "dark": 0, "flat": 0}])
+
+    def test_the_owner_s_own_picture_is_left_alone(self):
+        self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
+        self.press()
+        ours = self.tmp + "/ARCHIVE/M 13/2020-08-08/processed/M 13 2020-08-08.jpg"
+        self.put("M 13/2020-08-08/light", "light", 4)
+        with open(ours, "rb") as f:
+            old = f.read()
+        self.press()
+        with open(ours, "rb") as f:
+            self.assertNotEqual(f.read(), old)  # ours is replaced
+        with open(ours, "wb") as f:
+            f.write(b"his")
+        self.put("M 13/2020-08-08/light", "light", 5)
+        self.press()
+        with open(ours, "rb") as f:
+            self.assertEqual(f.read(), b"his")
+        os.remove(ours)
+        self.put("M 13/2020-08-08/light", "light", 6)
+        self.press()
+        self.assertFalse(os.path.exists(ours))  # he threw it away
+
+
+if __name__ == "__main__":
+    unittest.main()
