@@ -100,6 +100,7 @@ async def begin(i, b, page="Flat"):
     await calm(i)
     await i.change(I, "FILTER_CCD_LIST", {MAIN: True})
     await i.until(lambda: i.get(I, "FILTER_CCD_LIST", MAIN) and i.state(I, "FILTER_CCD_LIST") == "Ok" and i.state(I, "CCD_LENS"), 15, "the camera")
+    await i.change(I, "CCD_GAIN", {"GAIN": 100.0})
     await b.go()
     await state(b, "Parcheggiato", 5)
     await go_to(b)
@@ -217,13 +218,18 @@ async def darks(i, b):
             await number(b, label, digits)
         await b.press("Inizia", ".verdict")
         await b.press("C’è: inizia", ".verdict")
-        await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 1600, 5, "the other ISO")
+        print("an ISO that this camera does not have:", await says(b, "non ha preso gli ISO", 10))
+        await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 100, 5, "the ISO of the pictures")
+        await number(b, "ISO", "400")
+        await b.press("Inizia", ".verdict")
+        await b.press("C’è: inizia", ".verdict")
+        await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 400, 5, "the other ISO")
         await says(b, "Dark finiti: 1", 15)
         await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 100, 5, "the ISO of the pictures")
         await asyncio.sleep(2)
-        other = [f for f in await listing() if "ISO1600" in f], [l for f in await lots("made") for l in f if "\t1600\t" in l]
+        other = [f for f in await listing() if "ISO400" in f], [l for f in await lots("made") for l in f if "\t400\t" in l]
         print("of other numbers:", other, "| the ISO of the pictures is back")
-        assert re.search(r"/dark_0\.5s_ISO1600_", other[0][0]) and other[1][0].split("\t")[1:5] == ["1600", "0.5", "25", "1"], other
+        assert re.search(r"/dark_0\.5s_ISO400_", other[0][0]) and other[1][0].split("\t")[1:5] == ["400", "0.5", "25", "1"], other
 
 
 async def goto(i, b):

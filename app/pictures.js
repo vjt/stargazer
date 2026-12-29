@@ -117,14 +117,19 @@ export function pictures(app, devices, guide) {
   }
 
   // Flats and darks have an ISO of their own, and flats a time of the shutter. True when the camera has taken them. The ISO of the pictures comes back
-  // afterwards, unless somebody has chosen another one meanwhile.
-  function set(wanted, shutter) {
+  // afterwards, unless somebody has chosen another one meanwhile; at once when the camera cannot do what is wanted (some take the nearest they have).
+  async function set(wanted, shutter) {
     if (wanted !== iso()) {
       app.save({ iso: { was: app.saved.iso?.was ?? iso(), now: wanted } });
       setIso(wanted);
     }
     if (shutter) indigo.change('DSLR_SHUTTER', { [shutter]: true }, IMAGER);
-    return indigo.until(() => iso() === wanted && (!shutter || value('DSLR_SHUTTER', shutter)), 5);
+    const good = await indigo.until(() => iso() === wanted && (!shutter || value('DSLR_SHUTTER', shutter)), 5);
+    if (!good && app.saved.iso) {
+      setIso(app.saved.iso.was);
+      app.save({ iso: undefined });
+    }
+    return good;
   }
   function giveBack() {
     const { was, now: set } = app.saved.iso;
