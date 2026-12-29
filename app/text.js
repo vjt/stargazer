@@ -10,6 +10,9 @@ const minutes = x => `${number(Math.abs(x), Math.abs(x) < 10 ? 1 : 0)}′`;
 const WINDS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
 const wind = azimuth => WINDS[Math.round(azimuth / 45) % 8];
 
+const TAKEN = { light: 'Foto', dark: 'Dark', flat: 'Flat' };
+const shutter = x => x < 0.3 ? `1/${number(1 / x)} s` : `${number(x, x % 1 ? 1 : 0)} s`;
+
 // How long something lasts, to the minute.
 function lasts(seconds) {
   const m = Math.ceil(seconds / 60);
@@ -260,7 +263,7 @@ export const text = {
     many: 'Quante', seconds: 'Secondi l’una', long: seconds => `Dura almeno ${lasts(seconds)}.`,
     try: 'Prova', start: 'Inizia', end: 'Basta foto', endTrial: 'Lascia stare',
     trial: 'Foto di prova', tried: 'Prova: non resta sul telescopio',
-    count: (n, all) => `Foto ${number(n)} di ${number(all)}`,
+    count: (n, all, kind) => `${TAKEN[kind] || 'Foto'} ${number(n)} di ${number(all)}`,
     rest: seconds => seconds > 0 ? `Questa: ancora ${number(Math.ceil(seconds))} s.` : 'Questa: la scarico.',
     dither: 'Sposta le stelle', yes: 'sì', no: 'no',
     dithering: ({ every, seconds }) => `${every > 1 ? `Ogni ${number(every)} foto` : 'Dopo ogni foto'}, contro i difetti della camera: costa almeno ${lasts(seconds)}.`,
@@ -268,8 +271,8 @@ export const text = {
     moves: 'Sposto un po’ le stelle.',
     finish: 'Finisci dopo questa', last: 'È l’ultima: poi si ferma.',
     left: seconds => `Mancano ${lasts(seconds)}: finisce alle ${hour(new Date(Date.now() + seconds * 1000))}.`,
-    done: all => `Foto finite: ${number(all)}`,
-    broken: (n, all) => `Foto interrotte: fatte ${number(n)} di ${number(all)}`,
+    done: (all, kind) => kind === 'dark' ? `Dark finiti: ${number(all)}` : `Foto finite: ${number(all)}`,
+    broken: (n, all, kind) => kind === 'dark' ? `Dark interrotti: fatti ${number(n)} di ${number(all)}` : `Foto interrotte: fatte ${number(n)} di ${number(all)}`,
     alarm: 'Le foto si sono fermate. Guarda la camera e il suo cavo.',
     why: said => said.length ? `Dice: «${said[0]}»` : 'Quelle già fatte sono sul telescopio.',
     still: 'Il telescopio non segue le stelle: verranno mosse.',
@@ -280,6 +283,35 @@ export const text = {
     loseText: (n, all) => `È alla ${number(n)} di ${number(all)}. Se si muove, finiscono qui.`,
     loseGo: 'Vai lo stesso', losePark: 'Parcheggia lo stesso', stay: 'Resta qui',
   },
+
+  // flats, darks, and the order of an evening
+  evening: { flats: 'Flat', pictures: 'Foto', darks: 'Dark', now: 'adesso', later: 'poi', missing: 'mancano', runs: 'in corso' },
+  flats: {
+    many: 'Quanti', end: 'Basta flat', none: 'Stanotte non ci sono ancora flat', have: n => `Flat di stanotte: ${number(n)}`,
+    valid: 'Valgono finché la camera resta dov’è. Se la togli, rifalli.',
+    how: 'Tablet bianco e poco luminoso, con un foglio bianco davanti, che copra tutto l’obiettivo. Oppure il cielo appena dopo il tramonto, con un panno bianco sul tubo.',
+    dial: 'Gira la ghiera della Canon su M', dialText: 'I flat sono pose corte: su M il tempo lo sceglie l’app. Per foto e dark poi torna su B.',
+    seeking: 'Cerco la posa giusta', time: seconds => `Posa di ${shutter(seconds)}.`, full: (seconds, level) => `Con ${shutter(seconds)} la foto è piena al ${number(level * 100)}%.`,
+    slope: x => `Luce: ${number(x * 100)}% di differenza tra un lato e l’altro.`, stay: 'Lascia aperta questa pagina: li fa lei, uno per uno.',
+    uneven: 'La luce non è uguale', unevenText: 'Lo schermo copre tutto l’obiettivo? Spegni le altre luci, o sposta il panno.',
+    bright: 'Troppa luce', brightText: 'Serve una posa più corta di 1/200 di secondo, e lì l’otturatore lascia il segno. Abbassa lo schermo, o aspetta che faccia più buio.',
+    dark: 'Troppo buio', darkText: 'Non bastano 30 secondi. Alza la luce.',
+    failed: 'I flat si sono fermati', failedText: 'Quelli già fatti sono sul telescopio.',
+    again: 'Riprova', anyway: 'Falli lo stesso',
+  },
+  darks: {
+    title: 'Dark', end: 'Basta dark', ask: 'I dark per queste foto?', tonight: 'Foto di stanotte', home: 'Dark da fare a casa',
+    lot: ({ seconds, iso }) => `${number(seconds, seconds % 1 ? 1 : 0)} s, ISO ${iso}`,
+    pictures: g => `${one(g.count, 'foto', 'foto')} da ${text.darks.lot(g)}` + (g.warm === null ? '' : `, sensore a ${g.cold === g.warm ? '' : `${number(g.cold)}–`}${number(g.warm)}°`),
+    have: g => g.darks.length ? `Dark: ${text.darks.warmths(g.darks)}.` + (g.far === null ? '' : g.far ? ` Fino a ${number(g.far)}° di differenza.` : ' Stesse temperature.') : 'Dark: nessuno.',
+    warmths: lots => lots.map(d => number(d.count) + (d.celsius === null ? '' : ` a ${number(d.celsius)}°`)).join(', '),
+    now: 'Adesso', later: 'Dopo, a casa', enough: 'Bastano questi',
+    cap: 'Metti il tappo', capText: d => `${number(d.count)} dark da ${text.darks.lot(d)}.`, begin: 'C’è: inizia', leave: 'Lascia stare',
+    lit: 'C’era luce: il tappo non c’era', litText: n => n === 1 ? 'L’ultima foto non è un dark.' : `Le ultime ${number(n)} foto non sono dark.`, throw: 'Butta e rifai', keep: 'Tieni lo stesso',
+    wish: w => `${number(w.count)} da ${text.darks.lot(w)}` + (w.celsius === null ? '' : `, a ${number(w.celsius)}°`), done: lots => lots.length && `Fatti: ${text.darks.warmths(lots)}.`, remove: 'Togli',
+    blind: 'Non riesco a leggere che cosa c’è sul telescopio.', unwritten: 'Il telescopio non ha preso la nota. Riprova.',
+  },
+  iso: { name: 'ISO', have: 'Con i dark che ho già', none: 'Ancora nessuno.', failed: 'La camera non ha preso gli ISO. Riprova.' },
 
   // which devices
   device: { guide: 'Camera di guida', pulses: 'Comandi della guida', camera: 'Camera per le foto' },

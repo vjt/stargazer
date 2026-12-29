@@ -68,6 +68,13 @@ setup='{"eye":1}'
 echo "/gear.json $(gear), another page $(gear -X PUT -d '{}' -H 'Origin: http://example.org'), too large $(head -c 70000 /dev/zero | gear -X PUT --data-binary @-), ours $(gear -X PUT -d "$setup" -H 'Origin: http://localhost'), then $(ask http://localhost/gear.json)"
 [ "$(ask http://localhost/gear.json)$(gear -X DELETE)" = "${setup}405" ]
 
+# The list of darks: a name is written once, a file can be taken away and a folder cannot, and all of it is still there after the next start.
+darks() { name=$1; shift; ask -o /dev/null -w '%{http_code}' "$@" "http://localhost/darks/$name"; }
+echo "/darks/ $(darks made/), another page $(darks made/1.txt -X PUT -d x -H 'Origin: http://example.org'), ours $(darks made/1.txt -X PUT -d x) and once more $(darks made/1.txt -X PUT -d y), archive $(darks archive.txt -X PUT -d x) $(darks archive.txt -X PUT -d z)"
+[ "$(ask http://localhost/darks/made/1.txt)$(ask http://localhost/darks/archive.txt)" = xz ]
+[ "$(darks made/ -X DELETE)$(darks made/1.txt -X DELETE)$(ls /var/lib/stargazer/darks)" = "409204archive.txt
+made" ]
+
 # https. First with the authority that the machine made: its certificates, their dates, its key gone. Then under another name, then with a certificate of ours.
 web=/run/stargazer-web own=/etc/stargazer/own me=$(uname -n).local
 over() { ask -o /dev/null -w '%{http_code}' --cacert "$1" --connect-to "::localhost:443" "https://$2/app/"; }

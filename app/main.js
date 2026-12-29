@@ -5,6 +5,7 @@ import { refusal, distance, horizon, sinks, sun, today, via, way } from './guard
 import { mount as mountIn, site as siteIn, east } from './mount.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
+import { calibration } from './calibration.js';
 import { awake, button, h, keys, put } from './parts.js';
 import { devices } from './devices.js';
 import { guiding } from './guide.js';
@@ -35,6 +36,7 @@ function stop(event) {
   indigo.until(() => !mount().moving && !mount().tracking && !guide.now().running, 5).then(good => { stopFailed = !good; draw(); });
   hand.drop();
   axle.end();
+  app.evening.end();
 }
 
 // ---- what is remembered on this phone
@@ -113,6 +115,7 @@ function askGps() {
 async function free() {
   if (mount().moving) indigo.abort();
   guide.end();
+  app.evening.end();
   photos.end();
   if (await indigo.until(() => !mount().moving && !guide.now().running && !photos.now().busy, 5)) return true;
   note = text.failed.busy;
@@ -148,6 +151,10 @@ async function go(target, sure) {
   if (no) { note = barWords(no); return draw(); }
   if (mount().parked) return unpark();
   if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
+  if (!sure && app.evening.asks()) {
+    question = { darks: () => go(target, true) };
+    return draw();
+  }
   stopFailed = false;
   if (!await free()) return;
   save({ goal: target });
@@ -275,7 +282,7 @@ const app = {
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
   goalName: () => goalName(mount().goal),
-  goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : 'cielo',
+  goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : '',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
   write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = (value || '').toUpperCase(); draw(); },
   open, choose, title, about, height, worthy: () => [...planets, ...catalogue].filter(o => o.fame),
@@ -289,6 +296,7 @@ const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, ge
   return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
     : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away && !indigo.guarded() ? text.move[away.why] || text.where : '';
 });
+app.evening = calibration(app, photos);
 const axle = polar(app, hand);
 const kit = setups(app, gear), night = best(app, kit);
 
@@ -333,6 +341,7 @@ function drawNow() {
   $('center').hidden = skyState || following || !now.at;
   if (sky) tellSky(now);
   photos.watch();
+  app.evening.watch();
   kit.watch();
   hand.watch();
   drawPage();
@@ -382,6 +391,10 @@ function card(now) {
     const { yes, act } = question, { frame, frames } = photos.now();
     return { title: text.pictures.lose, lines: [text.pictures.loseText(frame, frames)], acts: [[yes, act], [text.pictures.stay, () => { question = null; draw(); }, true]] };
   }
+  if (question?.darks) {
+    const asks = app.evening.asks(), then = answer => async () => { const act = question.darks; question = null; await answer(); act(); };
+    if (asks) return { title: asks.title, lines: asks.lines, acts: [[text.darks.now, () => { question = null; open('darks'); }, true], [text.darks.later, then(asks.later)], ...(asks.enough ? [[text.darks.enough, then(asks.enough)]] : [])] };
+  }
   if (question?.sure) {
     const { sure, act } = question;
     return { title: sure.title, lines: [sure.text], acts: [[sure.yes, act], [sure.no, () => { question = null; draw(); }, true]] };
@@ -407,12 +420,12 @@ function card(now) {
     const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now);
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
-      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : bar ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
+      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : bar ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
       acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : bar ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known && indigo.guarded() ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
     };
   }
-  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
+  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended(), photos.ended() && app.evening.says()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
   if (!now.known) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
@@ -531,6 +544,7 @@ const pages = {
   move: hand.page,
   guide: guide.page,
   pictures: photos.page,
+  ...app.evening.pages,
   pole: axle.page,
   ...night.pages, ...kit.pages,
   // A name, for whoever asks for it.

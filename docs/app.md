@@ -9,7 +9,12 @@
 | `guard.js` | the refusals (horizon, Sun, the way there), the hour at which something sinks, and the sums they need. No page in it: the keeper runs it as it is ([keeper.md](keeper.md)) |
 | `mount.js` | what the mirror says of the mount. The keeper reads it too |
 | `guide.js` | the guiding: its page, its graph, its orders |
-| `pictures.js` | the pictures: their page, their orders |
+| `pictures.js` | the pictures: their page, their orders; the orders for a series of any kind |
+| `calibration.js` | flats and darks: their pages, what is still missing, what comes next in the evening |
+| `flats.js` | the time of a flat, and when its light is uneven. No page in it |
+| `darks.js` | the list of darks (`docs/darks.md`), and which ones a picture needs. No page in it |
+| `raw.js`, `raw-worker.js` | what a raw file says of itself (camera, ISO, seconds, temperature), and how its light lies; the second asks for the file, in a thread of its own. No page in the first, and Node can run it |
+| `files.js` | the files on the telescope: their names, and what is in them |
 | `devices.js` | which cameras, what moves the mount for the guider, the focal lengths |
 | `parts.js` | the pieces that the pages are made of; `view`, a picture from INDIGO |
 | `picture-worker.js` | gets a picture, makes it small and finds its stars, in a thread of its own |
@@ -93,12 +98,50 @@ says how it goes. What is on it and where it comes from:
 - *Against the drift*: `STACK` 10 is set at every start if it is under 5 (it comes as 1, which switches the integral part off); the gain is INDIGO's 0.5. Both can be changed while it guides,
   with the strength and the exposure. They live in INDIGO. The log is switched on at every start.
 
-**Pictures.** INDIGO takes the whole series and keeps it (`CCD_UPLOAD_MODE` `LOCAL`): the phone can be off. The names are `M13_2026-12-27_001`: object, date of the evening, number. The hour of the end
+**Pictures.** INDIGO takes the whole series and keeps it (`CCD_UPLOAD_MODE` `LOCAL`): the phone can be off. The hour of the end
 counts the time that a camera needs besides the exposure, measured between the pictures that this phone has seen; before that it counts exposures only.
 With a Canon each picture has two copies, one on its card and one on the machine; without a card the page says that there is only one.
 
 A series that breaks off by itself is an alarm on every page (`Batch failed`, or the camera gone), and the card says how the last series of that object ended, also after the phone was away:
 INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead.
+
+**Folders and names.** INDIGO makes them (`CCD_LOCAL_MODE`, `docs/protocol.md`), as Darkroom expects them. The night is the date of the evening, also after midnight.
+
+| | |
+|---|---|
+| pictures of an object | `M31/2026-12-29/light/M31_2026-12-29_001.cr2` |
+| of a place without a name | `2026-12-29/light/sky_2026-12-29_001.cr2` |
+| darks | `calibration/2026-12-29/dark/dark_300s_ISO1600_2026-12-29_001.cr2` |
+| flats | `calibration/2026-12-29/flat/flat_2026-12-29_001.cr2` |
+
+Darks and flats are for the whole night and not for one object, so they have a folder of their own. A dark says its seconds and its ISO, so nobody has to open it to know which pictures it is for.
+The app reads the kind from the folder and nothing else: a picture that lies elsewhere is none of its business.
+
+**The order of an evening** is the row of three buttons above the pictures: flats, pictures, darks. Each says how many there are of tonight, "adesso" for the one that is next, "mancano" for flats that were not made before the pictures. It is
+counted from the files on the telescope, so every phone says the same. Nothing is forbidden: any of the three can be opened and begun at any moment.
+
+**Flats.** The page takes them one by one, each with its own time, because after sunset the sky gets darker from one to the next. ISO 100. So this phone has to stay awake, and the page keeps it awake and says so.
+
+- *The time.* Each picture says how full the sensor was; the next time is the one that would make it half full, among those that the shutter has. The first ones are trials: they lie in `trial/` and are deleted at once. When the
+  same time comes out twice, the flats begin. A Canon needs the dial on M for this, and takes the time from `DSLR_SHUTTER`; the page says so when the dial is somewhere else.
+- *Not under 1/200 s*: there the curtain leaves a mark (MEASURED: at 1/400 s one edge was 1.5% brighter). Not above 30 s, the longest that the Canon has on M. Beyond that the page says "Troppa luce" or "Troppo buio" and ends.
+- *Uneven light.* The last trial is cut in 9 by 9 parts, and a plane is laid through the inner 7 by 7: its slope says by how much the light changes from one edge to the other. MEASURED on the flats of one telescope and camera: 192 of a good
+  night change by 5 to 8.4%, 87 that were lit from one side by 33 to 38%. The sky in the pictures of that second night changes by 1% (the middle one), so it was the light and not the telescope. The page says it above 8.5%, the most that a
+  good one had: that number belongs to that telescope, and nobody knows what lies between 8.5 and 33%. He can take them all the same.
+- *Tonight's flats are only for tonight*, and only as long as the camera stays where it is. The page says both; that the camera was taken off, it cannot know.
+
+**Darks.** A series with the ISO and the seconds of the pictures, after the question whether the cap is on.
+
+- *Is it on?* Light that comes through the telescope is brighter in the middle than in the corners, and the grain of a sensor is not. When the middle ninth is brighter than all four corners by more than three times what the grain
+  allows, the first dark ends the series: "C'era luce". Then he can delete what is lit, or keep it. MEASURED on the 280 darks of an archive: 32 have light in them, most of them of two nights, the weakest of 1 s; the other 248 do not come near. All of the
+  279 flats have it, and 955 of 1012 pictures of the sky of 1 s or more. Whether the cap was off on those nights nobody remembers: it is what the pictures look like. **Light that comes in evenly, or from the side, it does not see.**
+- *Which ones are missing.* When pictures have ended, the page puts next to them the darks with the same camera, ISO and seconds, from the list, and says by how many degrees they miss. It does not judge the difference, because nobody has
+  measured how much is too much. It asks once, on its page and before the telescope goes elsewhere: now, later (then it stands under "Dark da fare a casa" until it is made or taken off), or enough. It does not ask when there are darks of the same night, or of
+  just that temperature.
+- *With what to take pictures*: the ISO button shows the ISO and seconds that have darks already, with their temperatures; a tap takes both.
+- *The ISO of the pictures comes back* after flats and darks, unless he has chosen another one meanwhile.
+
+`app_darks.py` tries all of this. The simulated camera takes the same picture whatever the exposure and the cap, so the script makes the light itself; **with the true camera none of it was tried**. What was measured on true files is said above.
 
 **The end after this picture.** STOP and "Basta foto" end the exposure too, and that picture is lost. "Finisci dopo questa", beside "Basta foto", waits for it. INDIGO knows no such order, only a pause in front of
 the next picture (`docs/protocol.md`): the page asks for that, and any page that sees INDIGO wait there ends the series and takes the pause back. So the phone can sleep: no other picture is taken, but the series stays

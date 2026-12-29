@@ -3,9 +3,8 @@
 import { appendFile, mkdir, open, stat } from 'node:fs/promises';
 import { IMAGER } from '../app/indigo.js';
 import { mount } from '../app/mount.js';
+import { read } from '../app/raw.js';
 
-// Reads the temperature in the file of a Canon. It comes with the page of the darks: until then only INDIGO's own number is there.
-const raw = await import('../app/raw.js').catch(() => null);
 
 const FIELDS = ['path', 'start', 'seconds', 'kind', 'object', 'ra', 'dec', 'celsius', 'focal'];
 const whole = date => date.toISOString().replace(/\.\d+/, '');
@@ -59,9 +58,8 @@ function evening(date) {
 }
 
 async function celsius(path) {
-  if (!raw) return null;
   const file = await open(path);
   try {
-    return (await raw.read(async (at, n) => { const { buffer } = await file.read(Buffer.alloc(n), 0, n, at); return new DataView(buffer.buffer, buffer.byteOffset, n); }))?.celsius ?? null;
+    return (await read(async (at, n) => { const { buffer } = await file.read(Buffer.alloc(n), 0, n, at); return new DataView(buffer.buffer, buffer.byteOffset, n); }))?.celsius ?? null;
   } catch { return null; } finally { await file.close(); }
 }

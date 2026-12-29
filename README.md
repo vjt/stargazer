@@ -1,6 +1,6 @@
 # Stargazer: the telescope from the phone
 
-A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autoguiding, pictures. It runs on a small Linux box on the telescope and needs no internet.
+A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autoguiding, pictures with their flats and darks. It runs on a small Linux box on the telescope and needs no internet.
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
@@ -11,6 +11,7 @@ The app speaks Italian.
 - [docs/book.md](docs/book.md): the book of the night, a line for each picture
 - [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
 - [docs/protocol.md](docs/protocol.md): the messages that our app needs
+- [docs/darks.md](docs/darks.md): the list of darks on the telescope, for whoever wants to write or read it
 - [darkroom](darkroom): another program, for a computer at home: it turns the raw pictures of a night into finished ones
 - [docs/screenshots](docs/screenshots): INDIGO's own pages at the size of a phone, and ours (`app-*.jpg`)
 
@@ -57,7 +58,7 @@ has set yet takes the time of the phone.
 | `/etc/stargazer/name` | optional, one line: one more name for the telescope, `telescope.example.org`, in its certificate and in the DNS of its own network. Elsewhere it is up to your DNS |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
-| `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures, the guiding logs and the book of the night; in `keeper` what the keeper remembers. Removing the package leaves them |
+| `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures, the guiding logs and the book of the night; in `keeper` what the keeper remembers; in `darks` the list of darks. Removing the package leaves them |
 
 **The address is always `https://10.42.0.1/app/`**: on the machine's own network, where a name would need a DNS that a phone may not ask, and at home, with one route on the router: `10.42.0.1/32` by way of the address
 that the machine has there. In a VPN towards home put `10.42.0.0/16`, not the single address, or the phone goes home for it while it stands next to the telescope. Without the route, at home it is
@@ -148,16 +149,18 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/clock.py` | the clock of the machine jumps by hours while the mount follows (with `compose.clock.yaml`) |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
+| `scripts/app_darks.py` | our app: flats that find their time, darks with the cap off and on, what is missing, the list on the telescope with two phones at once |
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
 | `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 
-The last ten need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+The last eleven need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
 `node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the keeper's judgement of every order that the app gives, the Moon, the dark and the fields against JPL's Horizons,
-the past of the graph against a log of INDIGO, the movement of the stars on pictures made there, and the rule of the dithering against all other ways to share the same time.
+the past of the graph against a log of INDIGO, the movement of the stars on pictures made there, the rule of the dithering against all other ways to share the same time, what a raw file says of itself, the time of a flat,
+and the list of darks with several phones that write.
 `tests/record.py` records the frames again.
 
 ## Licence
