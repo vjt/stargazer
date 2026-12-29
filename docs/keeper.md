@@ -85,6 +85,7 @@ The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at
 | STOP up to 6 ms after a goto or a parking, 40 times | never lost (14 times before) |
 | the keeper killed in a goto | the mount stands still after 3.0 s; the phones straight on INDIGO after 0.1 s; a new goto moves for 0.00 s; the keeper is there again after 1.3 s |
 | the keeper hung in a goto (all its processes frozen) | the mount stands still after 3.1 s; straight on INDIGO after 2.1 s; a new goto moves for 0.00 s |
+| systemd with the lines of our unit (`WatchdogSec=10`), a keeper that hangs; one that is killed | killed after 10 s and there again 0.9 s later; there again after 0.9 s |
 | a goto, or a goto and a STOP, given to a keeper that hangs and wakes up | nothing moves |
 | a phone that vanishes with a finger on an arrow; in a goto | stands still at once (the connection was closed); the goto goes on, watched |
 | two phones: the other one presses STOP; takes over with the first finger still down | ended after 144 ms; after 75 ms |
@@ -92,4 +93,4 @@ The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at
 | the clock jumps by 3 hours, forwards and back, while it follows | it goes on; the hour is worked out again; with the keeper dead the brake still stops it, by the seconds it was told |
 | the page, when the keeper dies; when it is back | says it after 1.8 to 3.3 s; after 0.9 s |
 
-**Not proved**: anything on a true mount, anything on the 32-bit board, a goto over the meridian (the logs hold none).
+**Not proved**: the unit of the package started by systemd itself (its lines were tried as a unit of a normal user, its command in an empty Debian without systemd), anything on a true mount, anything on the 32-bit board, a goto over the meridian (the logs hold none).

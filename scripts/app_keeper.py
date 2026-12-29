@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Our app and the keeper, with a finger on a phone-sized browser. Needs docker: it kills the keeper and starts it again.
+"""Our app and the keeper, with a finger on a phone-sized browser. Needs docker: it kills the keeper and starts it again, at the end INDIGO too.
 
 usage: PROJECT=stargazer app_keeper.py [PART ...]     (all of them if none is given)
 
@@ -210,6 +210,9 @@ async def main():
             errors = [e for e in b.errors if "502" not in e and "WebSocket" not in e]  # of the gate, while nobody is behind it
             assert not errors, errors
         print(f"== {name}: good\n", flush=True)
+    # tell() did not say the truth. The simulated mount adds all of it up and forgets it only when INDIGO starts again: until then the
+    # simulated cameras look somewhere else, at the pole for instance, where no pulse moves a star and no calibration ends.
+    docker("restart", "indigo")
 
 
 if __name__ == "__main__":

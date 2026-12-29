@@ -27,4 +27,4 @@ UTF-8, one line for each picture, fields separated by one tab, a first line with
 - The mount's place is not the place of the picture: it is as good as the last "it is in the middle". It is a hint for the program that asks the stars.
 - A picture that is deleted keeps its line.
 
-Tried on the simulators only, and in `tests/book.test.js`. The temperature out of a Canon's file needs `app/raw.js`, which comes with the page of the darks.
+Tried on the simulators only, and in `tests/book.test.js`. The temperature out of a Canon's file comes from `app/raw.js`: of a true picture the same number as exiftool's.
