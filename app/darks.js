@@ -54,15 +54,17 @@ export function needs(pictures, darks) {
   });
 }
 
-// Whether a wish is fulfilled without a doubt: as many as were wanted, of just that temperature. All others he takes off by hand, with the difference before his eyes.
-export const fulfilled = (wish, darks) => darks.filter(d => like(d) === like(wish) && d.celsius === wish.celsius).reduce((sum, d) => sum + d.count, 0) >= wish.count;
+// The darks that were made for a wish: since that night.
+export const since = (wish, darks) => darks.filter(d => like(d) === like(wish) && d.night >= wish.night);
+// Whether it is fulfilled without a doubt: as many as were wanted, of just that temperature. All others he takes off by hand, with the difference before his eyes.
+export const fulfilled = (wish, darks) => since(wish, darks).filter(d => d.celsius === wish.celsius).reduce((sum, d) => sum + d.count, 0) >= wish.count;
 
-// Which of the darks on the telescope the list may not know yet, from their names alone: `files` as in files.js. A phone that slept when a series
+// Which of the darks on the telescope the list may not know yet, series by series, from their names alone: `files` as in files.js. A phone that slept when a series
 // ended has not written it down; the next page that looks finds it here.
 export function unwritten(files, list) {
   const key = ({ night, seconds, iso }) => [night, seconds, iso].join(TAB), sum = {};
   for (const lot of list) sum[key(lot)] = (sum[key(lot)] || 0) + lot.count;
-  return gather(files, key).filter(some => some.length > (sum[key(some[0])] || 0)).flat();
+  return gather(files, key).filter(some => some.length > (sum[key(some[0])] || 0));
 }
 // And what of these lots is new to it.
 export const news = (lots, list) => lots.filter(lot => !list.some(l => same(l) === same(lot) && l.count >= lot.count));

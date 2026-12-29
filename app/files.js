@@ -40,12 +40,18 @@ function inside(what, path) {
   return new Promise((good, bad) => { waiting.set(++count, { good, bad }); worker.postMessage({ id: count, what, path: encodeURI(path) }); });
 }
 
-const kept = new Map();  // by content: a picture that has been read once is not asked for again
-export async function read(files) {
-  for (const { md5, path } of files) {  // one after the other: the line belongs to the telescope
-    if (!kept.has(md5)) await inside('read', path).then(says => kept.set(md5, says), why => console.warn(path, why));  // a broken file says nothing
-  }
-  return lots(files.filter(f => kept.has(f.md5)).map(f => ({ ...kept.get(f.md5), night: f.night })));
+const kept = { read: new Map(), light: new Map() };  // by content: what has been read once is not asked for again
+async function once(what, { md5, path }) {
+  if (!kept[what].has(md5)) kept[what].set(md5, await inside(what, path));
+  return kept[what].get(md5);
 }
 
-export const light = file => inside('light', file.path);
+// These raw files as lots. One that is broken says nothing.
+export async function read(files) {
+  const all = [];
+  for (const file of files) await once('read', file).then(says => all.push({ ...says, night: file.night }), why => console.warn(file.name, why));
+  return lots(all);
+}
+
+// { level, lit, slope }: how full the sensor is, whether light came through the telescope, and how uneven it is (raw.js).
+export const light = file => once('light', file);

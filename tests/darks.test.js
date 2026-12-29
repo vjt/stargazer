@@ -37,6 +37,7 @@ test('what the pictures need: the darks that fit, and by how much the worst pict
 test('a wish goes by itself only when there are as many of just that temperature', () => {
   assert.equal(fulfilled(lot(21, 20), [lot(21, 12), lot(21, 8, { night: '2026-12-30' })]), true);
   assert.equal(fulfilled(lot(21, 20), [lot(21, 12), lot(22, 20)]), false);
+  assert.equal(fulfilled(lot(21, 20), [lot(21, 20, { night: '2020-08-15' })]), false);  // they were there before the wish
 });
 
 test('names: the kind is the folder, a JPEG is no raw picture, and what is not ours is nothing', () => {
@@ -49,8 +50,8 @@ test('names: the kind is the folder, a JPEG is no raw picture, and what is not o
 
 test('darks that nobody has written down are found by their names, and those that are known are not read again', () => {
   const files = [1, 2, 3].map(n => sort(`calibration/2026-12-29/dark/dark_300s_ISO1600_2026-12-29_00${n}.cr2`));
-  assert.equal(unwritten(files, []).length, 3);
-  assert.equal(unwritten(files, [lot(22, 1), lot(21, 1)]).length, 3);
+  assert.deepEqual(unwritten(files, []), [files]);
+  assert.deepEqual(unwritten(files, [lot(22, 1), lot(21, 1)]), [files]);
   assert.equal(unwritten(files, [lot(22, 1), lot(21, 2)]).length, 0);
   assert.deepEqual(news([lot(22, 1), lot(21, 2)], [lot(22, 1), lot(21, 1)]), [lot(21, 2)]);
 });

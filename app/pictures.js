@@ -1,4 +1,5 @@
-// The pictures of the main camera: a series that INDIGO takes and keeps by itself, a trial, and the last one to look at.
+// The pictures of the main camera: a series that INDIGO takes and keeps by itself, a trial, and the last one to look at. Flats and darks are taken
+// with the same orders, and have a page like this one: calibration.js.
 import { one, plan } from './dither.js';
 import { GUIDER, IMAGER } from './indigo.js';
 import { button, h, put, view } from './parts.js';
@@ -19,10 +20,13 @@ export function pictures(app, devices, guide) {
     const trial = value('CCD_UPLOAD_MODE', 'CLIENT'), frame = stat('FRAME'), frames = trial ? 0 : stat('FRAMES');
     const taken = indigo.mirror.state('CCD_IMAGE_FILE', IMAGER) === 'Busy' ? frame - 1 : frame;  // Busy until the picture is a file
     const broken = !busy && taken < frames;  // by him or by itself: INDIGO tells the two apart only in words, and only to who is there
-    return { busy, trial: busy && trial, running: busy && !trial, frame, frames, taken, broken, left: stat('EXPOSURE'),
+    return { busy, trial: busy && trial, running: busy && !trial, kind: kind(), frame, frames, taken, broken, left: stat('EXPOSURE'),
              moves: busy && stat('PHASE') === 4, closing: value('AGENT_IMAGER_BREAKPOINT', 'PRE_DELAY'),
              failed: broken && (devices.gone('camera') || indigo.said(IMAGER).includes('Batch failed')) };
   }
+
+  // What is being taken, or was: 'light', 'dark' or 'flat', the folder for it.
+  const kind = () => value('CCD_LOCAL_MODE', 'SUBDIR')?.split('/').at(-1);
 
   // Which series this is, and how many of its pictures are on the server. The number in the name of a file goes up with the
   // pictures of a series: less those already taken, it is the same for all of them, and different for another series.
@@ -60,6 +64,11 @@ export function pictures(app, devices, guide) {
   const card = () => Boolean(items('DSLR_CAPTURE_DESTINATION')[6]);
   const wrongDial = () => canon() && !value('DSLR_PROGRAM', '4') && !value('DSLR_SHUTTER', 'c');
 
+  // ISO; for a camera that has none, its gain.
+  const isos = () => Object.entries(items('DSLR_ISO')).map(([item, { label, value }]) => ({ item, value, iso: Number(label) })).filter(i => i.iso);
+  const iso = () => isos().length ? isos().find(i => i.value)?.iso : value('CCD_GAIN', 'GAIN') || 0;
+  const setIso = n => isos().length ? indigo.change('DSLR_ISO', { [isos().find(i => i.iso === n)?.item]: true }, IMAGER) : indigo.change('CCD_GAIN', { GAIN: n }, IMAGER);
+
   // ---- orders
 
   const end = () => { if (now().busy) indigo.change('AGENT_ABORT_PROCESS', { ABORT: true }, IMAGER); };
@@ -75,28 +84,52 @@ export function pictures(app, devices, guide) {
     indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, IMAGER);
   }
   const series = () => ({ count: 20, seconds: 60, ...app.saved.pictures });
+  const name = () => app.goalCode() || 'sky';  // sky: a place without a name
 
   function start(trial) {
-    const { count, seconds } = series(), { on, every } = dithering(), tell = (name, items, agent = IMAGER) => indigo.change(name, items, agent);
-    app.ask(text.asking, () => {
-      tell('CCD_UPLOAD_MODE', { [trial ? 'CLIENT' : 'LOCAL']: true });  // files on the server, that need no phone. A trial is only shown
-      if (canon()) {
-        tell('DSLR_DELETE_IMAGE', { OFF: true });
-        if (card()) tell('DSLR_CAPTURE_DESTINATION', { 6: true });
-        if (items('CCD_MODE')[RAW_JPEG]) tell('CCD_MODE', { [RAW_JPEG]: true });
-      }
-      tell('CCD_PREVIEW', { ENABLED: true });
-      tell('CCD_JPEG_SETTINGS', { QUALITY: 20 });
-      tell('CCD_LOCAL_MODE', { OBJECT: app.goalCode(), PREFIX: '%o_%-N_%3S' });  // M31_2026-12-28_001: the evening's date, also after midnight
-      tell('AGENT_PROCESS_FEATURES', { ENABLE_DITHERING: on });
-      if (on) {
-        const { far, pictures, most } = once();
-        tell('AGENT_GUIDER_DITHERING_STRATEGY', { RANDOM: true }, GUIDER);  // the spiral, as it comes, stays within one point of the guide camera the first four times
-        tell('AGENT_GUIDER_SETTINGS', { DITHERING_MAX_AMOUNT: far, DITHERING_LIMIT: pictures, DITHERING_SETTLE_TIME_LIMIT: most }, GUIDER);
-      }
-      tell('AGENT_IMAGER_BATCH', { COUNT: trial ? 1 : count, EXPOSURE: seconds, DELAY: 0, FRAMES_TO_SKIP_BEFORE_DITHER: every - 1 });
-      tell('AGENT_START_PROCESS', { EXPOSURE: true });
-    }, () => now().busy, 3, text.failed.pictures);
+    const { count, seconds } = series(), { on, every } = dithering();
+    app.ask(text.asking, () => shoot({
+      folder: `${app.goalCode() ? '%o/' : ''}%-N/light`, name: '%o_%-N_%3S', object: name(), type: 'LIGHT', trial, count: trial ? 1 : count, seconds, dither: on && every,
+    }), () => now().busy, 3, text.failed.pictures);
+  }
+
+  // The orders for a series of any kind. `folder` and `name` with INDIGO's own marks: %o the object, %-N the date of the evening, also after midnight, %3S a number.
+  function shoot({ folder, name, object = '', type, trial, count, seconds, dither }) {
+    const tell = (name, items, agent = IMAGER) => indigo.change(name, items, agent);
+    tell('CCD_UPLOAD_MODE', { [trial ? 'CLIENT' : 'LOCAL']: true });  // files on the server, that need no phone. A trial is only shown
+    if (canon()) {
+      tell('DSLR_DELETE_IMAGE', { OFF: true });
+      if (card()) tell('DSLR_CAPTURE_DESTINATION', { 6: true });
+      if (items('CCD_MODE')[RAW_JPEG]) tell('CCD_MODE', { [RAW_JPEG]: true });
+    }
+    tell('CCD_PREVIEW', { ENABLED: true });
+    tell('CCD_JPEG_SETTINGS', { QUALITY: 20 });
+    if (items('CCD_FRAME_TYPE')[type]) tell('CCD_FRAME_TYPE', { [type]: true });
+    tell('CCD_LOCAL_MODE', { OBJECT: object, SUBDIR: folder, PREFIX: name });
+    tell('AGENT_PROCESS_FEATURES', { ENABLE_DITHERING: Boolean(dither) });
+    if (dither) {
+      const { far, pictures, most } = once();
+      tell('AGENT_GUIDER_DITHERING_STRATEGY', { RANDOM: true }, GUIDER);  // the spiral, as it comes, stays within one point of the guide camera the first four times
+      tell('AGENT_GUIDER_SETTINGS', { DITHERING_MAX_AMOUNT: far, DITHERING_LIMIT: pictures, DITHERING_SETTLE_TIME_LIMIT: most }, GUIDER);
+    }
+    tell('AGENT_IMAGER_BATCH', { COUNT: count, EXPOSURE: seconds, DELAY: 0, FRAMES_TO_SKIP_BEFORE_DITHER: dither ? dither - 1 : 0 });
+    tell('AGENT_START_PROCESS', { EXPOSURE: true });
+  }
+
+  // Flats and darks have an ISO of their own, and flats a time of the shutter. True when the camera has taken them. The ISO of the pictures comes back
+  // afterwards, unless somebody has chosen another one meanwhile.
+  function set(wanted, shutter) {
+    if (wanted !== iso()) {
+      app.save({ iso: { was: app.saved.iso?.was ?? iso(), now: wanted } });
+      setIso(wanted);
+    }
+    if (shutter) indigo.change('DSLR_SHUTTER', { [shutter]: true }, IMAGER);
+    return indigo.until(() => iso() === wanted && (!shutter || value('DSLR_SHUTTER', shutter)), 5);
+  }
+  function giveBack() {
+    const { was, now: set } = app.saved.iso;
+    app.save({ iso: undefined });
+    if (iso() === set) setIso(was);
   }
 
   // ---- how far the stars moved, from the first picture of a series that this phone saw to the last
@@ -105,7 +138,7 @@ export function pictures(app, devices, guide) {
   function compare(stars, when, width) {
     const { id, taken } = serial(), { mirror } = indigo;
     // It is the trial before the series, or another picture has come meanwhile, or the name of this one has not.
-    if (!id || !taken || mirror.at('CCD_PREVIEW_IMAGE', IMAGER) !== when || mirror.at('CCD_IMAGE_FILE', IMAGER) < when) return;
+    if (kind() !== 'light' || !id || !taken || mirror.at('CCD_PREVIEW_IMAGE', IMAGER) !== when || mirror.at('CCD_IMAGE_FILE', IMAGER) < when) return;
     const first = JSON.parse(localStorage.firstPicture || '{}');
     if (first.id !== id) { localStorage.firstPicture = JSON.stringify({ id, taken, when, stars }); last = {}; }
     else if (taken > first.taken) {
@@ -114,68 +147,87 @@ export function pictures(app, devices, guide) {
     }
   }
 
-  // How the last series ended, if it was of what he looks at now.
-  function ended() {
+  // How the last series ended, if it was of what he looks at now, or of darks.
+  function ended(of = 'light') {
     const { busy, frames, taken, broken } = now();
-    if (busy || !frames || !file().startsWith(app.goalCode() + '_')) return '';
-    return broken ? text.pictures.broken(taken, frames) : text.pictures.done(frames);
+    if (busy || !frames || kind() !== of || of === 'light' && !file().startsWith(name() + '_')) return '';
+    return broken ? text.pictures.broken(taken, frames, of) : text.pictures.done(frames, of);
   }
 
   // ---- the page
 
   const eye = view(app, { seen: compare });
-  function words() {
-    const { busy, trial, frame, frames, broken, failed, left: rest, moves, closing } = now(), before = ended();
+  // While something is taken, on whatever page of the three.
+  function busyWords() {
+    const { busy, trial, kind, frame, frames, left: rest, moves, closing } = now();
     if (app.asking()) return { title: app.asking() };
     if (trial) return { title: text.pictures.trial, lines: [text.pictures.rest(rest)], acts: [[text.pictures.endTrial, end]] };
-    if (busy) return {
-      title: text.pictures.count(frame, frames),
-      lines: [closing ? text.pictures.last : text.pictures.left(left()), moves ? text.pictures.moves : text.pictures.rest(rest), !app.mount().tracking && text.pictures.still],
-      acts: [!closing && frame < frames && [text.pictures.finish, finish], [text.pictures.end, end]].filter(Boolean),
+    return busy && {
+      title: text.pictures.count(frame, frames, kind),
+      lines: [closing ? text.pictures.last : text.pictures.left(left()), moves ? text.pictures.moves : text.pictures.rest(rest), kind === 'light' && !app.mount().tracking && text.pictures.still],
+      acts: [!closing && frame < frames && [text.pictures.finish, finish], [kind === 'dark' ? text.darks.end : text.pictures.end, end]].filter(Boolean),
     };
+  }
+  function words() {
+    const { broken, failed } = now(), before = ended(), busy = busyWords();
+    if (busy) return busy;
     if (wrongDial()) return { title: text.pictures.dial, lines: [text.pictures.dialText] };
     const { count, seconds } = series(), dither = dithering();
     const keep = changes => app.save({ pictures: { count, seconds, ...changes } });  // what he said about the dithering was for the series as it was
     const type = (label, x, unit, done) => [label, text.number(x) + (unit && ' ' + unit), () => app.type(label, unit, x, done)];
     return {
       title: before || app.goalName(),
-      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
+      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
               text.pictures.long(count * seconds + dither.seconds)],
       fields: [type(text.pictures.many, count, '', n => keep({ count: Math.round(n) })), type(text.pictures.seconds, seconds, 's', n => keep({ seconds: n })),
+               iso() !== undefined && [text.iso.name, String(iso()), () => app.open('iso')],
                guide.now().guides && count > 1 && [text.pictures.dither, dither.on ? text.pictures.yes : text.pictures.no, () => keep({ dither: !dither.on })]].filter(Boolean),
       why: dither.on ? text.pictures.dithering(dither) : dither.missed && text.pictures.unguided,  // under the fields: they stay under the finger when it comes and goes
       acts: [[text.pictures.try, () => start(true)], [text.pictures.start, () => start(false), true]],
     };
   }
 
+  let plain = 0;  // when INDIGO offered the last one that is no picture of the sky
   // Every picture that comes while this phone is awake, on whatever page: the first one of a series is needed at its end.
   function watch() {
     if (indigo.live) finishing();
+    if (app.saved.iso && devices.used('camera') && !now().busy && !app.asking() && !app.evening.works()) giveBack();
     if (!indigo.live || !devices.used('camera')) return eye.clear();
+    const at = indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER);
+    if (kind() !== 'light') return void (plain = at);  // of a flat or a dark there is nothing to see
     if (now().busy) eye.waits();
-    if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok') eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER));
+    if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok' && at !== plain) eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), at);
   }
 
-  return {
-    now, end, ended, left, watch,
-    page: {
-      what: () => indigo.live,
-      build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, eye.canvas, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
-      fill(box) {
-        const [key, words_, sets] = ['.key', '.verdict', '.sets'].map(c => box.querySelector(c));
-        const missing = indigo.live && devices.missing('camera'), w = words();
-        key.hidden = eye.empty();
-        if (!indigo.live) return put(words_, 0, () => [h('h1', {}, text.looking), h('p', {}, text.lookingText)]);
-        if (missing) { put(words_, missing.what, missing.build); return sets.replaceChildren(); }
-        const label = now().frames ? file() : text.pictures.tried, moved = serial().id && last.id === serial().id && text.pictures.moved({ ...last, dithered: dithered() });
-        put(key, [label, moved], () => [label, moved && h('br'), moved]);
-        put(words_, [w.title, w.lines, app.note(), w.fields?.map(f => f[1]), w.why, w.acts?.map(a => a[0])], () => [h('h1', {}, w.title), ...(w.lines || []).filter(Boolean).map(l => h('p', {}, l)),
-          app.note() && h('p', { className: 'loud' }, app.note()),
-          w.fields && h('div', { className: 'pair' }, ...w.fields.map(([label, says, act]) => h('button', { onclick: act }, h('small', {}, label), says))),
-          w.why && h('p', {}, w.why),
-          h('div', {}, ...(w.acts || []).map(([label, act, main]) => button(label, () => act(), main ? 'main' : '')))]);
-        put(sets, [devices.used('camera'), devices.focal('camera'), now().busy], () => devices.rows(now().busy, 'camera'));
-      },
+  // A page: the order of the evening, the last picture, what there is to say and to press.
+  const sheet = (id, words) => ({
+    what: () => indigo.live,
+    build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, h('div', { className: 'steps pair' }), id === 'pictures' && eye.canvas, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
+    fill(box) {
+      const [steps, key, words_, sets] = ['.steps', '.key', '.verdict', '.sets'].map(c => box.querySelector(c));
+      const missing = indigo.live && devices.missing('camera');
+      key.hidden = id !== 'pictures' || kind() !== 'light' || eye.empty();
+      steps.hidden = !indigo.live || Boolean(missing);
+      if (!indigo.live) return put(words_, 0, () => [h('h1', {}, text.looking), h('p', {}, text.lookingText)]);
+      if (missing) { put(words_, missing.what, missing.build); return sets.replaceChildren(); }
+      const w = words(), label = now().frames ? file() : text.pictures.tried, moved = serial().id && last.id === serial().id && text.pictures.moved({ ...last, dithered: dithered() });
+      put(steps, [id, app.evening.steps()], () => app.evening.steps().map(([to, label, says]) => h('button', { className: to === id ? 'chosen' : '', onclick: () => to === id || app.open(to) }, h('small', {}, label), says)));
+      put(key, [label, moved], () => [label, moved && h('br'), moved]);
+      put(words_, [w.title, w.lines, w.loud, app.note(), w.fields?.map(f => f[1]), w.why, w.acts?.map(a => a[0])], () => [h('h1', {}, w.title), ...(w.lines || []).filter(Boolean).map(l => h('p', {}, l)),
+        ...[w.loud, app.note()].filter(Boolean).map(l => h('p', { className: 'loud' }, l)),
+        w.fields && h('div', { className: 'pair' }, ...w.fields.map(([label, says, act]) => h('button', { onclick: act }, h('small', {}, label), says))),
+        w.why && h('p', {}, w.why),
+        h('div', {}, ...(w.acts || []).map(([label, act, main]) => button(label, () => act(), main ? 'main' : '')))]);
+      put(sets, [w.rows, devices.used('camera'), devices.focal('camera'), now().busy], () => [...(w.rows || []).map(({ title, lines, acts }) =>
+        h('section', {}, h('h2', {}, title), ...lines.filter(Boolean).map(l => h('p', {}, l)), acts?.length && h('div', {}, ...acts.map(([label, act, main]) => button(label, act, main ? 'main' : ''))))),
+        ...devices.rows(now().busy, 'camera')]);
     },
+  });
+
+  return {
+    now, serial, end, ended, left, watch, ready: () => devices.used('camera'), shoot, set, sheet, busyWords, file: () => value('CCD_IMAGE_FILE', 'FILE') || '', shutter: () => canon() ? items('DSLR_SHUTTER') : {},
+    dial: { bulb: () => !wrongDial(), manual: () => !canon() || Boolean(value('DSLR_PROGRAM', '3')) },
+    iso, isos: () => isos().map(i => i.iso), setIso, series, keep: changes => app.save({ pictures: { ...series(), ...changes } }),
+    page: sheet('pictures', words),
   };
 }

@@ -3,7 +3,7 @@ import { light, lit, read, slope } from './raw.js';
 
 // INDIGO always sends a file from its first byte and knows no parts, so the rest is given up when enough of it is there.
 async function open(path) {
-  const stop = new AbortController(), answer = await fetch(path, { signal: stop.signal });
+  const stop = new AbortController(), answer = await fetch(path, { cache: 'no-store', signal: stop.signal });
   if (!answer.ok) throw answer.status;
   const file = new Uint8Array(answer.headers.get('Content-Length')), body = answer.body.getReader();
   let there = 0;
