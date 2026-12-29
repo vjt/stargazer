@@ -282,7 +282,7 @@ const app = {
   tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
 const WORK = ['move', 'guide', 'pictures'];
-const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear), hand = moving(app, () => {
+const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app, () => {
   const now = mount(), away = now.at && refusal(now.at, site(), new Date(), saved.lowest);
   return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
     : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';

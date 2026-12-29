@@ -7,6 +7,8 @@ usage: app_evening.py [PART ...]     (all of them if none is given)
   guide     one press and it guides; the graph against INDIGO and against its log, a setting changed, the page loaded again,
             another star with a tap, a star that is lost and comes back, the end
   pictures  a trial, a series, the phone away and back in the middle of it, how far the stars moved
+  between   the stars moved on purpose between two pictures: when it is on by itself, its cost before the start, off and on by hand
+  last      the end after the picture that is being taken: with the phone there and away, during a dither, and with a STOP after it
   middle    a new Vai, a park and a STOP while pictures are taken
   light     both pages at work, night and day: only red at night, buttons large enough, STOP where it always is
   cables    the guide camera goes away during a series, then the main one: what every page says
@@ -287,6 +289,171 @@ async def pictures(i, b):
     await i.change(CAMERA, "SIMULATION_SETUP", {"IMAGE_RA_OFFSET": 0.0, "IMAGE_DEC_OFFSET": 0.0, "PER_ERR_VAL": 2.0, "IMAGE_HOTPIXELS": 0.0})
 
 
+async def to_pictures(i, b, guiding):
+    """The page of the pictures, with the main camera, while it guides or not."""
+    await ready(i, b)
+    await b.press("Guida", "#acts")
+    if guiding:
+        await b.press("Guida", ".verdict")
+        await says(b, "La stella balla", 240)  # it learns first, when no part before this one has let it
+    await b.press("Foto", ".tabs")
+    if not i.get(I, "FILTER_CCD_LIST", MAIN):
+        await says(b, "Quale camera fa le foto?", 3)
+        await b.press(MAIN, "#page")
+    await says(b, "Inizia", 15)
+
+
+async def series(b, count, seconds):
+    await number(b, "Secondi l’una", str(seconds))
+    await number(b, "Quante", str(count))
+
+
+async def dither(b):
+    """What the button says, or None when it is not there."""
+    return await b.js("[...document.querySelectorAll('.pair button')].find(e => e.innerText.startsWith('Sposta le stelle'))?.innerText.split('\\n').at(-1)")
+
+
+async def turn(b):
+    """The other way. The button stays where it is: a second touch must not hit another one."""
+    place = "[...document.querySelectorAll('.pair button')].at(-1).getBoundingClientRect().top"
+    before, wanted = await b.js(place), "no" if await dither(b) == "sì" else "sì"
+    await b.press("Sposta le stelle", ".pair")
+    await says(b, "Sposta le stelle\n" + wanted, 3)
+    assert await b.js(place) == before, (before, await b.js(place))
+
+
+async def between(i, b):
+    def told():
+        return i.get(I, "AGENT_PROCESS_FEATURES", "ENABLE_DITHERING"), i.get(I, "AGENT_IMAGER_BATCH", "FRAMES_TO_SKIP_BEFORE_DITHER")
+
+    async def begins_and_ends():
+        await b.press("Inizia", ".verdict")
+        await says(b, "Foto 1 di", 5)
+        await b.press("Basta foto", ".verdict")
+        await says(b, "Inizia", 5)
+
+    await to_pictures(i, b, False)
+    await series(b, 99, 60)
+    print("without guiding:", await says(b, "per quello deve guidare", 3))
+    assert await dither(b) is None
+    await begins_and_ends()
+    assert not told()[0]
+    await series(b, 9, 3)
+    assert "guidare" not in await says(b, "Inizia", 3), "a short series would not have it anyway"
+
+    await to_pictures(i, b, True)
+    assert await dither(b) == "no", "a short series"
+    await series(b, 99, 60)
+    print("a long series:", await says(b, "costa", 3))
+    assert await dither(b) == "sì"
+    await b.picture("app-44-dither")
+    long = await b.js("document.querySelector('.verdict').innerText.match(/Dura almeno (.*)\\./)[1]")
+    await turn(b)
+    said = await says(b, "Dura almeno", 3)
+    assert "costa" not in said and long not in said, said
+    await begins_and_ends()
+    assert not told()[0]
+    print("  he does not want it: INDIGO was told so; another series, and the rule counts again")
+    await series(b, 98, 60)
+    assert await dither(b) == "sì"
+    await begins_and_ends()
+    on, skip = told()
+    every = int((await says(b, "Ogni", 3)).split("Ogni ")[1].split()[0])
+    assert on and skip == every - 1 and i.get(G, "AGENT_GUIDER_DITHERING_STRATEGY", "RANDOM"), (on, skip, every)
+    far, wait = (i.get(G, "AGENT_GUIDER_SETTINGS", x) for x in ("DITHERING_MAX_AMOUNT", "DITHERING_LIMIT"))
+    print(f"  INDIGO has: after every {skip + 1:.0f}, up to {far:.1f} points of the guide camera, {wait:.0f} pictures to stand still")
+    main, guiding = (i.get(a, "CCD_INFO", "PIXEL_SIZE") * i.get(a, "CCD_BIN", "HORIZONTAL") / i.get(a, "CCD_LENS", "FOCAL_LENGTH") for a in (I, G))
+    assert abs(far - 3 * main / guiding) < 0.01 and wait > 5, (far, main, guiding)
+
+    await series(b, 5, 4)
+    assert await dither(b) == "no"
+    await turn(b)
+    print("a short one, and he wants it:", await says(b, "Ogni 3 foto", 3))
+    before, spans, since = await listing(), [], []
+
+    def see(now, kind, body):
+        if (body.get("device"), body.get("name")) == (I, "AGENT_IMAGER_STATS"):
+            if i.get(I, "AGENT_IMAGER_STATS", "PHASE") == 4:
+                since or since.append(now)
+            elif since:
+                spans.append((now - since.pop(), max(abs(stat(i, x)) for x in ("DRIFT_X", "DRIFT_Y"))))
+
+    i.listeners.append(see)
+    await b.press("Inizia", ".verdict")
+    print("  in the middle:", await says(b, "Sposto un po’ le stelle", 25))
+    await says(b, "Foto finite: 5", 130)
+    i.listeners.remove(see)
+    print(f"  finished: {len(await listing()) - len(before)} files, moved {len(spans)} time in {spans[0][0]:.1f} s, {spans[0][1]:.2f} points from its place at the end; {(await b.js('document.querySelector(".key").innerText')).splitlines()[-1]}")
+    assert len(await listing()) - len(before) == 5 and len(spans) == 1 and spans[0][1] < 0.5, spans
+    await b.call("Page.reload")
+    await state(b, "Guida", 10)
+    await b.press("Foto", "#acts")
+    await says(b, "Inizia", 5)
+    assert await dither(b) == "sì", "he said yes to this series"
+
+
+async def last(i, b):
+    async def begin(frame=2):
+        nonlocal before
+        before = await listing()
+        await b.press("Inizia", ".verdict")
+        await says(b, f"Foto {frame} di 5", 25)
+
+    async def ended(n):
+        said = await says(b, f"Foto interrotte: fatte {n} di 5", 8)
+        await i.until(lambda: not i.get(I, "AGENT_IMAGER_BREAKPOINT", "PRE_DELAY") and i.state(I, "AGENT_START_PROCESS") != "Busy", 3, "the order to be forgotten")
+        assert len(await listing()) - len(before) == n and "Batch" not in said, said
+        return said
+
+    before = []
+    await to_pictures(i, b, True)
+    await series(b, 5, 4)
+    await begin()
+    await b.until("document.querySelector('.view[aria-busy=false]')", 10)
+    await b.picture("app-45-running")
+    await b.press("Finisci dopo questa", ".verdict")
+    print("asked:", await says(b, "È l’ultima", 2))
+    assert "Finisci" not in await says(b, "Basta foto", 2)
+    print("  then:", await ended(2))
+    assert i.state(G, "AGENT_START_PROCESS") == "Busy", "the guiding goes on"
+
+    await begin()
+    await b.press("Finisci dopo questa", ".verdict")
+    await says(b, "È l’ultima", 2)
+    await away(b, 8)
+    print("the phone away for two pictures; back:", await ended(2))
+
+    await turn(b)
+    await begin(3)
+    await says(b, "Sposto un po’ le stelle", 8)
+    await b.press("Finisci dopo questa", ".verdict")
+    asked = asyncio.get_running_loop().time()
+    await ended(3)
+    print(f"during a dither: ended {asyncio.get_running_loop().time() - asked:.1f} s later")
+    await turn(b)
+
+    for wait in (0, 2.5):  # at once, and about when the picture ends
+        await begin()
+        await b.press("Finisci dopo questa", ".verdict")
+        await asyncio.sleep(wait)
+        b.wire.clear()
+        begun = asyncio.get_running_loop().time()
+        await b.press("STOP", "nav")
+        await i.until(lambda: i.state(I, "AGENT_START_PROCESS") != "Busy" and i.state(G, "AGENT_START_PROCESS") != "Busy" and i.get(M, "MOUNT_TRACKING", "OFF"), 5, "everything still")
+        abort = ("AGENT_ABORT_PROCESS", {"ABORT": True})
+        assert orders(b)[:4] == [(M, *abort), (M, "MOUNT_TRACKING", {"OFF": True}), (G, *abort), (I, *abort)], orders(b)
+        print(f"STOP {wait} s after the order: everything still {asyncio.get_running_loop().time() - begun:.1f} s after the finger")
+        await i.until(lambda: not i.get(I, "AGENT_IMAGER_BREAKPOINT", "PRE_DELAY"), 3, "the order to be forgotten")
+        said = await says(b, "Foto interrotte", 3)
+        assert f"fatte {len(await listing()) - len(before)} di 5" in said, said
+        await to_pictures(i, b, True)
+    before = await listing()
+    await number(b, "Quante", "2")
+    await b.press("Inizia", ".verdict")
+    await says(b, "Foto finite: 2", 20)
+    print("a series after all this is whole:", len(await listing()) - len(before), "files")
+
+
 async def listing():
     """The pictures that INDIGO keeps."""
     async with aiohttp.ClientSession() as http, http.get(HTTP + "/files/home/indigo/indigo_image_cache/") as r:
@@ -483,7 +650,7 @@ async def trouble(i, b):
     await b.picture("app-62-sinks")
 
 
-PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
+PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "between": between, "last": last, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
 
 
 async def main():

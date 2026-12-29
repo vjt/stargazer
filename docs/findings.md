@@ -328,5 +328,5 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
 - The package for i386.
 - A real phone, Safari, a real WiFi.
 - Polar alignment, plate solving, autofocus, the planner, scripts.
-- The other guiding methods, backlash, dithering during a sequence.
+- The other guiding methods, backlash.
 - A whole night. The longest sequence was 14 minutes; the server was never up for much more than an hour.
