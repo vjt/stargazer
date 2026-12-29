@@ -1,6 +1,6 @@
-"""From raw pictures to a finished one: what Siril is told, step by step. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
-One thing differs: seqsubsky -nodither. Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured);
-without it two runs are equal in every pixel, and the noise is between the two of before."""
+"""From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
+Three things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). The frames are
+made equally bright before they are added up (`together`). The colours grow stronger without a border (`develop`)."""
 import fnmatch
 import math
 import os

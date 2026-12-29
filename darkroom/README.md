@@ -118,8 +118,12 @@ It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tre
 Three things are different from there:
 
 - `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same sum, bit for bit.
-- **The frames are made equally bright before they are added up.** LIGHT
-- **The colours grow stronger from the sky up**, not from a line on. SATU
+- **The frames are made equally bright before they are added up.** Siril can make their noise equal, not their light. A brighter sky has more noise and often less light, and two exposures in one night have not the
+  same light at all: then a bright nebula lies at another height in every frame, and what is left out for being in one frame only was taken out of the nebula itself, now from these frames and now from those. It was full
+  of dots. Now the light of a frame is measured in the brightest hundredth of the picture, each exposure is added up for itself, and the sums have the same weights at every point. A frame weighs as much as a star
+  stands out of its noise: (light / noise / width of the stars)². There, the frame with the widest stars weighed nothing.
+- **The colours grow stronger from the sky up**, not from a line on. Siril's `satu` doubles them above a lightness, the sky plus sigma, and leaves them alone below: where a nebula crosses it, its border was frayed. Here
+  the saturation is multiplied by 1 + d² / (d² + sigma²), d being how far a point is above the sky: the same two numbers, half of the way at the same line, and next to nothing in the sky.
 
 Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are then made again at the next press.
 
