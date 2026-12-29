@@ -134,6 +134,7 @@ async def twins(i, track, star, other):
     status, n = await post("a1")
     assert status == 200
     await i.until(lambda: count(i) == n and i.get(B, "STOP", "ID") == "a1", 2, "the news of the STOP")
+    await i.change(B, "KNOWS", {"STOPS": n})
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await watch(i, 5)
     await goto(i, *other)
@@ -152,6 +153,7 @@ async def twins(i, track, star, other):
     assert not busy(i) and not follows(i)
     # The goto was given before the STOP, and arrives after it: its giver knows of one less. No lease, so it ends at once.
     began = time.monotonic()
+    await i.change(B, "KNOWS", {"STOPS": n})
     await watch(i, 5, stops=n)
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await goto(i, *star)

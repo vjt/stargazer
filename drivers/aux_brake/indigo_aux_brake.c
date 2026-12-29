@@ -13,8 +13,8 @@
 // is set by the phone.
 //
 // STOP comes on two ways, so one of them may come late. Each STOP has a name (ID), the same on both. The second one does nothing when
-// somebody who knew of the first has given an order since: STOPS.COUNT says how many there were, and an order that moves something says
-// how many its giver knows of (KNOWS.STOPS, BRAKE.STOPS, WATCH.STOPS). An order from before the last STOP finds no brake that lets it go.
+// somebody who knew of the first has given an order since: STOPS.COUNT says how many there were, and whoever gives an order says before it
+// how many he knows of (KNOWS.STOPS). BRAKE and WATCH say it too: from before the last STOP they let nothing move.
 
 #include <pthread.h>
 #include <stdio.h>
@@ -150,7 +150,6 @@ static int64_t lasts(double seconds) {
 
 // Whoever says how many STOPs he knows of (a program that does not, says nothing about it: -1).
 static bool up_to_date(double stops) {
-	if (stops == count) known = true;
 	return stops < 0 || stops == count;
 }
 
@@ -260,7 +259,7 @@ static indigo_result brake_change(indigo_device *device, indigo_client *client, 
 	} else if (indigo_property_match(knows, property)) {
 		indigo_property_copy_values(knows, property, false);
 		pthread_mutex_lock(&mutex);
-		up_to_date(knows->items[0].number.value);
+		if (knows->items[0].number.value == count) known = true;
 		pthread_mutex_unlock(&mutex);
 	} else if (indigo_property_match(stop_, property)) {
 		char id[ID_SIZE] = "", reason[ID_SIZE] = "order";

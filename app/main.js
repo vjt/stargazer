@@ -2,6 +2,7 @@
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
 import { Indigo } from './indigo.js';
 import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
+import { mount as mountIn, site as siteIn, east } from './mount.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
 import { awake, button, h, keys, put } from './parts.js';
@@ -56,31 +57,9 @@ let sky = null, skyState = text.loadingSky, following = true, planets = [];
 // ---- what the mirror says, in the words of this page
 
 const m = () => indigo.mirror;
-const spot = (items, field) => items.RA && items.DEC ? { ra: items.RA[field], dec: items.DEC[field] } : null;
-
-function mount() {
-  const list = Object.entries(m().items('FILTER_MOUNT_LIST')).filter(([name]) => name !== 'NONE');
-  const place = m().items('MOUNT_EQUATORIAL_COORDINATES');
-  const connected = indigo.live && list.some(([, i]) => i.value) && m().state('FILTER_MOUNT_LIST') === 'Ok' && Boolean(place.RA);
-  // Some mounts say on which side of the pier they are, and none when nobody has told them where they look.
-  const side = m().items('MOUNT_SIDE_OF_PIER'), known = connected && (!side.EAST || side.EAST.value || side.WEST.value);
-  const moving = connected && ['AGENT_START_PROCESS', 'MOUNT_EQUATORIAL_COORDINATES', 'MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => m().state(name) === 'Busy');
-  const parkedOrParking = connected && m().value('MOUNT_PARK', 'PARKED');
-  return {
-    connected, known, moving, byHand: moving && !parkedOrParking && m().state('AGENT_START_PROCESS') !== 'Busy', mounts: list.map(([name, i]) => ({ name, chosen: i.value })),
-    parking: moving && parkedOrParking, parked: !moving && parkedOrParking,
-    tracking: connected && m().value('MOUNT_TRACKING', 'ON'),
-    at: known ? spot(place, 'value') : null, goal: connected ? spot(place, 'target') : null,
-  };
-}
-
-const east = lon => ((lon + 540) % 360) - 180;
-
+function mount() { return mountIn(m(), indigo.live); }
 // The site is the one that INDIGO has: the mount works with that. This phone only fills it when it is empty.
-function site(name = 'GEOGRAPHIC_COORDINATES') {
-  const lat = m().value(name, 'LATITUDE'), lon = m().value(name, 'LONGITUDE');
-  return indigo.live && lat !== undefined && (lat || lon) ? { lat, lon: east(lon), elevation: m().value(name, 'ELEVATION') || 0 } : null;
-}
+function site(name) { return indigo.live ? siteIn(m(), name) : null; }
 
 const height = (at, when = new Date()) => horizon(today(at, when), site(), when);
 const same = (a, b, within = 0.1) => Boolean(a && b) && distance(a, b) < within;

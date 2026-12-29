@@ -94,6 +94,9 @@ const NEEDS = h => h < 0 ? 'WEST' : 'EAST';  // the side of the pier for an hour
 
 const axes = (place, site, date) => { const { ra, dec } = today(place, date); return [((sidereal(site.lon, date) - ra + 36) % 24 - 12) * 15, dec]; };
 
+// One step past the pole is on the other side of it.
+export const fold = ([h, d]) => d > 90 ? [h + 180, 180 - d] : d < -90 ? [h + 180, -180 - d] : [h, d];
+
 function* run([h, d], [toH, toD]) {
   const long = Math.max(Math.abs(toH - h), Math.abs(toD - d)), part = (from, to, gone) => from + Math.sign(to - from) * Math.min(gone, Math.abs(to - from));
   for (let gone = 0; gone < long;) {
@@ -116,7 +119,7 @@ export function way(from, to, side, site, date, lowest) {
   const start = looks(from, site, date), here = axes(from, site, date), lst = sidereal(site.lon, date);
   for (const end of ways(here, axes(to, site, date), side)) {
     for (const [h, d] of run(here, end)) {
-      const [hour, dec] = d > 90 ? [h + 180, 180 - d] : [h, d];
+      const [hour, dec] = fold([h, d]);
       const no = forbidden(seen({ ra: ((lst - hour / 15) % 24 + 24) % 24, dec }, site, date), lowest, start);
       if (no) return { ...no, way: true };
     }
