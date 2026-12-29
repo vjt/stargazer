@@ -58,12 +58,13 @@ class Work(unittest.TestCase):
     def before(self, w, raw, like, out, log):
         shutil.copy(like, out)
 
-    def develop(self, w, clean, low, mid, out, log):
-        os.stat(clean + ".fit")
+    def develop(self, source, low, mid, out):
+        os.stat(source)
         self.made += 1
         self.stretched.append((low, mid))
-        os.makedirs(w, exist_ok=True)
-        Image.new("RGB", (30, 20), (100 * self.made % 256, 0, 0)).save(out + ".jpg")
+        image = Image.new("RGB", (30, 20), (100 * self.made % 256, 0, 0))
+        image.save(out)
+        return image
 
     def put(self, folder, kind, *numbers):
         os.makedirs(f"{self.tmp}/ARCHIVE/{folder}", exist_ok=True)
@@ -137,7 +138,7 @@ class Work(unittest.TestCase):
         def develop(*a):
             shutil.rmtree(self.tmp + "/ARCHIVE/light", ignore_errors=True)
             work.run()
-            self.develop(*a)
+            return self.develop(*a)
         with mock.patch.object(recipe, "develop", develop), contextlib.redirect_stderr(None):
             self.press()
         self.assertEqual(work.db().execute("SELECT state FROM pictures").fetchone()[0], "gone")
@@ -262,7 +263,7 @@ class Work(unittest.TestCase):
 
         def develop(*a):
             self.order("stretch", [0.005, 0.03])
-            self.develop(*a)
+            return self.develop(*a)
         with mock.patch.object(recipe, "develop", develop):
             self.press()
         work.finish_all()
@@ -287,7 +288,7 @@ class Work(unittest.TestCase):
         self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
         self.press()
         os.rename(self.tmp + "/ARCHIVE/M 13", self.tmp + "/ARCHIVE/Hercules")
-        self.press()
+        work.run()
         self.assertTrue(self.lies(self.M13.replace("M 13/", "Hercules/")))
         self.order("throw")
         work.finish_all()
@@ -297,9 +298,31 @@ class Work(unittest.TestCase):
         self.put("M 13/2020-08-08/light", "light", 1, 2, 3)
         self.press()
         os.rename(self.tmp + "/ARCHIVE/M 13", self.tmp + "/ARCHIVE/Hercules")
-        self.order("stretch", [0.005, 0.03])
-        self.press()
+        self.assertEqual(self.press(), [])
         self.assertEqual(os.listdir(self.tmp + "/ARCHIVE/Hercules/2020-08-08/processed"), ["Hercules 2020-08-08.jpg"])
+
+    def test_the_folder_has_another_date_than_the_camera(self):
+        """The clock of the camera says 2020-08-08."""
+        self.put("M 31/2024-09-02/light", "light", 1, 2, 3)
+        self.put("M 31/2024-09-02/flat", "flat", *range(8))
+        self.assertEqual(self.press(), [{"light": 3, "dark": 0, "flat": 8}])
+        self.assertTrue(self.lies("ARCHIVE/M 31/2024-09-02/processed/M 31 2024-09-02.jpg"))
+        self.assertEqual([tuple(r) for r in work.db().execute("SELECT night, (SELECT group_concat(night) FROM nights) FROM pictures")], [("2024-09-02", "2024-09-02")])
+
+    def test_a_picture_that_gets_another_night_is_still_the_same(self):
+        """So it was in books in which the night came from the camera, and so it is when somebody corrects the date of a folder."""
+        self.put("light", "light", 1, 2, 3)
+        self.press()
+        self.order("stretch", [0.005, 0.03])
+        self.order("publish")
+        self.put("M 13/2020-08-08/light", "light", 4, 5, 6)  # another picture of the night that it leaves
+        os.makedirs(self.tmp + "/ARCHIVE/M 31/2024-09-02")
+        os.rename(self.tmp + "/ARCHIVE/light", self.tmp + "/ARCHIVE/M 31/2024-09-02/light")
+        self.assertEqual(len(self.press()), 1)
+        self.assertEqual([(r["id"], r["object"], r["night"], r["state"]) for r in work.db().execute("SELECT * FROM pictures ORDER BY id")], [(1, "M 31", "2024-09-02", "done"), (2, "M 13", "2020-08-08", "done")])
+        self.assertEqual([(p["id"], p["night"]) for p in main.published(work.db())], [(1, "2024-09-02")])
+        self.assertIn((0.005, 0.03), self.stretched)
+        self.assertTrue(self.lies("ARCHIVE/M 31/2024-09-02/processed/M 31 2024-09-02.jpg"))
 
     def test_thrown_away_but_the_owner_had_changed_it(self):
         self.put("M 13/2020-08-08/light", "light", 1, 2, 3)

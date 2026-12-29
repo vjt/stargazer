@@ -1,5 +1,7 @@
 """The books: one SQLite file in the state folder. What a picture says of itself is written once, under the SHA-256 of its content;
 where it lies is another table, because people move files, and the same one may lie in two places."""
+import contextlib
+import datetime as dt
 import hashlib
 import json
 import os
@@ -12,7 +14,7 @@ CREATE TABLE IF NOT EXISTS files (      -- what the raw file says; never changes
   sha TEXT PRIMARY KEY, camera TEXT, exposure REAL, iso INTEGER, lens REAL, warm REAL, taken TEXT, points INTEGER, damaged TEXT);
 CREATE TABLE IF NOT EXISTS paths (      -- where it is now
   path TEXT PRIMARY KEY, size INTEGER, written INTEGER, changed INTEGER, sha TEXT);
-CREATE TABLE IF NOT EXISTS facts (      -- kind, place, object: what is said of it, and by whom (SOURCES)
+CREATE TABLE IF NOT EXISTS facts (      -- kind, place, object, night: what is said of it, and by whom (SOURCES)
   sha TEXT, what TEXT, source TEXT, value TEXT, PRIMARY KEY (sha, what, source));
 CREATE TABLE IF NOT EXISTS unplaced (   -- the stars did not tell the place; tried = with which neighbours and hints
   sha TEXT PRIMARY KEY, tried TEXT);
@@ -29,7 +31,7 @@ CREATE TABLE IF NOT EXISTS desk (key TEXT PRIMARY KEY, value TEXT);
 SOURCES = ("book", "folder", "look")  # who is believed first. "book": what the telescope wrote on the night; nobody writes it yet
 KINDS = ("light", "dark", "flat", "bias")
 RAW = (".cr2",)
-LAYOUT = re.compile(r"((?:.*/)?([^/]+)/\d{4}-\d\d-\d\d[^/]*)/.+")  # <object>/<night>/..., the night may have a word after the date
+LAYOUT = re.compile(r"((?:.*/)?([^/]+)/(\d{4}-\d\d-\d\d)[^/]*)/.+")  # <object>/<night>/..., the night may have a word after the date
 
 
 def books(folder):
@@ -101,7 +103,7 @@ def scan(db, archive, say=lambda *a: None):
 
 
 def folders(db):
-    """What the folders say, all again: they are where people change their mind. A content that lies under two kinds of folder gets no kind from them."""
+    """What the folders say, all again: they are where people change their mind. A content that lies under two kinds of folder gets no kind from them, and so on."""
     says = {}
     for path, sha in db.execute("SELECT path, sha FROM paths ORDER BY path"):
         inside, layout = os.path.basename(os.path.dirname(path)).lower(), LAYOUT.fullmatch(path)
@@ -109,6 +111,8 @@ def folders(db):
             says.setdefault((sha, "kind"), set()).add(inside)
         if layout:
             says.setdefault((sha, "object"), set()).add(layout[2])
+            with contextlib.suppress(ValueError):  # 2020-02-31
+                says.setdefault((sha, "night"), set()).add(dt.date.fromisoformat(layout[3]).isoformat())
     db.execute("BEGIN")
     db.execute("DELETE FROM facts WHERE source = 'folder'")
     for (sha, what), values in says.items():

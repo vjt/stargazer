@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The page in a true browser of the size of a phone, against books that are made up: hundreds of pictures, a Siril that only pretends.
+"""The page in a true browser of the size of a phone, against books that are made up: hundreds of pictures.
 
 usage: page.py [HOW_MANY]     needs Python with numpy and Pillow, and the browser of the app's own checks: docker build -t stargazer-browser ../docker/browser
 Pictures of the page go to the folder SHOTS, if it is given."""
@@ -23,31 +23,16 @@ sys.path[:0] = [HERE + "/../service", HERE + "/../../scripts"]
 import books
 import fits
 import pages
+import recipe
 
 SHOTS = os.environ.get("SHOTS")
 DARK = [{"name": "prefers-color-scheme", "value": "dark"}]
-# Only the last step, and without the saturation: the true one is held against the page's in stretch.test.js.
-SIRIL = f"""#!{sys.executable}
-import re, sys
-sys.path[:] = {[HERE + "/../service"] + sys.path!r}  # it is started with another home
-import numpy as np
-import fits
-from PIL import Image
-s = open(sys.argv[-1]).read()
-low, mid = map(float, re.search(r"mtf (\\S+) (\\S+)", s).groups())
-a = (fits.codes(re.search(r"load (\\S+)", s)[1] + ".fit") / 65535.) ** 2
-x = np.clip((a - low) / (1 - low), 0, 1)
-Image.fromarray((((mid - 1) * x / ((2 * mid - 1) * x - mid)) * 255).round().astype("u1")).save(re.search(r"savejpg (\\S+)", s)[1] + ".jpg", quality=95)
-"""
 
 
 def make_up(folder, many, w=1500, h=1000):
     """There is no catalogue of stars, so the worker does not begin, and does not see that there are no raw pictures either."""
-    for name in ("state/pictures", "work", "archive", "catalogs", "siril"):
+    for name in ("state/pictures", "work", "archive", "catalogs"):
         os.makedirs(f"{folder}/{name}")
-    with open(folder + "/siril/AppRun", "w") as f:
-        f.write(SIRIL)
-    os.chmod(folder + "/siril/AppRun", 0o755)
     r, y, x = np.random.RandomState(1), *np.mgrid[:h, :w]
     a = 0.01 + r.standard_normal((3, h, w)) * 0.0003 + 0.02 * np.exp(-((x - 700) ** 2 + (y - 500) ** 2) / 2e4) * np.array([1, 0.6, 0.5])[:, None, None]
     for cx, cy, light in zip(r.randint(3, w - 3, 400), r.randint(3, h - 3, 400), 10 ** r.uniform(-2.5, 0, 400)):
@@ -55,10 +40,7 @@ def make_up(folder, many, w=1500, h=1000):
     fits.write16(folder + "/clean.fit", np.clip(a, 0, 1))
     fits.write16(folder + "/before.fit", np.clip(a + r.standard_normal((3, h, w)) * 0.003 + 0.004 * (x / w - 0.5), 0, 1))
     for name, source in (("picture", "clean"), ("before", "before")):
-        with open(folder + "/s", "w") as f:
-            f.write(f"load {folder}/{source}\nmtf 0.0084 0.02 1.0\nsavejpg {folder}/{name} 95\n")
-        subprocess.run([folder + "/siril/AppRun", folder + "/s"], check=True)
-        small = Image.open(f"{folder}/{name}.jpg")
+        small = recipe.develop(f"{folder}/{source}.fit", 0.0084, 0.02, f"{folder}/{name}.jpg")
         small.thumbnail((1200, 1200))
         small.save(f"{folder}/{'small' if name == 'picture' else 'before-small'}.jpg", quality=88)
     db = books.books(folder + "/state")
@@ -239,7 +221,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or os.path.expanduser("~/.cache")) as folder:
         make_up(folder, many)
         run = subprocess.Popen([sys.executable, "-B", HERE + "/../service/main.py", "serve"], env=os.environ | {
-            "STATE": folder + "/state", "WORK": folder + "/work", "ARCHIVE": folder + "/archive", "DELIVER": folder + "/archive", "CATALOGS": folder + "/catalogs", "SIRIL": folder + "/siril", "PORT": str(port)})
+            "STATE": folder + "/state", "WORK": folder + "/work", "ARCHIVE": folder + "/archive", "DELIVER": folder + "/archive", "CATALOGS": folder + "/catalogs", "PORT": str(port)})
         try:
             for _ in range(50):
                 time.sleep(0.1)

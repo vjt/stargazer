@@ -13,8 +13,6 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
-from PIL import Image
-
 import books
 import decide
 import recipe
@@ -174,12 +172,11 @@ def place(lights):
 
 # ---- what is to be made
 
-def plan(night, lights, store):
-    """Writes down the pictures of a night. One that is made of other files than now, or by another recipe, goes back to `waiting`.
+def plan(night, lights, store, rows):
+    """Writes down the pictures of a night; `rows` are those that it has. One that is made of other files than now, or by another recipe, goes back to `waiting`.
     Returns why some lights are in none, and what is to be made: (id, digest, group, sets)."""
     aside, todo, taken = collections.Counter("unplaced" for p in lights if not p.at), [], collections.Counter()
-    rows = {r["id"]: dict(r) for r in db().execute("SELECT * FROM pictures WHERE night = ?", (night,))}
-    had = {i: {r[0] for r in db().execute("SELECT sha FROM parts WHERE picture = ? AND role = 'light'", (i,))} for i in rows}
+    had = {i: lights_of(i) for i in rows}
     for g in decide.groups([p for p in lights if p.at]):
         if len(g) < 3:
             aside["few"] += len(g)
@@ -194,13 +191,15 @@ def plan(night, lights, store):
         i = i if i and had[i] & shas else None
         had.pop(i, None)
         if i and (rows[i]["state"] == "thrown" or rows[i]["digest"] == digest and there(rows[i])):
-            db().execute("UPDATE pictures SET object = ?, source = ?, state = CASE state WHEN 'gone' THEN 'done' ELSE state END WHERE id = ?", (name, source, i))
+            # Without `stretch` it is finished and delivered again: its name is another one.
+            db().execute("""UPDATE pictures SET told = CASE WHEN object = :name AND night = :night THEN told ELSE json_remove(told, '$.stretch') END,
+                         object = :name, night = :night, source = :source, state = CASE state WHEN 'gone' THEN 'done' ELSE state END WHERE id = :i""", {"name": name, "night": night, "source": source, "i": i})
             continue
         if i:
             unwanted(rows[i])
         db().execute("BEGIN")
-        i = i or db().execute("INSERT INTO pictures (night) VALUES (?)", (night,)).lastrowid
-        db().execute("UPDATE pictures SET object = ?, source = ?, digest = ?, recipe = ? WHERE id = ?", (name, source, digest, decide.RECIPE, i))
+        i = i or db().execute("INSERT INTO pictures DEFAULT VALUES").lastrowid
+        db().execute("UPDATE pictures SET night = ?, object = ?, source = ?, digest = ?, recipe = ? WHERE id = ?", (night, name, source, digest, decide.RECIPE, i))
         db().execute("DELETE FROM parts WHERE picture = ?", (i,))
         db().executemany("INSERT INTO parts VALUES (?, ?, ?)", [(i, *p) for p in parts])
         if not books.state(db(), i, digest, "waiting"):  # thrown away at this moment
@@ -211,6 +210,10 @@ def plan(night, lights, store):
     for i in had:  # its raw pictures are not here any more, or they are in another picture now
         gone(rows[i])
     return aside, todo
+
+
+def lights_of(picture):
+    return {r[0] for r in db().execute("SELECT sha FROM parts WHERE picture = ? AND role = 'light'", (picture,))}
 
 
 def unwanted(row):
@@ -323,13 +326,17 @@ def run():
     db().execute("DELETE FROM nights")
     for night in set(wrong) - set(nights):
         db().execute("INSERT INTO nights VALUES (?, ?)", (night, json.dumps(wrong[night])))
-    for r in db().execute("SELECT * FROM pictures").fetchall():
-        if r["night"] not in nights:
+    where, had = {p.sha: night for night in nights for p in nights[night]}, collections.defaultdict(dict)
+    for r in db().execute("SELECT * FROM pictures").fetchall():  # its night is the one of its raw pictures, and that is another one when their folder has another date
+        now_in = collections.Counter(where[sha] for sha in lights_of(r["id"]) if sha in where).most_common(1)
+        if now_in:
+            had[now_in[0][0]][r["id"]] = dict(r)
+        else:
             gone(r)
     for night in sorted(nights, reverse=True):
         lights = nights[night]
         place(lights)
-        aside, todo = plan(night, lights, store)
+        aside, todo = plan(night, lights, store, had[night])
         db().execute("INSERT OR REPLACE INTO nights VALUES (?, ?)", (night, json.dumps(aside + wrong[night])))
         for picture in todo:
             make(*picture)
@@ -385,11 +392,11 @@ def finish(row, told, stretch):
                 if os.path.exists(f"{w}/{f}"):
                     put(f"{w}/{f}", f"{keep}/{f}")
         shutil.rmtree(last, ignore_errors=True)
+        os.makedirs(last)
         for name, tiny, source in (("before", "before-small", "before"), ("picture", "small", "clean")):
             if name == "before" and "no before" in told["notes"]:
                 continue
-            recipe.develop(last, f"{keep}/{source}", *stretch, f"{last}/{name}", keep + "/log.txt")
-            small = Image.open(f"{last}/{name}.jpg")
+            small = recipe.develop(f"{keep}/{source}.fit", *stretch, f"{last}/{name}.jpg")
             told["size"] = small.size
             small.thumbnail((1200, 1200))
             small.save(f"{last}/{tiny}.jpg", quality=88)

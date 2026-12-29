@@ -18,17 +18,19 @@ CAMERAS = {"Canon EOS 6D": {"pixel": 6.54, "offset": 2048, "lens": True}, "Canon
 
 class Pic:
     def __init__(self, **facts):
-        self.__dict__ = {"at": None, "object": None, "damaged": None, "lens": 0, "warm": None, "paths": ()} | facts
+        self.__dict__ = {"at": None, "object": None, "damaged": None, "dated": None, "lens": 0, "warm": None, "paths": ()} | facts
         self.when = dt.datetime.fromisoformat(self.taken) if self.taken else None
-        self.night = (self.when - dt.timedelta(hours=12)).date().isoformat() if self.when else None
+        self.clock = (self.when - dt.timedelta(hours=12)).date().isoformat() if self.when else None
+        self.night = self.dated or self.clock
 
 
 def pics(db):
     """Every content that lies in the archive, once, whatever its names are. In the order of the night."""
-    where, kinds, places, objects = {}, told(db, "kind"), told(db, "place"), told(db, "object")
+    where, kinds, places, objects, nights = {}, told(db, "kind"), told(db, "place"), told(db, "object"), told(db, "night")
     for path, sha in db.execute("SELECT path, sha FROM paths ORDER BY path"):
         where.setdefault(sha, []).append(path)
-    out = [Pic(**dict(r), paths=where[r["sha"]], kind=kinds.get(r["sha"], (0, "unsure"))[1], at=places.get(r["sha"], (0, None))[1], object=objects.get(r["sha"]))
+    out = [Pic(**dict(r), paths=where[r["sha"]], kind=kinds.get(r["sha"], (0, "unsure"))[1], at=places.get(r["sha"], (0, None))[1], object=objects.get(r["sha"]),
+               dated=nights.get(r["sha"], (0, None))[1])
            for r in db.execute("SELECT * FROM files") if r["sha"] in where]
     return sorted(out, key=lambda p: (p.taken or "", os.path.basename(p.paths[0]), p.sha))
 
@@ -48,6 +50,13 @@ def aside(p):
     if p.kind == "light" and p.lens and p.lens < 70 and CAMERAS[p.camera]["lens"]:
         return "wide"
     return None
+
+
+def days(p, q):
+    """How many nights are between two pictures. The date of a folder is right: a person wrote it, or the telescope. The clock of a camera may be wrong by months, and then says only
+    how much later one picture is than another: so clock against clock, unless both have a folder."""
+    a, b = (p.dated, q.dated) if p.dated and q.dated else (p.clock, q.clock)
+    return abs((dt.date.fromisoformat(a) - dt.date.fromisoformat(b)).days)
 
 
 def far(a, b):
@@ -71,7 +80,7 @@ def darks_for(lights, store):
         if q.kind == "dark" and (q.camera, q.iso) == (p.camera, p.iso) and abs(q.exposure - p.exposure) <= 0.1 * p.exposure and q.warm is not None:
             nights[q.night].append(q)
     nights = [v for v in nights.values() if len(v) >= 3]
-    return min(nights, key=lambda v: (abs(middle([q.warm for q in v]) - middle(heat)), abs((v[0].when - p.when).days))) if nights and heat else []
+    return min(nights, key=lambda v: (abs(middle([q.warm for q in v]) - middle(heat)), days(v[0], p))) if nights and heat else []
 
 
 def flats_for(p, store):
@@ -79,7 +88,7 @@ def flats_for(p, store):
     The ISO does not matter."""
     isos = collections.defaultdict(list)
     for q in store:
-        if q.kind == "flat" and (q.camera, q.lens, q.night) == (p.camera, p.lens, p.night) and CAMERAS[q.camera]["offset"]:
+        if q.kind == "flat" and (q.camera, q.lens) == (p.camera, p.lens) and days(q, p) == 0 and CAMERAS[q.camera]["offset"]:
             isos[q.iso].append(q)
     best = max(isos.values(), key=len, default=[])
     return best if len(best) >= 8 else []

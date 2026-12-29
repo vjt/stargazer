@@ -1,4 +1,4 @@
-// The stretch that the page calculates while a slider moves, against Siril's own (stretch.json, made by siril.py).  node --test tests/*.test.js
+// The stretch that the page calculates while a slider moves, against the recipe's own (stretch.json, made by finished.py).  node --test tests/*.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,8 +9,8 @@ const bytes = Buffer.from(made.codes, 'base64'), codes = new Uint16Array(bytes.b
 const levels = new Uint32Array(65536);
 for (let i = 1; i < codes.length; i += 3) levels[codes[i]]++;
 
-for (const { black, middle, siril } of made.looks) test(`black ${black}, middle ${middle}`, () => {
-  const his = Buffer.from(siril, 'base64'), mine = new Uint8ClampedArray(codes.length / 3 * 4), off = [0, 0, 0];
+for (const { black, middle, recipe } of made.looks) test(`black ${black}, middle ${middle}`, () => {
+  const his = Buffer.from(recipe, 'base64'), mine = new Uint8ClampedArray(codes.length / 3 * 4), off = [0, 0, 0];
   paint(codes, mine, stretch(levels, black, middle));
   for (let i = 0; i < codes.length; i++) off[Math.min(2, Math.abs(mine[Math.floor(i / 3) * 4 + i % 3] - his[i]))]++;
   console.log(`equal ${off[0]}, one level off ${off[1]}, more ${off[2]}`);
