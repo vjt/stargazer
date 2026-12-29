@@ -19,14 +19,14 @@ MINE = (1, 0.611, 0.783)  # red, green, blue of the 6D under stars, the middle o
 
 
 class Failed(Exception):
-    pass
+    """The step that failed, a colon, and what the program said: the page has words for the step."""
 
 
 def held():
-    """Does somebody else need the whole machine? HOLD is a name with * in it: while such a file exists, nothing new begins.
+    """Who else needs the whole machine? HOLD is a name with * in it: while such files exist, nothing new begins. Returns their names.
     A folder that may not be read is an error (glob would say that nothing is there)."""
     folder, name = os.path.split(os.environ.get("HOLD", ""))
-    return bool(name) and bool(fnmatch.filter(os.listdir(folder), name))
+    return sorted(fnmatch.filter(os.listdir(folder), name)) if name else []
 
 
 def wait():
@@ -113,7 +113,7 @@ def add(w, out, sets, file, log):
     if not ok and os.path.exists(f"{process}/{seq}.seq"):  # the frames have no part of the sky in common
         ok, text = siril(w, f"cd {process}\n" + register % "current", log=log)
     if not ok:
-        raise Failed(complaint(text))
+        raise Failed("add: " + complaint(text))
     used = re.findall(r"complete\. (\d+) images", text)
     return int(used[-1]) if used else 0
 
@@ -143,9 +143,27 @@ def linear(w, total, at, camera, cut, log):
         with open(log, "a") as f:
             f.write(text)
     if not ok:
-        raise Failed(complaint(text))
+        raise Failed("sky: " + complaint(text))
     balance(out + ".fit", by)  # both ways the three colours must start from the same dark: pcc leaves them apart, and the stretch, one for all three, then makes the sky grey
     return notes
+
+
+def before(w, raw, like, out, log):
+    """One raw frame as it came from the camera, laid over the finished picture: Siril finds the same stars in both, cuts it and turns it. Its numbers are brought to those of the
+    finished one by one straight line, the same for all points and colours: then the same stretch fits, and the light of the sky, the dark corners, the hot pixels and the green of the
+    sensor stay as they were."""
+    os.makedirs(w + "/raw")
+    os.makedirs(w + "/pair")
+    os.symlink(raw, w + "/raw/raw.CR2")
+    os.symlink(like, w + "/pair/pair_00001.fit")
+    ok, text = siril(w, f"cd {w}/raw\nconvert pair_ -debayer -start=2 -out={w}/pair\ncd {w}/pair\nsetref pair_ 1\nregister pair_\n", log=log)
+    if not ok or not os.path.exists(w + "/pair/r_pair_00002.fit"):
+        raise Failed(complaint(text))
+    a, b = fits.read(w + "/pair/r_pair_00002.fit")[1], fits.read(like)[1]
+    some = (slice(None), slice(None, None, 4), slice(None, None, 4))
+    inside = a[some] > 0  # what the frame does not reach is 0; the camera adds 2048 to every point
+    slope, sky = np.polyfit(b[some][inside], a[some][inside], 1)
+    fits.write16(out, np.where(a > 0, np.clip((a - sky) / slope, 0, 1), 0))
 
 
 def stretch(path):
@@ -160,4 +178,4 @@ def stretch(path):
 def develop(w, clean, low, mid, out, log):
     ok, text = siril(w, f"load {clean}\nmtf {low:.6f} {mid:.6f} 1.0\nsatu 1.0 1\nsavejpg {out} 95\n", log=log)
     if not ok:
-        raise Failed(complaint(text))
+        raise Failed("develop: " + complaint(text))

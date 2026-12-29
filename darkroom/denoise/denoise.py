@@ -4,6 +4,7 @@
 A picture waits as <work>/<name>/linear.fit; it comes back as clean.fit next to it, or as `failed` with the reason.
 The network is the denoise model 3.0.2 of GraXpert (github.com/Steffenhir/GraXpert), at whole strength: the same tiles, sums and blend as its denoising.py at 3.1.0rc2,
 only the engine is torch, which knows more GPUs. The model is not ours: CC BY-NC-SA 4.0, by the GraXpert team. It is downloaded at the first start, or put there by hand."""
+import fcntl
 import hashlib
 import os
 import sys
@@ -90,9 +91,11 @@ def quiet(first, run):
 
 def one(source, run):
     """What is wrong with the picture is written next to it. What is wrong with the machine is not the picture's fault: it goes up, and the picture still waits."""
-    folder, began = os.path.dirname(source), time.time()
+    folder, began, lock = os.path.dirname(source), time.time(), None
     new = f"{folder}/clean.{os.getpid()}"
     try:
+        lock = open(source, "rb")
+        fcntl.flock(lock, fcntl.LOCK_EX)  # how Darkroom sees that somebody is at it; whoever dies loses it
         head, a = fits.read(source)
         a = np.moveaxis(a, 0, -1)
         if min(a.shape[:2]) < T or not np.isfinite(a).all():
@@ -110,7 +113,9 @@ def one(source, run):
     except FileNotFoundError:
         if os.path.exists(source):
             raise
-        print("not wanted any more:", os.path.basename(folder)[:12], flush=True)  # Darkroom took it away: its set of files has changed
+        print("not wanted any more:", os.path.basename(folder)[:12], flush=True)  # Darkroom took it away: its set of files has changed, or its owner threw it away
+    finally:
+        lock and lock.close()
 
 
 def once(run=None):

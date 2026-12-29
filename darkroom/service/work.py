@@ -1,6 +1,7 @@
 """The worker: what is new in the archive, where it looks, what is out of date, and the sums. One thread adds up, another one takes what comes back from the denoise.
 Both begin from the books, so a machine that goes off in the middle costs only the time."""
 import collections
+import fcntl
 import json
 import math
 import os
@@ -192,7 +193,7 @@ def plan(night, lights, store):
         i = max(had, key=lambda i: len(had[i] & shas), default=None)  # the same picture as before is the one that has most lights in common
         i = i if i and had[i] & shas else None
         had.pop(i, None)
-        if i and rows[i]["digest"] == digest and there(rows[i]):
+        if i and (rows[i]["state"] == "thrown" or rows[i]["digest"] == digest and there(rows[i])):
             db().execute("UPDATE pictures SET object = ?, source = ?, state = CASE state WHEN 'gone' THEN 'done' ELSE state END WHERE id = ?", (name, source, i))
             continue
         if i:
@@ -202,7 +203,9 @@ def plan(night, lights, store):
         db().execute("UPDATE pictures SET object = ?, source = ?, digest = ?, recipe = ? WHERE id = ?", (name, source, digest, decide.RECIPE, i))
         db().execute("DELETE FROM parts WHERE picture = ?", (i,))
         db().executemany("INSERT INTO parts VALUES (?, ?, ?)", [(i, *p) for p in parts])
-        books.state(db(), i, digest, "waiting")
+        if not books.state(db(), i, digest, "waiting"):  # thrown away at this moment
+            db().execute("ROLLBACK")
+            continue
         db().execute("COMMIT")
         todo.append((i, digest, g, sets))
     for i in had:  # its raw pictures are not here any more, or they are in another picture now
@@ -216,23 +219,41 @@ def unwanted(row):
 
 
 def gone(row):
-    if row["state"] != "gone":
-        books.state(db(), row["id"], row["digest"], "gone")
+    if row["state"] != "gone" and books.state(db(), row["id"], row["digest"], "gone"):
         unwanted(row)
 
 
 def there(row):
     """Is what the books say of a picture still so?"""
     if row["state"] in ("done", "gone"):
-        return bool(row["made"]) and os.path.exists(f"{STATE}/pictures/{row['id']}/picture.jpg")
+        return bool(row["made"]) and all(os.path.exists(f"{STATE}/pictures/{row['id']}/{f}") for f in ("picture.jpg", "clean.fit"))
     return row["state"] == "denoise" and any(os.path.exists(f"{WORK}/{row['digest']}/{f}") for f in ("linear.fit", "clean.fit"))
 
 
+def begun(row):
+    """Is somebody taking the noise away at this moment? Who does it keeps a lock on the file, and loses it when he dies."""
+    try:
+        with open(f"{WORK}/{row['digest']}/linear.fit", "rb") as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except FileNotFoundError:
+        pass
+    return False
+
+
+def put(source, target):
+    """A copy that has its name only when it is whole."""
+    shutil.copyfile(source, target + ".new")
+    os.replace(target + ".new", target)
+
+
 def make(i, digest, group, sets):
-    """From `waiting` to `denoise`: the sum, and the picture that the denoise wants."""
+    """From `waiting` to `denoise`: the sum, the picture that the denoise wants, and one raw frame to compare."""
     w, keep = f"{WORK}/{digest}", f"{STATE}/pictures/{i}"
     used = [p for s in sets for role in ("light", "dark", "flat") for p in s[role]]
-    books.state(db(), i, digest, "adding")
+    if not books.state(db(), i, digest, "adding", "waiting"):  # thrown away since it was planned
+        return
     say("add")
     shutil.rmtree(w, ignore_errors=True)
     os.makedirs(w + "/siril")
@@ -248,23 +269,30 @@ def make(i, digest, group, sets):
         if not untouched(used):  # what Siril read is not what the books say
             raise recipe.Failed("changed")
         low, mid = recipe.stretch(w + "/siril/linear.fit")
-        shutil.copy(w + "/sum.fit", keep + "/sum.new")
-        os.replace(keep + "/sum.new", keep + "/sum.fit")
+        lights = max((s["light"] for s in sets), key=len)
+        try:
+            recipe.before(w + "/siril", on_disk(lights[len(lights) // 2]), w + "/siril/linear.fit", w + "/before.fit", log)
+        except recipe.Failed:  # the picture is good without it
+            notes.append("no before")
+        put(w + "/sum.fit", keep + "/sum.fit")
         os.remove(w + "/sum.fit")
+        old = json.loads(db().execute("SELECT told FROM pictures WHERE id = ?", (i,)).fetchone()[0] or "{}")
         told = {"sets": [{"exposure": s["exposure"], "iso": s["iso"]} | {r: len(s[r]) for r in ("light", "dark", "flat")} for s in sets],
-                "used": frames, "seconds": sum(p.exposure for s in sets for p in s["light"]), "focal": round(at[3]), "notes": notes}
+                "used": frames, "seconds": sum(p.exposure for s in sets for p in s["light"]), "focal": round(at[3]), "camera": group[0].camera, "at": at[:3], "notes": notes,
+                "folder": old.get("folder", "none")}  # there the one from before still lies
         os.replace(w + "/siril/linear.fit", w + ("/linear.fit" if DENOISE else "/clean.fit"))  # from here on the denoise sees it
-        books.state(db(), i, digest, "denoise", low=low, mid=mid, told=json.dumps(told))
-        shutil.rmtree(w + "/siril")
+        if not books.state(db(), i, digest, "denoise", "adding", low=low, mid=mid, told=json.dumps(told)):
+            shutil.rmtree(w)
+        shutil.rmtree(w + "/siril", ignore_errors=True)
     except Exception as e:
-        failed(i, digest, e)
+        failed(i, digest, "adding", e)
 
 
-def failed(i, digest, e):
+def failed(i, digest, was, e):
     if not isinstance(e, recipe.Failed):
         traceback.print_exc()
-    shutil.rmtree(f"{WORK}/{digest}", ignore_errors=True)
-    books.state(db(), i, digest, "failed", str(e) or type(e).__name__)
+    if books.state(db(), i, digest, "failed", was, str(e) or type(e).__name__):  # otherwise the folder may be of who makes it again already
+        shutil.rmtree(f"{WORK}/{digest}", ignore_errors=True)
 
 
 def run():
@@ -327,60 +355,122 @@ def worker():
         books.desk(db(), "served", pressed)
 
 
-# ---- what comes back from the denoise
+# ---- what comes back from the denoise, and what the owner wants of a finished picture
 
-def finish(row):
-    i, digest = row["id"], row["digest"]
-    w, keep = f"{WORK}/{digest}", f"{STATE}/pictures/{i}"
+def due():
+    """What there is to do, from the books alone. A finished picture is stretched again when the stretch that it has is not the one that it should have."""
+    out = []
+    for row in db().execute("SELECT p.*, s.value AS his FROM pictures p LEFT JOIN said s ON s.picture = p.id AND s.what = 'stretch' WHERE state IN ('denoise', 'done', 'thrown') ORDER BY p.since"):
+        told = json.loads(row["told"] or "{}")
+        stretch = json.loads(row["his"]) if row["his"] else [row["low"], row["mid"]]
+        if row["state"] == "thrown":
+            out += [] if "out" in told else [(take_out, row, told)]
+        elif row["state"] == "denoise" or told.get("stretch") != stretch and os.path.exists(f"{STATE}/pictures/{row['id']}/clean.fit"):
+            out.append((finish, row, told, stretch))
+    return out
+
+
+def finish(row, told, stretch):
+    """To `done`: the clean picture comes from the denoise and is kept, or is there already. Stretched, made small, and delivered."""
+    i, digest, was = row["id"], row["digest"], row["state"]
+    w, keep, last = f"{WORK}/{digest}", f"{STATE}/pictures/{i}", WORK + "/last"
     try:
-        if os.path.exists(w + "/failed"):
-            with open(w + "/failed") as f:
-                raise recipe.Failed("denoise: " + f.read())
-        if not os.path.exists(w + "/clean.fit"):
-            return
-        recipe.develop(w + "/last", w + "/clean", row["low"], row["mid"], w + "/last/picture", keep + "/log.txt")
-        small = Image.open(w + "/last/picture.jpg")
-        small.thumbnail((1200, 1200))
-        small.save(w + "/last/small.jpg", quality=88)
-        for f in ("picture.jpg", "small.jpg"):
-            shutil.copy(f"{w}/last/{f}", f"{keep}/{f}.new")
-            os.replace(f"{keep}/{f}.new", f"{keep}/{f}")
-        told = json.loads(row["told"]) | {"folder": deliver(row)}
-        books.state(db(), i, digest, "done", made=time.time(), told=json.dumps(told))
-        shutil.rmtree(w, ignore_errors=True)
+        if was == "denoise":
+            if os.path.exists(w + "/failed"):
+                with open(w + "/failed") as f:
+                    raise recipe.Failed("denoise: " + f.read())
+            if not os.path.exists(w + "/clean.fit"):
+                return
+            for f in ("clean.fit", "before.fit"):
+                if os.path.exists(f"{w}/{f}"):
+                    put(f"{w}/{f}", f"{keep}/{f}")
+        shutil.rmtree(last, ignore_errors=True)
+        for name, tiny, source in (("before", "before-small", "before"), ("picture", "small", "clean")):
+            if name == "before" and "no before" in told["notes"]:
+                continue
+            recipe.develop(last, f"{keep}/{source}", *stretch, f"{last}/{name}", keep + "/log.txt")
+            small = Image.open(f"{last}/{name}.jpg")
+            small.thumbnail((1200, 1200))
+            small.save(f"{last}/{tiny}.jpg", quality=88)
+        for f in os.listdir(last):
+            if f.endswith(".jpg"):
+                put(f"{last}/{f}", f"{keep}/{f}")
+        shutil.rmtree(last)
+        told |= {"stretch": stretch, "folder": deliver(row, told)}
+        if books.state(db(), i, digest, "done", was, made=time.time(), told=json.dumps(told)):
+            shutil.rmtree(w, ignore_errors=True)
     except Exception as e:
-        failed(i, digest, e)
+        failed(i, digest, was, e)
 
 
-def deliver(row):
-    """The finished picture to <object>/<night>/processed, where people work too. Ours is replaced; one that somebody changed or threw away stays as it is."""
-    if not os.path.isdir(DELIVER):
-        return "none"
+def home(row):
+    """Where the finished picture belongs: <object>/<night>/processed, wherever its raw pictures lie now."""
     lights = db().execute("SELECT path FROM parts JOIN paths USING (sha) WHERE picture = ? AND role = 'light'", (row["id"],)).fetchall()
     at = collections.Counter(m[1] for m in (books.LAYOUT.fullmatch(r[0]) for r in lights) if m).most_common(1)
     name = row["object"].replace("/", "-").lstrip(".")
-    folder = (at[0][0] if at else f"{name}/{row['night']}") + "/processed"
-    path = f"{folder}/{name} {row['night']}.jpg"
-    ours, new = {r[0] for r in db().execute("SELECT sha FROM delivered WHERE path = ?", (path,))}, f"{STATE}/pictures/{row['id']}/picture.jpg"
-    sha = books.content(new)[0]
+    return (at[0][0] if at else f"{name}/{row['night']}") + "/processed", f"{name} {row['night']}.jpg"
+
+
+def ours(row, told):
+    """The files in the archive that are this picture as we left it there. People move folders; and what they changed is not ours any more."""
+    folder, name = home(row)
+    known = {r[0] for r in db().execute("SELECT sha FROM delivered")} | {books.content(f)[0] for f in [f"{STATE}/pictures/{row['id']}/picture.jpg"] if os.path.exists(f)}
+    places = dict.fromkeys((told.get("folder", "none"), f"{folder}/{os.path.basename(told.get('folder', 'none'))}", f"{folder}/{name}"))
+    return [p for p in places if os.path.isfile(f"{DELIVER}/{p}") and books.content(f"{DELIVER}/{p}")[0] in known]
+
+
+def remove(path):
+    """First out of the books: a file that is missing there has been thrown away by its owner, not by us."""
+    db().execute("DELETE FROM delivered WHERE path = ?", (path,))
+    os.remove(f"{DELIVER}/{path}")
+
+
+def deliver(row, told):
+    """The finished picture to <object>/<night>/processed, where people work too. Ours is replaced; one that somebody changed or threw away stays as it is."""
+    if not os.path.isdir(DELIVER):
+        return "none"
+    folder, name = home(row)
+    path, new, mine = f"{folder}/{name}", f"{STATE}/pictures/{row['id']}/picture.jpg", ours(row, told)
     try:
         if os.path.exists(f"{DELIVER}/{path}"):
-            if books.content(f"{DELIVER}/{path}")[0] not in ours | {sha}:
+            if path not in mine:
                 return "changed"
-        elif ours:
+        elif db().execute("SELECT 1 FROM delivered WHERE path = ?", (path,)).fetchone():
             return "thrown"
         os.makedirs(f"{DELIVER}/{folder}", exist_ok=True)
         shutil.copyfile(new, f"{DELIVER}/{folder}/.darkroom-{row['id']}.new")  # a name of its own first, so that nobody sees half a picture
         os.replace(f"{DELIVER}/{folder}/.darkroom-{row['id']}.new", f"{DELIVER}/{path}")
-        db().execute("INSERT OR IGNORE INTO delivered VALUES (?, ?)", (path, sha))
+        db().execute("INSERT OR IGNORE INTO delivered VALUES (?, ?)", (path, books.content(new)[0]))
+        for old in mine:
+            if old != path:  # the object has another name now
+                remove(old)
         return path
     except OSError as e:
         print(f"{path}: {e}", file=sys.stderr, flush=True)
         return "refused"
 
 
+def take_out(row, told):
+    """Thrown away on the page: nobody denoises it any more, and what is ours leaves the archive. Without `stretch` it is stretched and delivered again when it comes back."""
+    unwanted(row)
+    folder = "none"
+    try:
+        for path in ours(row, told):
+            remove(path)
+    except OSError as e:
+        print(f"{path}: {e}", file=sys.stderr, flush=True)
+        folder = "refused"
+    told = {k: v for k, v in told.items() if k != "stretch"} | {"folder": folder, "out": True}
+    db().execute("UPDATE pictures SET told = ? WHERE id = ?", (json.dumps(told), row["id"]))
+
+
+def finish_all():
+    for do, *what in due():
+        if do is take_out or not recipe.held():
+            do(*what)
+
+
 def finisher():
     while True:
-        for row in db().execute("SELECT * FROM pictures WHERE state = 'denoise' ORDER BY since").fetchall():
-            finish(row)
+        finish_all()
         time.sleep(2)

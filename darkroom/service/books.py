@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS pictures (
   id INTEGER PRIMARY KEY, night TEXT, object TEXT, source TEXT, digest TEXT, recipe INTEGER, state TEXT, why TEXT, since REAL,
   made REAL, low REAL, mid REAL, told TEXT);
 CREATE TABLE IF NOT EXISTS parts (picture INTEGER, role TEXT, sha TEXT, PRIMARY KEY (picture, role, sha));
+CREATE TABLE IF NOT EXISTS said (        -- what the owner said of a picture: `stretch` [black, middle], `published`. It outlives a picture that is made again
+  picture INTEGER, what TEXT, value TEXT, since REAL, PRIMARY KEY (picture, what));
 CREATE TABLE IF NOT EXISTS delivered (path TEXT, sha TEXT, PRIMARY KEY (path, sha));
 CREATE TABLE IF NOT EXISTS desk (key TEXT PRIMARY KEY, value TEXT);
 """
@@ -115,10 +117,34 @@ def folders(db):
     db.execute("COMMIT")
 
 
-def state(db, picture, digest, new, why=None, **more):
-    """Only if the picture is still the one that was meant: its set may have changed under who worked on it, or its raw pictures may have gone. Only `waiting` brings it back from there."""
+def state(db, picture, digest, new, was=None, why=None, **more):
+    """Only if the picture is still the one that was meant, and in the state in which who worked on it found it (`was`): its set may have changed in the meantime, its raw pictures
+    may have gone, the owner may want it made again. One that he threw away leaves that state only by his order."""
     more |= {"state": new, "why": json.dumps(why) if why else None, "since": time.time()}
-    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ? AND (state IS NOT 'gone' OR ? = 'waiting')", (*more.values(), picture, digest, new)).rowcount == 1
+    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ? AND CASE WHEN ? IS NULL THEN state IS NOT 'thrown' ELSE state = ? END",
+                      (*more.values(), picture, digest, was, was)).rowcount == 1
+
+
+# What the owner can want of a picture. `why` of a thrown one is the state that it had; `out` in what is told of it: it is out of the archive too (work.py).
+ORDERS = {
+    "again": "UPDATE pictures SET state = 'waiting', why = NULL, since = :now WHERE id = :id AND state IN ('done', 'failed')",
+    "throw": "UPDATE pictures SET state = 'thrown', why = json_quote(state), since = :now, told = json_remove(coalesce(told, '{}'), '$.out') WHERE id = :id AND state != 'thrown'",
+    "back": "UPDATE pictures SET state = CASE WHEN why IN ('\"done\"', '\"gone\"') THEN json_extract(why, '$') ELSE 'waiting' END, why = NULL, since = :now WHERE id = :id AND state = 'thrown'",
+    "stretch": "INSERT OR REPLACE INTO said SELECT id, 'stretch', :value, :now FROM pictures WHERE id = :id AND state != 'thrown'",
+    "measured": "DELETE FROM said WHERE picture = :id AND what = 'stretch'",
+    "publish": "INSERT OR REPLACE INTO said SELECT id, 'published', 'true', :now FROM pictures WHERE id = :id AND made AND state != 'thrown'",
+    "unpublish": "DELETE FROM said WHERE picture = :id AND what = 'published'",
+}
+
+
+def order(db, picture, what, value=None):
+    """Only written down, all of it or nothing: the worker and the finisher do it, also after a machine that went off. False: with this picture it cannot be done."""
+    db.execute("BEGIN IMMEDIATE")
+    done = db.execute(ORDERS[what], {"id": picture, "now": time.time(), "value": json.dumps(value)}).rowcount == 1
+    if done and what in ("again", "back"):
+        press(db)
+    db.execute("COMMIT")
+    return done
 
 
 def press(db):
