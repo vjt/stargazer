@@ -10,7 +10,7 @@ import re
 
 from books import told
 
-RECIPE = 1  # one more whenever recipe.py or denoise.py makes other pixels from the same files: then every picture is made again
+RECIPE = 2  # one more whenever recipe.py or denoise.py makes other pixels from the same files: then every picture is made again
 # Size of a pixel in microns, and what the camera adds to every point, at every ISO: with it a flat needs no bias pictures. Read on darks and bias of
 # the 6D from ISO 100 to 3200; not known for the 7D, whose flats are therefore not used. lens: is the focal length in its files to be believed?
 CAMERAS = {"Canon EOS 6D": {"pixel": 6.54, "offset": 2048, "lens": True}, "Canon EOS 7D": {"pixel": 4.29, "offset": None, "lens": False}}

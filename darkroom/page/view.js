@@ -10,7 +10,7 @@ let p = null, ask = null, side = 'after';
 let came = false;  // from another place on this page: the way back leads there
 addEventListener('hashchange', () => { came = true; });
 let box = { x: 0, y: 0, w: 0 };  // where the picture lies on the stage, and how wide
-let trial = null;  // another stretch: { black, middle, levels: of each side, kept: he wants it, Siril is making it }
+let trial = null;  // another stretch: { black, middle, levels: of each side, kept: he wants it, it is being made }
 $('close').ariaLabel = text.close;
 $('blackword').textContent = text.black;
 $('middleword').textContent = text.middle;
@@ -144,7 +144,7 @@ function draw() {
 }
 
 // Black: from nothing to twice the sky, which is in the middle. The middle of the stretch: from 0.5, no stretch at all, in equal ratios, with the measured one half way.
-// Six digits, as Siril is told.
+// Six digits: another one is less than the page can show.
 const six = ([low, mid]) => ({ black: Number(low.toFixed(6)), middle: Math.max(1e-6, Number(mid.toFixed(6))) });
 const is = other => trial.black === other.black && trial.middle === other.middle;
 function sliders() {

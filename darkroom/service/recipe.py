@@ -8,6 +8,7 @@ import re
 import signal
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageCms
@@ -17,7 +18,6 @@ from decide import CAMERAS
 
 SIRIL, STARS = os.environ.get("SIRIL", "/opt/siril"), os.environ.get("CATALOGS", "/catalogs") + "/siril_cat_healpix8_astro.dat"
 CLIP, SKY = 0.75, 0.07  # how far under the sky black begins, in sigmas of its noise; how bright the sky comes out
-PEDESTAL = 2048 / 65535  # added to the frame that Siril makes the others like, so that the noise of a dark sky does not end at 0: what the camera itself does, and what the darks take away
 SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 MINE = (1, 0.611, 0.783)  # red, green, blue of the 6D under stars, the middle of the 17 sums whose stars agreed best
 
@@ -128,60 +128,86 @@ def add(w, out, sets, file, log):
     return together(w, f"{process}/r_{seq}", sets, out + ".fit", log)
 
 
-def blocks(path):
-    """The green of an aligned frame in blocks of 16 x 16: how bright over the sky (not a number where the frame does not reach), and the brightest point in each."""
-    c = fits.read(path)[1][1]
+def measured(path):
+    """Of an aligned frame: the sky of each colour, how far its values are spread, the noise of the green, how much light over the sky each block of 16 x 16 has got in the green (not a
+    number where the frame does not reach), and in which a star may be full: half as high as the highest point of all. Half is a guess on the safe side."""
+    a = fits.read(path)[1]
+    some = a[:, ::4, ::4][:, a[1, ::4, ::4] != 0]
+    sky = np.median(some, 1)
+    spread = np.median(np.abs(some - sky[:, None]), 1)
+    c = a[1]
+    apart = (c[:, 8:] - c[:, :-8])[(c[:, 8:] != 0) & (c[:, :-8] != 0)]  # not from the sky, as the spread: a large nebula is no noise
     c = c[:c.shape[0] // 16 * 16, :c.shape[1] // 16 * 16].reshape(c.shape[0] // 16, 16, -1, 16)
-    mean = np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)))
-    return mean - np.nanmedian(mean), c.max((1, 3))
+    top = c.max((1, 3)) - sky[1]
+    return sky, spread, float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
+
+
+def lights(blocks, full, guess):
+    """How much light each frame has got, against the mean of them all: in the brightest hundredth of that, every block votes for the ratio that it has, with as many votes as it has light.
+    So a nebula has more to say than the stars in front of it, and where there is none the stars say it. With a filter in front of the camera the two are not of one mind: then the nebula
+    is what the picture is made for. The guess is for frames that have nothing in common."""
+    mean = np.mean(blocks, 0)  # not a number where one of them does not reach
+    there = np.isfinite(mean) & ~np.any(full, 0)
+    if not there.any():
+        return guess
+    best = there & (mean >= np.quantile(mean[there], 0.99)) & (mean > 0)
+    votes, out = mean[best], []
+    for b in blocks:
+        ratio = b[best] / votes
+        order = np.argsort(ratio)
+        out.append(float(ratio[order][np.searchsorted(np.cumsum(votes[order]), votes.sum() / 2)]))
+    return out
 
 
 def together(w, aligned, sets, out, log):
-    """The sum of the aligned frames. They are first made equally bright, by the light that they have got: the middle of the ratios in the brightest thousandth of the picture. Siril can
-    only make their noise equal, and a brighter sky has more noise and often less light: then what is bright is at another height in every frame, and what is to be left out for being in
-    one frame only is taken out of the nebula, here from these frames and there from those: it was full of dots. Each exposure is added up for itself, because in the longer ones the
-    stars are full; then the mean of these sums has the same weights at every point."""
+    """The sum of the aligned frames, made equally bright by the light that they have got, and with the weights that make a star stand out most from the noise. Siril can only make their
+    noise equal, and a brighter sky has more noise and often less light: then what is bright is at another height in every frame, and what is to be left out for being in one frame only is
+    taken out of the nebula, here from these frames and there from those: it was full of dots. Each exposure is added up for itself, because in the longer ones the stars are full; then the
+    mean of these sums has the same weights at every point.
+    What Siril has measured of a frame stands in the .seq file, and it does not measure again: so our numbers stand there instead (its imstats: number of points twice, mean, median, sigma,
+    avgdev, mad, sqrtbwmv, location, scale, min, max, highest value, noise)."""
     with open(aligned + ".seq") as f:
-        frames = [int(n) for n in re.findall(r"^I (\d+)", f.read(), re.M)]  # the filters have taken some out, the others keep their numbers
-    exposures = [(n, p) for n, part in enumerate(sets) for p in part["light"]]
-    paths, first, light = [f"{aligned}{n:05d}.fit" for n in frames], None, []
-    for n, path in zip(frames, paths):
-        mean, top = blocks(path)
-        first = first or (mean, top, exposures[n - 1][1])
-        both = mean + first[0]
-        both[(top > top.max() / 2) | (first[1] > first[1].max() / 2)] = np.nan  # a star that is full says nothing; half is a guess on the safe side
-        there = np.isfinite(both)
-        best = there & (both > np.quantile(both[there], .999)) if there.any() else there
-        p, q = exposures[n - 1][1], first[2]
-        light.append(float(np.median(mean[best] / first[0][best])) if best.any() else p.exposure * p.iso / (q.exposure * q.iso))
+        text = f.read()
+    frames = [int(n) for n in re.findall(r"^I (\d+)", text, re.M)]  # the filters have taken some out, the others keep their numbers
+    width = [float(x) for x in re.findall(r"^R\d (\S+)", text, re.M)]  # of the stars
+    exposures = [(n, p.exposure * p.iso) for n, part in enumerate(sets) for p in part["light"]]
+    exposures = [exposures[n - 1] for n in frames]
+    paths = [f"{aligned}{n:05d}.fit" for n in frames]
+    with ThreadPoolExecutor(4) as pool:  # each holds a frame or two, 250 MB with 20 megapixels
+        sky, spread, noise, blocks, full = zip(*pool.map(measured, paths))
+    light = lights(blocks, full, [e for _, e in exposures])
+    colour = np.mean(spread, 0) / np.mean(spread, 0)[1]  # the three get the same spread, as Siril's -rgb_equal does it: MINE is measured on such sums
+    with open(aligned + ".seq", "a") as f:
+        for k in range(len(frames)):
+            for c in range(3):
+                m, s = sky[k][c], light[k] * colour[c]
+                f.write(f"M{c}-{k} 1 1 {m} {m} {s} {s} {s} {s} {m} {s} 0 1 1 {colour[c] * noise[k] * width[k]}\n")
     with open(log, "a") as f:
-        f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\n")
-    for path, x in zip(paths, light):
-        head, a = fits.read(path)
-        fits.write(path, np.where(a, a * (min(light) / x) + PEDESTAL, 0).astype("f4"), head)
+        f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\nnoise: " + " ".join(f"{n / x:.2e}" for n, x in zip(noise, light)) + "\nwidth: " + " ".join(f"{x:.2f}" for x in width) + "\n")
     seq, s, sums = os.path.basename(aligned), f"cd {os.path.dirname(aligned)}\n", []
     for n in range(len(sets)):
-        here = [k for k, frame in enumerate(frames) if exposures[frame - 1][0] == n]
+        here = [k for k, (m, _) in enumerate(exposures) if m == n]
+        weight = sum((light[k] / noise[k] / width[k]) ** 2 for k in here)
         if len(here) > 1:
             s += (f"unselect {seq} 1 {len(frames)}\nselect {seq} {here[0] + 1} {here[-1] + 1}\nsetref {seq} {here[0] + 1}\n"
-                  f"stack {seq} rej 3 3 -norm=add -weight=wfwhm -filter-incl -32b -out={w}/set{n}\n")
-        if here:
-            sums.append((f"{w}/set{n}.fit" if len(here) > 1 else paths[here[0]], here))
+                  f"stack {seq} rej 3 3 -norm=addscale -output_norm -rgb_equal -weight=noise -filter-incl -32b -out={w}/set{n}\n")
+            sums.append((f"{w}/set{n}.fit", weight, 1))
+        elif here:
+            sums.append((paths[here[0]], weight, 1 / colour[:, None, None]))
     ok, text = siril(w, s, log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
-    with open(aligned + ".seq") as f:
-        spread = {(int(c), int(k)): float(x.split()[9]) for c, k, x in re.findall(r"^M(\d)-(\d+) (.*)$", f.read(), re.M)}
-    total, weights, best = 0, 0, 0
-    for path, here in sums:
+    if len(sums) == 1:
+        os.replace(sums[0][0], out)
+        return len(frames)
+    sky, _, _, blocks, full = zip(*(measured(path) for path, _, _ in sums))
+    total, weights = 0, 0
+    for (path, weight, by), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
         head, a = fits.read(path)
-        noise = float(np.median(np.abs(a[1, :, 8:] - a[1, :, :-8])))  # not how far it is from the median: a large nebula is no noise
-        says = (a != 0).any(0) / noise ** 2  # 0 is what no frame reaches
-        total, weights = total + (a - np.array([np.median(c[::4, ::4]) for c in a], "f4")[:, None, None]) * says, weights + says
-        if 1 / noise > best:
-            best, by = 1 / noise, [sum(spread[1, k] for k in here) / sum(spread[c, k] for k in here) for c in range(3)]
-    total = total / np.maximum(weights, 1e-30) * np.array(by, "f4")[:, None, None] + PEDESTAL  # the colours as Siril's -rgb_equal makes them: MINE is measured on such sums
-    fits.write(out, np.where(weights, np.maximum(total / max(total.max(), 1), 0), 0), head)
+        there = weight * (a != 0).any(0)  # 0 is what no frame reaches
+        total, weights = total + (a - dark[:, None, None]) * by / x * there, weights + there
+    total = np.where(weights, total / np.maximum(weights, 1e-30), 0)
+    fits.write(out, np.where(weights, (total - total.min()) / (total.max() - total.min()), 0), head)
     return len(frames)
 
 

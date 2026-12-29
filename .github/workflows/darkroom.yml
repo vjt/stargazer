@@ -30,9 +30,9 @@ jobs:
         run: docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests
       - name: Siril starts in the image
         run: docker run --rm --network none --entrypoint /opt/siril/AppRun darkroom siril-cli --version
-      - name: The page stretches as Siril does
+      - name: The page stretches as the recipe does
         run: |
-          docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B /src/tests/siril.py > "$RUNNER_TEMP/stretch.json"
+          docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B /src/tests/finished.py > "$RUNNER_TEMP/stretch.json"
           mv "$RUNNER_TEMP/stretch.json" tests/stretch.json
           node --test tests/stretch.test.js
       - name: The page, the buttons, the books

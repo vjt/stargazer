@@ -12,14 +12,18 @@ import fits
 import recipe
 
 
+def head(w, h):
+    cards = ["SIMPLE  =                    T"] + [f"{k:8}= {v:20d}" for k, v in (("BITPIX", -32), ("NAXIS", 3), ("NAXIS1", w), ("NAXIS2", h), ("NAXIS3", 3))]
+    return "".join(c.ljust(80) for c in cards).encode().ljust(2800) + fits.END
+
+
 def picture(path, w=64, h=48):
     """A sky with its noise, and points of all colours from there to the brightest."""
     r = np.random.RandomState(1)
     a = 0.01 + r.standard_normal((3, h, w)) * 0.0008
     some = r.random_sample((h, w)) < 0.4
     a[:, some] += 10 ** r.uniform(-3.5, 0, (3, some.sum()))
-    cards = ["SIMPLE  =                    T"] + [f"{k:8}= {v:20d}" for k, v in (("BITPIX", -32), ("NAXIS", 3), ("NAXIS1", w), ("NAXIS2", h), ("NAXIS3", 3))]
-    fits.write(path, np.clip(a, 0, 1), "".join(c.ljust(80) for c in cards).encode().ljust(2800) + fits.END)
+    fits.write(path, np.clip(a, 0, 1), head(w, h))
 
 
 if __name__ == "__main__":

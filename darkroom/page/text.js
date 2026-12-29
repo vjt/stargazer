@@ -22,7 +22,7 @@ const it = {
     unplaced: 'dove le stelle non dicono il posto', few: 'da sole: dello stesso posto ne servono 3' },
   left: 'Lasciate fuori: ', log: 'Che cosa ha detto Siril',
   bin: n => `Buttate: ${number(n)}`, list: 'Torna alle notti', nothingthrown: 'Non hai buttato niente.', close: 'Indietro',
-  before: 'Prima', after: 'Dopo', sides: { before: 'Prima: una foto sola, com’è uscita dalla macchina', after: 'Dopo' },
+  before: 'Prima', after: 'Dopo', sides: { before: 'Prima: una foto sola, come la mostra la macchina', after: 'Dopo' },
   adjust: 'Ritocca', black: 'Nero', middle: 'Mezzo', keep: 'Tieni', drop: 'Lascia stare', measured: 'Come misurato', his: 'Nero e mezzo sono i tuoi.', mine: 'Nero e mezzo sono quelli misurati.',
   again: 'Rifai', throw: 'Butta', back: 'Riprendi', publish: 'Pubblica', unpublish: 'Non pubblicare', published: 'Da pubblicare.', older: 'Fatta prima di questa pagina: rifalla per ingrandirla, vedere il prima e ritoccarla.', refused: 'Adesso non si può.',
 };
@@ -46,7 +46,7 @@ const en = {
     unplaced: 'where the stars do not tell the place', few: 'alone: 3 of the same place are needed' },
   left: 'Left out: ', log: 'What Siril said',
   bin: n => `Thrown away: ${number(n)}`, list: 'Back to the nights', nothingthrown: 'You have thrown nothing away.', close: 'Back',
-  before: 'Before', after: 'After', sides: { before: 'Before: one frame alone, as it came from the camera', after: 'After' },
+  before: 'Before', after: 'After', sides: { before: 'Before: one frame alone, as the camera shows it', after: 'After' },
   adjust: 'Adjust', black: 'Black', middle: 'Middle', keep: 'Keep', drop: 'Leave it', measured: 'As measured', his: 'Black and middle are yours.', mine: 'Black and middle are the measured ones.',
   again: 'Again', throw: 'Throw away', back: 'Bring back', publish: 'Publish', unpublish: 'Do not publish', published: 'To be published.', older: 'Made before there was this page: make it again to enlarge it, to see the before and to adjust it.', refused: 'Not possible now.',
 };

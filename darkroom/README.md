@@ -29,8 +29,11 @@ The page is at `http://this-computer:8017`. The denoise downloads its model by i
                  processed  <- the finished pictures, "<object> <night>.jpg"
 ```
 
-The night begins with its date, and may go on: `2020-08-08 in the garden`. The folder says what a picture is, and what the object is called. All else that you drop in, in any folder, is taken too: then the
-kind comes from the look of the picture, and the object from the stars.
+The night begins with its date, and may go on: `2020-08-08 in the garden`. The folder says what a picture is, what the object is called, and which night it was. All else that you drop in, in any folder, is taken
+too: then the kind comes from the look of the picture, the object from the stars, and the night from the clock of the camera (what is taken before noon belongs to the evening before).
+
+That clock may be wrong: in one archive it was 137 days late for two nights. So the date of the folder counts more, and between two pictures of which one lies in no such folder Darkroom only compares clock with
+clock: how far they are apart is right even then. Correct the date of a folder, and at the next press the picture has the new name; it is still the same picture, with your stretch and your mark.
 
 - Only `.cr2` files, and only of the cameras whose pixels are known: Canon EOS 6D and 7D (`CAMERAS` in `service/decide.py`). The page counts what it leaves out, and says why.
 - **Raw files are never changed**: Darkroom gets the folder read only. It gets it a second time to write into `processed`, and does nothing else there. A finished picture that you changed or threw away stays as you left it.
@@ -45,17 +48,16 @@ which version of the recipe made it. Press again: when the files are others than
 
 Touch a picture and it opens. Two fingers bring it nearer, up to four points of the screen for one of the picture. What waits says for whom, and what failed says why; what Siril said is one touch away.
 
-- **Before and after**: before is one raw frame as it came from the camera, cut, turned and stretched as the finished picture. It is the middle one of the largest set. The light of the sky, the dark corners, the
-  hot pixels and the green of the sensor are what it really looked like: a sensor has two green points for one red and one blue, and nobody has weighed them yet.
-- **Adjust**: black and middle of the stretch, two sliders. The page calculates the stretch by itself, with Siril's arithmetic, so that the picture follows the finger; *Keep* lets Siril make it. The two values are
-  yours then: they stay when the picture is made again from other files, until you say *As measured*.
+- **Before and after**: before is one raw frame as the camera would show it, with the white balance that it wrote into the file, cut, turned and stretched as the finished picture. It is the middle one of the
+  largest set. The light of the sky, the dark corners and the hot pixels are what it really looked like.
+- **Adjust**: black and middle of the stretch, two sliders. The page calculates the stretch by itself, so that the picture follows the finger; *Keep* has the picture made. The two values are yours then: they stay
+  when the picture is made again from other files, until you say *As measured*.
 - **Again**: made anew from the raw files, also when nothing changed. As *Process* it looks at the whole archive first.
 - **Throw away**: out of the list and out of `processed`, if the file there is still the one that Darkroom made. It is not made again, whatever comes, until you bring it back: the link to the thrown ones is at
   the top of the list. Raw files stay where they are.
 - **Publish** is only a mark. Who publishes, and where, is up to another program, which asks for `/published`.
 
-How exact is the picture under the sliders? On three pictures of 12 to 18 megapixels, and the raw frame of one of them, 94.6% to 99.9% of the values are those that Siril calculates, and at most 0.03% are more than 1 of 255 away. Siril's
-JPEG is itself 1.1 to 1.4 of 255 away from what Siril calculates, on the mean, and a noisy raw frame 5: that is what the compression costs.
+How exact is the picture under the sliders? EXACT
 
 ### For other programs
 
@@ -107,14 +109,17 @@ Without a way out, put it by hand into the volume `model`, as `model.onnx`.
 It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tree/master/pipeline), where the reasons are. In short:
 
 1. From the stars, where the telescope looked. Pictures of the same place, night and telescope are one object.
-2. Darks and flats away, each frame's sky flattened, aligned on the stars, added up without what is in one frame only.
+2. Darks and flats away, each frame's sky flattened, aligned on the stars, made equally bright, added up without what is in one frame only: each exposure for itself, then all together.
 3. The edges cut, the light of the sky away, the colours from the catalogue of the stars; when the stars do not agree, those of the camera.
 4. Black and middle of the stretch are measured, **before** the denoise: how bright a picture comes must not depend on how clean it is.
 5. The denoise, while the picture is still linear.
-6. The stretch, a little saturation, the JPEG.
+6. The stretch, stronger colours, the JPEG.
 
-One word is different from there: `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same
-sum, bit for bit. Measured on two nights, 3 pictures with 82 flats and 9 with 5 darks: the sums are equal in every pixel to those of the recipe there with that word added, and the finished pictures in 99.99% of the values, by 3 of 255 at most.
+Three things are different from there:
+
+- `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same sum, bit for bit.
+- **The frames are made equally bright before they are added up.** LIGHT
+- **The colours grow stronger from the sky up**, not from a line on. SATU
 
 Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are then made again at the next press.
 
@@ -145,8 +150,7 @@ The first picture of a place that no folder names is looked for in the whole sky
 
 ```sh
 docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests   # no GPU, no stars, a second
-docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B /src/tests/siril.py > tests/stretch.json   # what the real Siril makes of a small picture
-node --test tests/stretch.test.js   # and the page's own stretch against it
+python3 -B tests/finished.py > tests/stretch.json; node --test tests/stretch.test.js   # a small picture that the recipe finishes, and the page's own stretch against it
 python3 tests/page.py   # the page in a true browser, with 300 made-up pictures; what it needs is written there
 ```
 
