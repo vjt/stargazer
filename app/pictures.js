@@ -102,6 +102,7 @@ export function pictures(app, devices, guide) {
       if (card()) tell('DSLR_CAPTURE_DESTINATION', { 6: true });
       if (items('CCD_MODE')[RAW_JPEG]) tell('CCD_MODE', { [RAW_JPEG]: true });
     }
+    tell('CCD_IMAGE_FORMAT', { [canon() ? 'NATIVE' : 'FITS']: true });  // INDIGO forgets it at RAW, files without a header, when a camera that guided is pulled out
     tell('CCD_PREVIEW', { ENABLED: true });
     tell('CCD_JPEG_SETTINGS', { QUALITY: 20 });
     if (items('CCD_FRAME_TYPE')[type]) tell('CCD_FRAME_TYPE', { [type]: true });

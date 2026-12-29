@@ -394,7 +394,7 @@ There it waits (`AGENT_PAUSE_PROCESS` `Busy`, `AGENT_START_PROCESS` still `Busy`
 - The abort ends a series that waits within 2 ms, one that takes a picture within 0.2 s.
 - The breakpoint stays set until somebody takes it back: the next series would stop after its first picture. READ: a restart of INDIGO forgets it.
 
-Look at `CCD_IMAGE_FORMAT` before a series. The agents set the camera to `RAW` for a trial and for guiding, and set it back at the end; when the camera goes away in the middle it stays `RAW`,
+Set `CCD_IMAGE_FORMAT` before a series, as the app does. The agents set the camera to `RAW` for a trial and for guiding, and set it back at the end; when the camera goes away in the middle it stays `RAW`,
 and the files of the next series are `.raw`, without a header (seen with the simulator). A DSLR has `NATIVE`, its own files, and starts with that (READ).
 
 `CCD_IMAGE_FILE` is `Busy` until the picture is a file. After a series that broke off it stays so: `FRAME` less one are the pictures that are there. `AGENT_START_PROCESS` is `Alert` then, also when
