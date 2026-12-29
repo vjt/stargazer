@@ -2,7 +2,7 @@
 :root { --back: #000; --fore: #ff3a28; --dim: #c22c1e; --line: #5a140d; --key: #220806; }
 @media (prefers-color-scheme: light) { :root { --back: #fff; --fore: #000; --dim: #444; --line: #bbb; --key: #e8e8e8; } }
 
-* { box-sizing: border-box; margin: 0; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 body { background: var(--back); color: var(--fore); font: 18px/1.35 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 a { color: inherit; }

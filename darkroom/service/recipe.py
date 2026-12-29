@@ -5,6 +5,7 @@ import fnmatch
 import math
 import os
 import re
+import signal
 import subprocess
 import time
 
@@ -20,6 +21,10 @@ MINE = (1, 0.611, 0.783)  # red, green, blue of the 6D under stars, the middle o
 
 class Failed(Exception):
     """The step that failed, a colon, and what the program said: the page has words for the step."""
+
+
+class Killed(Exception):
+    """Siril was killed from outside, by the kernel when there is no memory left: that says nothing about the pictures."""
 
 
 def held():
@@ -46,10 +51,12 @@ def siril(where, script, log=None):
                        env=os.environ | {"HOME": where, "APPDIR": SIRIL})
     text = "\n".join(line for line in r.stdout.splitlines() if not line.startswith("progress"))
     if r.returncode:
-        text += f"\n{r.stderr.strip()[-300:]}\nexit code {r.returncode}"  # one that was killed says nothing of it itself
+        text += f"\n{r.stderr.strip()[-300:]}\nexit code {r.returncode}"
     if log:
         with open(log, "a") as f:
             f.write(text + "\n")
+    if r.returncode == -signal.SIGKILL:
+        raise Killed("killed")
     return r.returncode == 0, text
 
 
@@ -112,7 +119,7 @@ def add(w, out, sets, file, log):
     register = (f"register {seq} -2pass\nseqapplyreg {seq}{strict} -framing=%s\n"
                 f"stack r_{seq} rej 3 3 -norm=addscale -output_norm -rgb_equal -weight={'noise' if len(seqs) > 1 else 'wfwhm'} -32b -out={out}\n")
     ok, text = siril(w, s + register % "min", log=log)
-    if not ok and os.path.exists(f"{process}/{seq}.seq"):  # the frames have no part of the sky in common
+    if not ok and "The intersection of all images is null or negative" in text:  # Siril's words (applyreg.c). Whatever else went wrong is a failure, not another picture of the same files
         ok, text = siril(w, f"cd {process}\n" + register % "current", log=log)
     if not ok:
         raise Failed("add: " + complaint(text))

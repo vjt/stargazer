@@ -33,13 +33,13 @@ function card(p, state) {
     make('div', {},
       line(state, p.state === 'failed' ? 'state loud' : 'state'),
       p.made && !['done', 'gone', 'thrown'].includes(p.state) && line(text.old),
-      p.said.published && line(text.published),
+      p.said.published && p.state !== 'thrown' && line(text.published),
       p.said.stretch && line(text.his),
       ...(t.sets ? [
         ...t.sets.map(s => line(`${s.light} × ${number(s.exposure, 1)} s, ISO ${s.iso}, ${text.darks(s.dark)}, ${text.flats(s.flat)}`)),
         line(text.light(t.seconds, t.focal) + text.used(t.used, t.sets.reduce((n, s) => n + s.light, 0))),
         ...t.notes.map(n => line(text.notes[n] || n)),
-        line(t.folder in text.folder ? text.folder[t.folder] : t.folder)] : []),
+        p.state !== 'thrown' && line(t.folder in text.folder ? text.folder[t.folder] : t.folder)] : []),
       p.state === 'failed' && line(make('a', { href: `${base}log.txt`, target: '_blank' }, text.log))));
 }
 

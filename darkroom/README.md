@@ -1,12 +1,12 @@
 # Darkroom: from the raw pictures of a night to finished ones
 
 You put the raw pictures into a folder, open a page and press one button: *Process* (in Italian, *Elabora*). Darkroom finds out what each picture is and where the telescope
-looked, takes darks and flats away, adds up, takes the light of the sky and the noise away, and puts a finished picture next to the raw ones. Nobody sits at the keyboard:
-the work is done by [Siril](https://siril.org) and by the denoise network of [GraXpert](https://github.com/Steffenhir/GraXpert).
+looked, takes darks and flats away, adds up, takes the light of the sky and the noise away, and puts a finished picture next to the raw ones. Then you open it, and finish it as you
+like it. Nobody sits at the keyboard: the work is done by [Siril](https://siril.org) and by the denoise network of [GraXpert](https://github.com/Steffenhir/GraXpert).
 
-This is the first step of the plan in [#12](https://github.com/vjt/stargazer/issues/12). It runs on any computer with Docker, not on the telescope. **amd64 only**, for now: Siril publishes its program for nothing else.
+The plan is in [#12](https://github.com/vjt/stargazer/issues/12). It runs on any computer with Docker, not on the telescope. **amd64 only**, for now: Siril publishes its program for nothing else.
 
-**There is no password yet.** Who reaches the port sees the pictures and can press the button. It is meant for a home network: do not open the port to the internet.
+**There is no password yet.** Who reaches the port sees the pictures and can press all the buttons, *Throw away* too. It is meant for a home network: do not open the port to the internet.
 
 ## Start
 
@@ -41,6 +41,36 @@ kind comes from the look of the picture, and the object from the stars.
 **You can press the button too early, or twice.** A file that is being written, or that is only half there, stays out, and the page says so. Every finished picture remembers which files it was made from and
 which version of the recipe made it. Press again: when the files are others than then, it is made again, otherwise nothing happens. New darks count too.
 
+## One picture
+
+Touch a picture and it opens. Two fingers bring it nearer, up to four points of the screen for one of the picture. What waits says for whom, and what failed says why; what Siril said is one touch away.
+
+- **Before and after**: before is one raw frame as it came from the camera, cut, turned and stretched as the finished picture. It is the middle one of the largest set. The light of the sky, the dark corners, the
+  hot pixels and the green of the sensor are what it really looked like: a sensor has two green points for one red and one blue, and nobody has weighed them yet.
+- **Adjust**: black and middle of the stretch, two sliders. The page calculates the stretch by itself, with Siril's arithmetic, so that the picture follows the finger; *Keep* lets Siril make it. The two values are
+  yours then: they stay when the picture is made again from other files, until you say *As measured*.
+- **Again**: made anew from the raw files, also when nothing changed. As *Process* it looks at the whole archive first.
+- **Throw away**: out of the list and out of `processed`, if the file there is still the one that Darkroom made. It is not made again, whatever comes, until you bring it back: the link to the thrown ones is at
+  the top of the list. Raw files stay where they are.
+- **Publish** is only a mark. Who publishes, and where, is up to another program, which asks for `/published`.
+
+How exact is the picture under the sliders? On three pictures of 12 to 18 megapixels, and the raw frame of one of them, 94.6% to 99.9% of the values are those that Siril calculates, and at most 0.03% are more than 1 of 255 away. Siril's
+JPEG is itself 1.1 to 1.4 of 255 away from what Siril calculates, on the mean, and a noisy raw frame 5: that is what the compression costs.
+
+### For other programs
+
+`GET /published` answers with a list; `data` is what Darkroom knows of the picture.
+
+```json
+[{"id": 4, "object": "M 13", "night": "2020-08-08", "made": 1786226400.0, "picture": "/pictures/4/picture.jpg",
+  "data": {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D",
+           "at": [16.695, 36.46, 2.07], "stretch": [0.0084, 0.0206], "size": [4705, 3132], "notes": [], "folder": "M 13/2020-08-08/processed/M 13 2020-08-08.jpg"}}]
+```
+
+`made` is in seconds since 1970 and changes when the picture does; `at` is RA in hours, Dec and the width of the field in degrees. `/published` and `/state`, which is all that the page knows, have an `ETag`.
+The buttons are `POST /process` and `POST /pictures/<id>/` with `again`, `throw`, `back`, `stretch?low=0.0084&mid=0.0206`, `measured`, `publish` or `unpublish`: 202 is written down and will be done, 409 is not
+possible now, 403 comes from a page of somebody else.
+
 ## The denoise
 
 It is a second image, because it is much larger and may be left out: with `DENOISE=no` in `.env` the pictures are finished without it, and `docker compose up -d darkroom` starts only the first.
@@ -66,7 +96,7 @@ docker compose run --rm denoise once
 Let a script of yours start it, one that knows when the GPU is free. The pictures wait. It ends at once when nothing does, and with an error when the machine fails: then the pictures still wait.
 
 **A processor that others use too**: `HOLD` in the environment of `darkroom` is a file name, with `*` if you like, for example `/jobs/busy.*` in a folder that you mount. While such a file exists
-Darkroom begins nothing new: what Siril is doing at that moment ends first, some 30 seconds for a sum. The page says that it waits.
+Darkroom begins nothing new: what Siril is doing at that moment ends first, some 30 seconds for a sum. The page says that it waits, and for whom: the name of the file is what it shows.
 
 **The model** is GraXpert's denoise 3.0.2, by the GraXpert team, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): not for commercial use. It is not in the image and not in this repository. GraXpert's
 programs fetch it with a key of their own, so Darkroom takes a [copy](https://huggingface.co/jromanghf/graxpert-models) that comes with its licence, and checks it: SHA-256 `e61c880e7fb955917e91141660e66801c9de5c4f3d9946dc449e5a7dd7346563`.
@@ -92,7 +122,7 @@ Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are 
 
 | | |
 |---|---|
-| volume `state` | `books.sqlite`, all that Darkroom knows; `pictures/<number>/` with `picture.jpg`, `sum.fit` (the sum, 32 bits, for who wants to go on by hand; some 230 MB each) and `log.txt`, what Siril said. On a disk of this computer, not on a network folder: SQLite needs that |
+| volume `state` | `books.sqlite`, all that Darkroom knows, and `pictures/<number>/`, see below. On a disk of this computer, not on a network folder: SQLite needs that |
 | volume `work` | what is being made: some 12 GB for 85 pictures, then nothing |
 | volume `catalogs` | the stars: [Gaia DR3 for Siril](https://zenodo.org/records/14692304) |
 | `service/` | `books.py` the books and the archive, `look.py` what a file says of itself, `decide.py` what goes with what, `recipe.py` what Siril is told, `work.py` the worker, `main.py` the page's server |
@@ -100,12 +130,24 @@ Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are 
 | `page/` | the page: no framework, no build. Every word is in `text.js` |
 | `denoise/` | the denoise |
 
+**What a picture costs on the disk**: some 0.5 GB. Six pictures of a camera with 20 megapixels took 394 to 555 MB each, however many raw files they were made of. A picture that is thrown away keeps its files, for the way back.
+
+| `pictures/<number>/` | | |
+|---|---|---|
+| `sum.fit` | 190 to 240 MB | the sum, 32 bits, for who wants to go on by hand |
+| `clean.fit` | 141 to 212 MB | the picture before the stretch, 32 bits: the sliders need it |
+| `before.fit` | 70 to 106 MB | the raw frame before the stretch, 16 bits |
+| `picture.jpg`, `before.jpg`, two small ones, `log.txt` | 11 MB | |
+
 What a picture is, where it looks and what the object is called are facts with a source: `book`, `folder`, `look`, and the first one that says something wins. `book` is for what the telescope will write on the night; nobody writes it yet.
 
 The first picture of a place that no folder names is looked for in the whole sky: up to two minutes with 16 threads, measured once; more on a smaller computer. The others of that night take a second each.
 
 ```sh
-docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests   # no GPU, no stars, half a second
+docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests   # no GPU, no stars, a second
+docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B /src/tests/siril.py > tests/stretch.json   # what the real Siril makes of a small picture
+node --test tests/stretch.test.js   # and the page's own stretch against it
+python3 tests/page.py   # the page in a true browser, with 300 made-up pictures; what it needs is written there
 ```
 
 Licence: AGPL-3.0, like the rest of this repository. Siril (GPL-3.0) is downloaded when the image is built.

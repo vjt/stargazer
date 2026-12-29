@@ -227,7 +227,7 @@ export function show(picture, state, again) {
   $('view').hidden = false;
   document.body.classList.add('open');
   $('name').textContent = p.object;
-  $('state').textContent = [state, p.said.published && text.published, p.said.stretch && text.his, p.made && !p.told?.stretch && p.state === 'done' && text.older].filter(Boolean).join(' ');
+  $('state').textContent = [state, p.said.published && p.state !== 'thrown' && text.published, p.said.stretch && text.his, p.made && !p.told?.stretch && p.state === 'done' && text.older].filter(Boolean).join(' ');
   if (fresh) {
     fingers.clear();
     box.w = 0;
