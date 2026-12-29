@@ -99,6 +99,11 @@ With a Canon each picture has two copies, one on its card and one on the machine
 A series that breaks off by itself is an alarm on every page (`Batch failed`, or the camera gone), and the card says how the last series of that object ended, also after the phone was away:
 INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead.
 
+**The end after this picture.** STOP and "Basta foto" end the exposure too, and that picture is lost. "Finisci dopo questa", beside "Basta foto", waits for it. INDIGO knows no such order, only a pause in front of
+the next picture (`docs/protocol.md`): the page asks for that, and any page that sees INDIGO wait there ends the series and takes the pause back. So the phone can sleep: no other picture is taken, but the series stays
+"in corso" until a phone is there again. The order lives in INDIGO and not in the page, so every phone shows it, and a page that is loaded again too. While the stars are moved no picture is being taken: then the end comes at
+once. On the last picture the button is not there. STOP is the same as before, also while INDIGO waits. `app_evening.py last` tries all of it.
+
 **Dithering.** Between two pictures the stars are moved a little, on purpose. What the sensor does wrong (dead points, stripes) stays in its place, so when the pictures are added up it is spread out. INDIGO does it with its
 guider, and the series waits until the star stands still again. It costs time, so the page does it by itself only when the series is long, says how often and what it costs, and "Sposta le stelle" turns it on or off for that series:
 another number of pictures or of seconds, and the rule counts again. The rule is in `dither.js`.

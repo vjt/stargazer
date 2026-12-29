@@ -29,6 +29,7 @@ Step 2, all of it on simulators and in Chromium without a graphics chip:
 - The alarm for what sinks, with a phone that sleeps: there is none.
 - Dithering on a true sensor: that the sum of the pictures is better for it, and how strong the pattern of the 6D is against the noise of one picture (`PATTERN` in `dither.js` is a guess). A few dark pictures would say.
 - Dithering with a true mount: backlash and wind can make the star stand still later than on the simulator, where the main camera does not even see it: its picture is always the same. How far its stars move is worked out from the two focal lengths.
+- The end after this picture with a Canon: that its file is there before INDIGO comes to the pause.
 
 ## To decide (from step 1, still open)
 - The refusals live only in the page. Another client, or INDIGO's own pages, can send the telescope into the ground or the Sun. `app/guard.js` is ready for a program next to INDIGO.
@@ -41,5 +42,4 @@ Step 2, all of it on simulators and in Chromium without a graphics chip:
 ## To decide (from step 2)
 - **A small program next to INDIGO**, or not. In it would belong: the refusals; stopping what sinks to the lowest height, and what comes near the Sun on the way; an end to a movement by hand when the phone
   vanishes; the choice of the devices after a restart; the clock; how far the stars moved in every picture, from the full files.
-- What STOP does to the running picture: it ends it.
 - The focal lengths of his telescope and of the guide scope must be typed once: without them the graph has no arc seconds and the verdict no measure.

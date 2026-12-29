@@ -8,6 +8,7 @@ usage: app_evening.py [PART ...]     (all of them if none is given)
             another star with a tap, a star that is lost and comes back, the end
   pictures  a trial, a series, the phone away and back in the middle of it, how far the stars moved
   between   the stars moved on purpose between two pictures: when it is on by itself, its cost before the start, off and on by hand
+  last      the end after the picture that is being taken: with the phone there and away, during a dither, and with a STOP after it
   middle    a new Vai, a park and a STOP while pictures are taken
   light     both pages at work, night and day: only red at night, buttons large enough, STOP where it always is
   cables    the guide camera goes away during a series, then the main one: what every page says
@@ -391,6 +392,68 @@ async def between(i, b):
     assert await dither(b) == "sì", "he said yes to this series"
 
 
+async def last(i, b):
+    async def begin(frame=2):
+        nonlocal before
+        before = await listing()
+        await b.press("Inizia", ".verdict")
+        await says(b, f"Foto {frame} di 5", 25)
+
+    async def ended(n):
+        said = await says(b, f"Foto interrotte: fatte {n} di 5", 8)
+        await i.until(lambda: not i.get(I, "AGENT_IMAGER_BREAKPOINT", "PRE_DELAY") and i.state(I, "AGENT_START_PROCESS") != "Busy", 3, "the order to be forgotten")
+        assert len(await listing()) - len(before) == n and "Batch" not in said, said
+        return said
+
+    before = []
+    await to_pictures(i, b, True)
+    await series(b, 5, 4)
+    await begin()
+    await b.until("document.querySelector('.view[aria-busy=false]')", 10)
+    await b.picture("app-45-running")
+    await b.press("Finisci dopo questa", ".verdict")
+    print("asked:", await says(b, "È l’ultima", 2))
+    assert "Finisci" not in await says(b, "Basta foto", 2)
+    print("  then:", await ended(2))
+    assert i.state(G, "AGENT_START_PROCESS") == "Busy", "the guiding goes on"
+
+    await begin()
+    await b.press("Finisci dopo questa", ".verdict")
+    await says(b, "È l’ultima", 2)
+    await away(b, 8)
+    print("the phone away for two pictures; back:", await ended(2))
+
+    await turn(b)
+    await begin(3)
+    await says(b, "Sposto un po’ le stelle", 8)
+    await b.press("Finisci dopo questa", ".verdict")
+    asked = asyncio.get_running_loop().time()
+    await ended(3)
+    print(f"during a dither: ended {asyncio.get_running_loop().time() - asked:.1f} s later")
+    await turn(b)
+
+    for wait in (0, 2.5):  # at once, and about when the picture ends
+        await begin()
+        await b.press("Finisci dopo questa", ".verdict")
+        await asyncio.sleep(wait)
+        b.wire.clear()
+        begun = asyncio.get_running_loop().time()
+        await b.press("STOP", "nav")
+        await i.until(lambda: i.state(I, "AGENT_START_PROCESS") != "Busy" and i.state(G, "AGENT_START_PROCESS") != "Busy" and i.get(M, "MOUNT_TRACKING", "OFF"), 5, "everything still")
+        abort = ("AGENT_ABORT_PROCESS", {"ABORT": True})
+        assert orders(b)[:4] == [(M, *abort), (M, "MOUNT_TRACKING", {"OFF": True}), (G, *abort), (I, *abort)], orders(b)
+        print(f"STOP {wait} s after the order: everything still {asyncio.get_running_loop().time() - begun:.1f} s after the finger")
+        await i.until(lambda: not i.get(I, "AGENT_IMAGER_BREAKPOINT", "PRE_DELAY"), 3, "the order to be forgotten")
+        said = await says(b, "Foto interrotte", 3)
+        assert f"fatte {len(await listing()) - len(before)} di 5" in said, said
+        await to_pictures(i, b, True)
+    before = await listing()
+    await number(b, "Quante", "2")
+    await b.press("Inizia", ".verdict")
+    await says(b, "Foto finite: 2", 20)
+    print("a series after all this is whole:", len(await listing()) - len(before), "files")
+
+
 async def listing():
     """The pictures that INDIGO keeps."""
     async with aiohttp.ClientSession() as http, http.get(HTTP + "/files/home/indigo/indigo_image_cache/") as r:
@@ -587,7 +650,7 @@ async def trouble(i, b):
     await b.picture("app-62-sinks")
 
 
-PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "between": between, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
+PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "between": between, "last": last, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
 
 
 async def main():

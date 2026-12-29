@@ -248,6 +248,7 @@ export const text = {
     dithering: ({ every, seconds }) => `${every > 1 ? `Ogni ${number(every)} foto` : 'Dopo ogni foto'}, contro i difetti della camera: costa almeno ${lasts(seconds)}.`,
     unguided: 'Tra una foto e l’altra non sposta le stelle: per quello deve guidare.',
     moves: 'Sposto un po’ le stelle.',
+    finish: 'Finisci dopo questa', last: 'È l’ultima: poi si ferma.',
     left: seconds => `Mancano ${lasts(seconds)}: finisce alle ${hour(new Date(Date.now() + seconds * 1000))}.`,
     done: all => `Foto finite: ${number(all)}`,
     broken: (n, all) => `Foto interrotte: fatte ${number(n)} di ${number(all)}`,

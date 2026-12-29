@@ -20,7 +20,7 @@ export function pictures(app, devices, guide) {
     const taken = indigo.mirror.state('CCD_IMAGE_FILE', IMAGER) === 'Busy' ? frame - 1 : frame;  // Busy until the picture is a file
     const broken = !busy && taken < frames;  // by him or by itself: INDIGO tells the two apart only in words, and only to who is there
     return { busy, trial: busy && trial, running: busy && !trial, frame, frames, taken, broken, left: stat('EXPOSURE'),
-             moves: busy && stat('PHASE') === 4,
+             moves: busy && stat('PHASE') === 4, closing: value('AGENT_IMAGER_BREAKPOINT', 'PRE_DELAY'),
              failed: broken && (devices.gone('camera') || indigo.said(IMAGER).includes('Batch failed')) };
   }
 
@@ -63,6 +63,17 @@ export function pictures(app, devices, guide) {
   // ---- orders
 
   const end = () => { if (now().busy) indigo.change('AGENT_ABORT_PROCESS', { ABORT: true }, IMAGER); };
+  // The picture that is being taken is the last one. INDIGO can only be told to wait in front of the next: it does that also without this
+  // phone, and a page that sees it wait ends the series.
+  const finish = () => indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: true }, IMAGER);
+  let finished = 0;  // the order that has been carried out already, by the moment at which INDIGO spoke of it
+  function finishing() {
+    const { busy, moves, closing } = now(), at = indigo.mirror.at('AGENT_IMAGER_BREAKPOINT', IMAGER);
+    if (!closing || at === finished || busy && !moves && indigo.mirror.state('AGENT_PAUSE_PROCESS', IMAGER) !== 'Busy') return;
+    finished = at;
+    end();
+    indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, IMAGER);
+  }
   const series = () => ({ count: 20, seconds: 60, ...app.saved.pictures });
 
   function start(trial) {
@@ -114,17 +125,21 @@ export function pictures(app, devices, guide) {
 
   const eye = view(app, { seen: compare });
   function words() {
-    const { busy, trial, frame, frames, broken, left: rest, moves } = now(), before = ended();
+    const { busy, trial, frame, frames, broken, failed, left: rest, moves, closing } = now(), before = ended();
     if (app.asking()) return { title: app.asking() };
     if (trial) return { title: text.pictures.trial, lines: [text.pictures.rest(rest)], acts: [[text.pictures.endTrial, end]] };
-    if (busy) return { title: text.pictures.count(frame, frames), lines: [text.pictures.left(left()), moves ? text.pictures.moves : text.pictures.rest(rest), !app.mount().tracking && text.pictures.still], acts: [[text.pictures.end, end]] };
+    if (busy) return {
+      title: text.pictures.count(frame, frames),
+      lines: [closing ? text.pictures.last : text.pictures.left(left()), moves ? text.pictures.moves : text.pictures.rest(rest), !app.mount().tracking && text.pictures.still],
+      acts: [!closing && frame < frames && [text.pictures.finish, finish], [text.pictures.end, end]].filter(Boolean),
+    };
     if (wrongDial()) return { title: text.pictures.dial, lines: [text.pictures.dialText] };
     const { count, seconds } = series(), dither = dithering();
     const keep = changes => app.save({ pictures: { count, seconds, ...changes } });  // what he said about the dithering was for the series as it was
     const type = (label, x, unit, done) => [label, text.number(x) + (unit && ' ' + unit), () => app.type(label, unit, x, done)];
     return {
       title: before || app.goalName(),
-      lines: [broken && before && text.pictures.why(indigo.said(IMAGER)), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
+      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
               text.pictures.long(count * seconds + dither.seconds)],
       fields: [type(text.pictures.many, count, '', n => keep({ count: Math.round(n) })), type(text.pictures.seconds, seconds, 's', n => keep({ seconds: n })),
                guide.now().guides && count > 1 && [text.pictures.dither, dither.on ? text.pictures.yes : text.pictures.no, () => keep({ dither: !dither.on })]].filter(Boolean),
@@ -135,6 +150,7 @@ export function pictures(app, devices, guide) {
 
   // Every picture that comes while this phone is awake, on whatever page: the first one of a series is needed at its end.
   function watch() {
+    if (indigo.live) finishing();
     if (!indigo.live || !devices.used('camera')) return eye.clear();
     if (now().busy) eye.waits();
     if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok') eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER));
