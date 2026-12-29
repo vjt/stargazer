@@ -342,6 +342,9 @@ Only the one that fits the camera is needed.
 
 - `LOCAL` keeps the pictures on the server: this is what must be on, or the sequence needs the phone.
 - `%3S` in `PREFIX` is a number that counts up and does not overwrite. `%o` is `OBJECT`, `%-N` the date of the evening, also after midnight: `%o_%-N_%3S` gives `M13_2026-12-27_001`.
+- `SUBDIR` in `CCD_LOCAL_MODE` is a folder under the one in `DIR`, with the same marks as `PREFIX`; INDIGO makes it when it is not there, in several levels too (`%o/%-N/light`). The number counts within the folder and for each ending, so a CR2 and
+  its JPEG have the same one (READ); when the folder has been emptied it begins at 001 again.
+- `CCD_FRAME_TYPE` `LIGHT`, `DARK`, `FLAT`: it goes into the header of a FITS. A camera without a shutter for it does not close anything: the cap is for the hand.
 - The order of the messages at the end of a picture: `CCD_PREVIEW_IMAGE` `Ok`, 10 ms later `CCD_IMAGE_FILE` `Ok`, then `FRAME` + 1 and `CCD_IMAGE_FILE` `Busy`.
 - `PREVIEW_1` takes one picture with the exposure of the batch and keeps no file (`FRAMES` is 0). With a Canon it is always a RAW file, slow to develop, so the app takes a trial as a series of one with `CCD_UPLOAD_MODE` `CLIENT`:
   the picture is shown and no file is kept.
@@ -420,7 +423,7 @@ A lighter picture: `CCD_JPEG_SETTINGS` `QUALITY`, in the agent. It is one settin
 ### Files
 
 `GET /files` lists the folders, `GET /files/<folder>/` the files in it (name, size, checksum, separated by tabs), `GET /files/<folder>/<file>` gives one.
-`DELETE` on the same path deletes it (204), and nobody asks who you are.
+`DELETE` on the same path deletes it (204), and nobody asks who you are. Files in folders of `SUBDIR` are listed with their folders in the name. No `Range`: a file comes whole.
 
 ## Phone away and back
 

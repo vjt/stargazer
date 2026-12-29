@@ -321,7 +321,20 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
   version, the three cameras at once: 15 of 15 from the Canon, 45 of 45 from the guide camera, 45 of 45 from the PoleMaster. Canon and guide camera: 14 of 14 and 36 of 36. What loses the data, the controller or its
   driver in the kernel (6.18.71), is not known. Connecting and disconnecting a camera still cancels: not while another one is sending a picture.
 
+## How bright a raw picture is
+
+MEASURED on 1864 files of a Canon 6D and a 7D, taken over some years. `app/raw.js` reads the same things in the page.
+
+- **The first 2 kB of a CR2 say camera, ISO, seconds and temperature** (`CameraTemperature`, whole degrees). Compared with exiftool: no difference in 1864 files. INDIGO gives a file only whole (no `Range`), but the page can end the answer when it has enough.
+- **A CR2 has a small picture that is not compressed**, 16 bits, three colours, 1.3 to 10.8 MB into the file (half of them within 3.1 MB). It is proportional to the raw points: green less 2048 is 0.85 times the raw green less 2048, at every ISO and every
+  brightness that we have. So nobody has to unpack the raw data to know how full the sensor is.
+- **It ends at 13629 (green) at ISO 100, 200 and 400**; at other ISOs between 10455 and 13771. Flats are taken at ISO 100, so that is the number in the app.
+- **The JPEG does not tell the truth**: it shows a well lit picture (107 to 110 of 255) when the sensor is 4.5% full. All of the 279 flats in that archive are only 2 to 9% full.
+- The 6D adds 2048 to every point, so a bias is not needed.
+
 ## What was not tried
+
+- Flats and darks with the true Canon through the app: the dial on M, the orders for ISO and shutter, the names of its files.
 
 - Gotos, tracking and parking of the mount, and stars: every picture was taken with the lid on.
 - Pictures on the card of the Canon.
