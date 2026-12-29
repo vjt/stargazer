@@ -31,6 +31,15 @@ Step 2, all of it on simulators and in Chromium without a graphics chip:
 - Dithering with a true mount: backlash and wind can make the star stand still later than on the simulator, where the main camera does not even see it: its picture is always the same. How far its stars move is worked out from the two focal lengths.
 - The end after this picture with a Canon: that its file is there before INDIGO comes to the pause.
 
+Flats and darks (issue #7). Tried in Chromium against the simulators, with light that the test makes; the reading of raw files and the numbers of light on an archive of a true 6D:
+- All of it with the true Canon through the app: the orders for ISO (`DSLR_ISO`) and for the time (`DSLR_SHUTTER`) with the dial on M, how fast it takes them, and that `/files` lists its CR2 with the folders in the name.
+- Flats with the light that the app asks for. All of the flats in the archive are 2 to 9% full; nobody has seen one of ours at 50%.
+- Uneven light: the number (`EVEN` in `flats.js`) comes from two nights of one telescope. Another one with darker corners on one side may say "La luce non è uguale" of good flats.
+- The cap: light that leaks in evenly, or from the side, is not seen.
+- How many degrees between a dark and a picture are too many. The page shows them. Twenty darks and twenty flats are a habit, not a measure.
+- How long the first look of the evening takes on a 32-bit board, after two hundred pictures: the page reads the beginning of each one, once for each time that it is loaded.
+- The colour of the light: a tablet and the sky at sunset are not the same white, and the green alone decides the time.
+
 ## To decide (from step 1, still open)
 - The refusals live only in the page. Another client, or INDIGO's own pages, can send the telescope into the ground or the Sun. `app/guard.js` is ready for a program next to INDIGO.
 - They judge the target at the moment of the order. The way there can pass near the Sun by day. An object that is followed goes down in the end: the page says when, and nobody stops it.

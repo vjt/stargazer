@@ -120,13 +120,13 @@ async def flats(i, b):
         await begin(i, b)
         await steps(b, "adesso,poi,poi")
         print("nothing yet:", await says(b, "Stanotte non ci sono ancora flat", 3))
-        await b.picture("app-70-flats")
+        await b.picture("app-flats")
         await number(b, "Quanti", "6")
         light.rate, light.fades = 9.0, 0.8  # full after a ninth of a second, and it gets darker quickly
         await b.press("Inizia", ".verdict")
         print("looks for the time:", await says(b, "Cerco la posa giusta", 5))
         print("takes them:", await says(b, "Flat 2 di 6", 40))
-        await b.picture("app-71-flats-running")
+        await b.picture("app-flats-running")
         await says(b, "Flat di stanotte: 6", 60)
         await steps(b, "6,adesso,poi")
         tries, good = ([(round(s, 4), round(l, 2)) for kind, s, l in light.seen if kind == k] for k in ("trial", "flat"))
@@ -139,7 +139,7 @@ async def flats(i, b):
         light.side, light.fades, light.rate = 0.35, 1.0, 0.5
         await b.press("Inizia", ".verdict")
         print("lit from one side:", await says(b, "La luce non è uguale", 40))
-        await b.picture("app-72-flats-uneven")
+        await b.picture("app-flats-uneven")
         assert len(await listing()) == 6
         await b.press("Falli lo stesso", ".verdict")
         await says(b, "Flat 2 di 6", 30)
@@ -166,18 +166,18 @@ async def darks(i, b):
         print("pictures:", await says(b, "Foto finite: 3", 30))
         await says(b, "Dark: nessuno", 5)
         await steps(b, "mancano,3,adesso")
-        await b.picture("app-73-pictures-done")
+        await b.picture("app-darks-none")
         await b.press("Dark", ".steps")
         print("asked:", await says(b, "I dark per queste foto?", 3), "|", (await b.js("document.querySelector('.sets section').innerText")).replace("\n", " / "))
-        await b.picture("app-74-darks-asked")
+        await b.picture("app-darks-asked")
         await number(b, "Quanti", "4")
         await b.press("Adesso", ".sets")
         print("the cap:", await says(b, "Metti il tappo", 3))
-        await b.picture("app-75-cap")
+        await b.picture("app-darks-cap")
         light.cap = False
         await b.press("C’è: inizia", ".verdict")
         print("cap off:", await says(b, "C’era luce", 20))
-        await b.picture("app-76-lit")
+        await b.picture("app-darks-lit")
         left = [f for f in await listing() if "/dark/" in f]
         print("  taken before it stopped:", len(left), "of 4; on the list:", await lots("made"))
         assert len(left) < 4 and await lots("made") == []
@@ -194,7 +194,7 @@ async def darks(i, b):
         assert len(made) == 1 and re.fullmatch(MAIN + r"\t100\t2\t25\t4\t\d{4}-\d\d-\d\d", made[0][0]) and len(made[0]) == 1, made
         print("  the page:", (await b.js("document.querySelector('.sets section').innerText")).replace("\n", " / "))
         assert "Stesse temperature" in await b.js("document.querySelector('.sets section').innerText")
-        await b.picture("app-77-darks-done")
+        await b.picture("app-darks-done")
         await b.press("Foto", ".tabs") if await b.js("document.querySelector('.steps button:nth-child(2)').classList.contains('chosen')") else await b.press("Foto", ".steps")
         await b.press("ISO", ".pair")
         print("what has its darks:", (await b.js("document.querySelector('#page .rows').innerText")).replace("\n", " / "))
@@ -212,6 +212,18 @@ async def darks(i, b):
         await b.press("Bastano questi", ".sets")
         await steps(b, "mancano,4,4")
         print("  enough: nobody asks any more")
+        # Darks of other numbers, as at home: half a second and another ISO, which the pictures do not keep.
+        for label, digits in (("Quanti", "1"), ("Secondi l’una", "0,5"), ("ISO", "1600")):
+            await number(b, label, digits)
+        await b.press("Inizia", ".verdict")
+        await b.press("C’è: inizia", ".verdict")
+        await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 1600, 5, "the other ISO")
+        await says(b, "Dark finiti: 1", 15)
+        await i.until(lambda: i.get(I, "CCD_GAIN", "GAIN") == 100, 5, "the ISO of the pictures")
+        await asyncio.sleep(2)
+        other = [f for f in await listing() if "ISO1600" in f], [l for f in await lots("made") for l in f if "\t1600\t" in l]
+        print("of other numbers:", other, "| the ISO of the pictures is back")
+        assert re.search(r"/dark_0\.5s_ISO1600_", other[0][0]) and other[1][0].split("\t")[1:5] == ["1600", "0.5", "25", "1"], other
 
 
 async def goto(i, b):
@@ -223,14 +235,14 @@ async def goto(i, b):
     await says(b, "Dark: nessuno", 20)
     await b.press("Chiudi")
     print("on the sky:", (await b.js("document.querySelector('#card').innerText")).replace("\n", " / "))
-    await b.picture("app-78-card")
+    await b.picture("app-darks-card")
     other = [n for n, h in await up(b) if h > 30 and n not in PLANETS][1]
     await b.press("Cerca")
     await b.press(other, "#page")
     await b.press("Vai", "#acts")
     await b.until("document.querySelector('#card h1').innerText === 'I dark per queste foto?'", 3)
     print("before it goes:", (await b.js("document.querySelector('#card').innerText")).replace("\n", " / "))
-    await b.picture("app-79-goto")
+    await b.picture("app-darks-goto")
     await b.press("Dopo, a casa", "#acts")
     await b.until("document.querySelector('#state').innerText === 'Si muove'", 5)
     print("  it goes; wanted:", await lots("wanted"))
@@ -239,7 +251,7 @@ async def goto(i, b):
     await b.press("Foto", "#acts")
     await b.press("Dark", ".steps")
     await b.until("document.querySelector('.sets').innerText.includes('Dark da fare a casa')", 5)
-    await b.picture("app-80-wanted")
+    await b.picture("app-darks-later")
     print("  the page:", (await b.js("document.querySelector('.sets').innerText")).replace("\n", " / "))
     await b.press("Togli", ".sets")
     await b.until("!document.querySelector('.sets').innerText.includes('Dark da fare a casa')", 5)
