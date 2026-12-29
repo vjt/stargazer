@@ -45,6 +45,8 @@ def siril(where, script, log=None):
     r = subprocess.run(["nice", SIRIL + "/AppRun", "siril-cli", "-o", "-i", where + "/siril.ini", "-d", where, "-s", where + "/s.ssf"], capture_output=True, text=True, errors="replace",
                        env=os.environ | {"HOME": where, "APPDIR": SIRIL})
     text = "\n".join(line for line in r.stdout.splitlines() if not line.startswith("progress"))
+    if r.returncode:
+        text += f"\n{r.stderr.strip()[-300:]}\nexit code {r.returncode}"  # one that was killed says nothing of it itself
     if log:
         with open(log, "a") as f:
             f.write(text + "\n")
@@ -160,9 +162,9 @@ def before(w, raw, like, out, log):
     if not ok or not os.path.exists(w + "/pair/r_pair_00002.fit"):
         raise Failed(complaint(text))
     a, b = fits.read(w + "/pair/r_pair_00002.fit")[1], fits.read(like)[1]
-    some = (slice(None), slice(None, None, 4), slice(None, None, 4))
-    inside = a[some] > 0  # what the frame does not reach is 0; the camera adds 2048 to every point
-    slope, sky = np.polyfit(b[some][inside], a[some][inside], 1)
+    some = a[:, ::4, ::4].astype("f8"), b[:, ::4, ::4].astype("f8")
+    inside = some[0] > 0  # what the frame does not reach is 0; the camera adds 2048 to every point
+    slope, sky = np.polyfit(some[1][inside], some[0][inside], 1)
     fits.write16(out, np.where(a > 0, np.clip((a - sky) / slope, 0, 1), 0))
 
 

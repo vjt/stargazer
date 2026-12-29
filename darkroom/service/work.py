@@ -390,6 +390,7 @@ def finish(row, told, stretch):
                 continue
             recipe.develop(last, f"{keep}/{source}", *stretch, f"{last}/{name}", keep + "/log.txt")
             small = Image.open(f"{last}/{name}.jpg")
+            told["size"] = small.size
             small.thumbnail((1200, 1200))
             small.save(f"{last}/{tiny}.jpg", quality=88)
         for f in os.listdir(last):
