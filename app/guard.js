@@ -59,18 +59,74 @@ export function sinks(target, site, date, lowest) {
   return new Date(+date + (Math.acos(cosine) / D / 15 - west) / 1.00273791 * 3600000);
 }
 
-// null when the telescope may go there, or the reason why not:
+// How a place stands to what is forbidden: degrees from the Sun, and above the horizon.
+export const looks = (target, site, date) => seen(today(target, date), site, date);
+const seen = (at, site, date) => ({ away: distance(at, sun(date)), altitude: horizon(at, site, date).altitude });
+
+const good = (x, least, most) => typeof x === 'number' && x >= least && x <= most;  // NaN is neither
+const sited = site => site && good(site.lat, -90, 90) && good(site.lon, -180, 360);
+
+// null when the telescope may look there, or the reason why not:
 //   { why: 'target' }                     that is not a place in the sky
 //   { why: 'site' }                       without a site nobody knows where the horizon is
 //   { why: 'sun', distance }              less than SUN_DISTANCE from the Sun, day or night
 //   { why: 'low', altitude, lowest }      under the horizon, or under the lowest altitude that was chosen
-export function refusal(target, site, date, lowest) {
-  const good = (x, least, most) => typeof x === 'number' && x >= least && x <= most;  // NaN is neither
+// `from`, what looks() said where the telescope was: whoever is in a forbidden place already may leave it, and go no deeper.
+export function refusal(target, site, date, lowest, from) {
   if (!target || !good(target.ra, 0, 24) || !good(target.dec, -90, 90)) return { why: 'target' };
-  if (!site || !good(site.lat, -90, 90) || !good(site.lon, -180, 360)) return { why: 'site' };
-  const at = today(target, date), away = distance(at, sun(date));
-  if (!(away >= SUN_DISTANCE)) return { why: 'sun', distance: away };
-  const { altitude } = horizon(at, site, date), least = good(lowest, 0, 90) ? lowest : 0;
-  if (!(altitude >= least)) return { why: 'low', altitude, lowest: least };
+  if (!sited(site)) return { why: 'site' };
+  return forbidden(looks(target, site, date), lowest, from);
+}
+function forbidden({ away, altitude }, lowest, from) {
+  const least = good(lowest, 0, 90) ? lowest : 0;
+  if (!(away >= Math.min(SUN_DISTANCE, from?.away ?? SUN_DISTANCE))) return { why: 'sun', distance: away };
+  if (!(altitude >= Math.min(least, from?.altitude ?? least))) return { why: 'low', altitude, lowest: least };
   return null;
+}
+
+// ---- the way there. Both axes of a mount begin together and are equally fast, and the shorter one ends first (measured on a StarGO,
+// 2.4 degrees a second each, docs/findings.md). So the telescope goes askew first and then along one axis.
+// A mount on a pier has two ways to a place, the second one over the pole with the tube turned round. It takes that one when the tube is on
+// the wrong side of the pier for the place: east of it for what is in the west, as INDIGO calls the sides. On its own side it stays there.
+
+const STEP = 0.5;  // degrees between two places that are looked at: as wide as the Moon
+const NEEDS = h => h < 0 ? 'WEST' : 'EAST';  // the side of the pier for an hour angle
+
+const axes = (place, site, date) => { const { ra, dec } = today(place, date); return [((sidereal(site.lon, date) - ra + 36) % 24 - 12) * 15, dec]; };
+
+function* run([h, d], [toH, toD]) {
+  const long = Math.max(Math.abs(toH - h), Math.abs(toD - d)), part = (from, to, gone) => from + Math.sign(to - from) * Math.min(gone, Math.abs(to - from));
+  for (let gone = 0; gone < long;) {
+    gone += STEP;
+    yield [part(h, toH, gone), part(d, toD, gone)];
+  }
+}
+
+function ways(from, to, side) {
+  const [h, d] = to, over = [h > from[0] ? h - 180 : h + 180, 180 - d];
+  return side === NEEDS(h) ? [to] : [to, over];
+}
+
+// null when the telescope may go from one place to the other, or the first reason why not: as in refusal(), and { way: true } when it is
+// not the place itself. Or { why: 'lost' }: nobody knows where it is. `side`: 'EAST' or 'WEST', where the mount says that its tube is.
+export function way(from, to, side, site, date, lowest) {
+  const no = refusal(to, site, date, lowest);
+  if (no) return no;
+  if (refusal(from, site, date, 0)?.why === 'target') return { why: 'lost' };
+  const start = looks(from, site, date), here = axes(from, site, date), lst = sidereal(site.lon, date);
+  for (const end of ways(here, axes(to, site, date), side)) {
+    for (const [h, d] of run(here, end)) {
+      const [hour, dec] = d > 90 ? [h + 180, 180 - d] : [h, d];
+      const no = forbidden(seen({ ra: ((lst - hour / 15) % 24 + 24) % 24, dec }, site, date), lowest, start);
+      if (no) return { ...no, way: true };
+    }
+  }
+  return null;
+}
+
+// For a way that is refused: the one of these places from which it is allowed, and to which one may go from here. The shortest, or null.
+export function via(from, to, side, places, site, date, lowest) {
+  const far = (a, b) => { const [h, d] = axes(a, site, date), [j, e] = axes(b, site, date); return Math.max(Math.abs(h - j), Math.abs(d - e)); };
+  return places.map(place => [far(from, place) + far(place, to), place]).sort((a, b) => a[0] - b[0])
+    .find(([, place]) => !way(from, place, side, site, date, lowest) && !way(place, to, NEEDS(axes(place, site, date)[0]), site, date, lowest))?.[1] || null;
 }
