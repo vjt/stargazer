@@ -166,7 +166,7 @@ For this there is `Brake.BRAKE.SECONDS`, ours: for how long the mount may still 
 
 ### An order through the keeper
 
-Before each order `Brake.KNOWS.STOPS` with `Brake.STOPS.COUNT`, so that an order from before a STOP does nothing after it. A refusal comes back as `Keeper.REFUSED`, state `Alert`, to this phone alone; `NO` is JSON, `why` in it a key of `text.refused`.
+Before each order `Brake.KNOWS.STOPS` with `Brake.STOPS.COUNT`, so that an order from before a STOP does nothing after it. Straight on INDIGO, without the keeper, only before one for the mount. A refusal comes back as `Keeper.REFUSED`, state `Alert`, to this phone alone; `NO` is JSON, `why` in it a key of `text.refused`.
 The rest of the device `Keeper` stands at the top of `keeper/keeper.js`.
 
 ### Limits

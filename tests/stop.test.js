@@ -98,4 +98,11 @@ test('before an order goes how many STOPs the page knows of', () => {
   socket.sent.length = 0;
   indigo.change('AGENT_START_PROCESS', { SLEW: true });
   assert.deepEqual(socket.sent.map(m => Object.values(m)[0]).map(b => [b.name, b.items[0].value]), [['KNOWS', 3], ['AGENT_START_PROCESS', true]]);
+  socket.sent.length = 0;
+  indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, 'Imager Agent');
+  assert.equal(socket.sent.length, 2, 'the keeper wants to know it of every order');
+  socket.says({ deleteProperty: { device: 'Keeper', name: 'LIMITS' } });
+  socket.sent.length = 0;
+  indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, 'Imager Agent');
+  assert.equal(socket.sent.length, 1, 'the brake would let the mount move again');
 });

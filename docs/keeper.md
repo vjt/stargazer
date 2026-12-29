@@ -28,7 +28,8 @@ A goto is judged before it leaves:
 **While it moves**, whoever ordered it, the keeper looks at every position and at where the mount can be two positions later. The StarGO speaks every 0.9 s and turns up to 2.5 degrees a second in a goto, 3.7 by hand. Something wrong: STOP, never park.
 So by hand at full speed the telescope stands still some degrees before the limit.
 
-**Parking** cannot be judged before: a StarGO does not say where it parks. It is watched like all the rest, and can end half way. The page says so, and what to do.
+**Parking** cannot be judged before: a StarGO does not say where it parks. It is watched like all the rest, and can end half way: under the lowest height, and also a little above it, because the keeper looks two steps ahead. MEASURED on the simulator: from 17.3 degrees, lowest 15, it stopped at
+16.2. The page says so, and what to do.
 
 **What it follows** is stopped at the lowest height, also when every phone sleeps.
 
@@ -52,8 +53,8 @@ The two may arrive one after the other, the second when he has already given the
 - Each STOP has a name, the same on both ways. The brake counts the STOPs (`STOPS.COUNT`).
 - Before an order goes how many of them its sender knows (`KNOWS`). An order from before a STOP does nothing after it.
 - A STOP whose name the brake has done already does nothing *when somebody who knew of it has given an order since*. Otherwise it stops once more. A doubt always ends in a STOP.
-- **After a STOP nothing begins to move, or to follow, until somebody who knows of it gives an order.** What does is stopped again. One abort is not enough: INDIGO's agent says that it works and tells the mount only afterwards, so an abort
-  between the two ended the work of the agent while the mount went all the way. MEASURED: 40 STOPs, 0 to 6 ms after a goto or a parking; 14 did not stop the mount, or left it following. With this rule none.
+- **After a STOP nothing begins to move, or to follow, until somebody who knows of it gives an order for the mount.** What does is stopped again. One abort is not enough: INDIGO's agent says that it works and tells the mount only afterwards, so an abort
+  between the two ended the work of the agent while the mount went all the way. MEASURED: 40 STOPs, 0 to 6 ms after a goto or a parking; 14 did not stop the mount, or left it following. With this rule none. An order for a camera does not count: after a STOP the page puts the pictures in order by itself, and the mount may still be about to begin.
 - The page repeats it, under the same name, each second until the brake says that name.
 
 ## Who commands

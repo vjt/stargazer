@@ -165,7 +165,8 @@ export class Indigo {
     this.complaints = [];
     this.refusal = null;
     if (!this.live) return;
-    if (this.stops() !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
+    // The brake itself hears it only of an order for the mount: it lets the mount move again after a STOP.
+    if (this.stops() !== undefined && (agent === MOUNT || this.guarded())) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
     this.#ws.send(order(agent, name, items));
   }
   stops() { return this.mirror.value('STOPS', 'COUNT', BRAKE); }

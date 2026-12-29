@@ -162,6 +162,8 @@ test('an order from before a STOP does nothing', () => {
     const answer = give(keeper, a, knows(7), ...orders);
     assert.deepEqual([answer.up, refused(answer).why], [[], 'stopped']);
   }
+  const tidies = order(IMAGER, 'AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false });
+  assert.deepEqual(give(keeper, a, knows(8), tidies).up, [tidies], 'the page puts things in order after a STOP: a goto that begins late is still stopped');
   assert.equal(give(keeper, a, knows(8), ...go(ALSO)).up[0], knows(8));
   assert.equal(give(keeper, phone(keeper), order('Keeper', 'COMMAND', { TAKE: true }), ...go(ALSO)).up[1], knows(8), 'a program that says nothing of STOPs');
 });
@@ -205,7 +207,7 @@ test('only what the app orders passes', () => {
     const answer = give(keeper, a, o);
     assert.deepEqual([answer.up, refused(answer).why], [[], 'unknown'], o);
   }
-  assert.equal(give(keeper, a, order('QHY PoleMaster', 'CONNECTION', { CONNECTED: true })).up.length, 2, 'a camera, for the page of the pole');
+  assert.equal(give(keeper, a, order('QHY PoleMaster', 'CONNECTION', { CONNECTED: true })).up.length, 1, 'a camera, for the page of the pole');
   assert.deepEqual(give(keeper, a, '{"enableBLOB":{"device":"x"}}', '{}', '[]', '3', 'null').up, []);
 });
 

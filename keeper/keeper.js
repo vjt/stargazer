@@ -124,8 +124,9 @@ export class Keeper {
     const answer = this.#let_go(client, device, name, items, on, up);
     if (answer.why) return no(answer);
     if (!MINE) Object.assign(answer, this.#commands(client));
-    // Only an order that goes on ends the last STOP for the brake. For a program that says nothing of STOPs we say what we know.
-    if (answer.up?.length && device !== BRAKE) answer.up.unshift(order(BRAKE, 'KNOWS', { STOPS: client.knows ?? this.#stops() ?? -1 }));
+    // Only an order for the mount that goes on ends the last STOP for the brake: after a STOP the page also puts the pictures in order, and
+    // the mount may still be about to begin. For a program that says nothing of STOPs we say what we know.
+    if (answer.up?.length && device === MOUNT) answer.up.unshift(order(BRAKE, 'KNOWS', { STOPS: client.knows ?? this.#stops() ?? -1 }));
     return answer;
   }
 

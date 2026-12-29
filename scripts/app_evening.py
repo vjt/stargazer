@@ -440,8 +440,7 @@ async def last(i, b):
         begun = asyncio.get_running_loop().time()
         await b.press("STOP", "nav")
         await i.until(lambda: i.state(I, "AGENT_START_PROCESS") != "Busy" and i.state(G, "AGENT_START_PROCESS") != "Busy" and i.get(M, "MOUNT_TRACKING", "OFF"), 5, "everything still")
-        abort = ("AGENT_ABORT_PROCESS", {"ABORT": True})
-        assert orders(b)[:4] == [(M, *abort), (M, "MOUNT_TRACKING", {"OFF": True}), (G, *abort), (I, *abort)], orders(b)
+        assert orders(b)[0][:2] == ("Brake", "STOP"), orders(b)
         print(f"STOP {wait} s after the order: everything still {asyncio.get_running_loop().time() - begun:.1f} s after the finger")
         await i.until(lambda: not i.get(I, "AGENT_IMAGER_BREAKPOINT", "PRE_DELAY"), 3, "the order to be forgotten")
         said = await says(b, "Foto interrotte", 3)
@@ -528,8 +527,7 @@ async def middle(i, b):
     await b.press("STOP", "nav")
     await i.until(lambda: not busy() and i.get(M, "MOUNT_TRACKING", "OFF"), 5, "everything still")
     print("STOP, without a question: all three are still; on the wire:", ", ".join(f"{device} {name}" for device, name, _ in orders(b)))
-    abort = ("AGENT_ABORT_PROCESS", {"ABORT": True})
-    assert orders(b) == [(M, *abort), (M, "MOUNT_TRACKING", {"OFF": True}), (G, *abort), (I, *abort)]
+    assert [o[:2] for o in orders(b)] == [("Brake", "STOP")], orders(b)
     await asyncio.sleep(1)
     await b.picture("app-52-stopped")
     print("  it says:", await b.words())
@@ -648,6 +646,7 @@ async def trouble(i, b):
     await b.until("!document.querySelector('#alarm').hidden", 5)
     print("something that sinks:", await b.words())
     await b.picture("app-62-sinks")
+    await slew_to(i, (i.get(M, "MOUNT_LST_TIME", "TIME") - 1) % 24, 50)  # up again: from so low the keeper stops a parking on its way
 
 
 PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "between": between, "last": last, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
