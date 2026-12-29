@@ -25,8 +25,8 @@ export function pictures(app, devices, guide) {
              failed: broken && (devices.gone('camera') || indigo.said(IMAGER).includes('Batch failed')) };
   }
 
-  // What is being taken, or was: 'light', 'dark' or 'flat', the folder for it.
-  const kind = () => value('CCD_LOCAL_MODE', 'SUBDIR')?.split('/').at(-1);
+  // What is being taken, or was: the folder says it. A picture that another program takes, without a folder, is one of the sky.
+  const kind = () => ({ dark: 'dark', flat: 'flat', trial: 'flat' })[value('CCD_LOCAL_MODE', 'SUBDIR')?.split('/').at(-1)] || 'light';
 
   // Which series this is, and how many of its pictures are on the server. The number in the name of a file goes up with the
   // pictures of a series: less those already taken, it is the same for all of them, and different for another series.

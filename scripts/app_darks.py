@@ -22,8 +22,8 @@ import sys
 import aiohttp
 
 from app_browser import Phone
-from app_evening import HTTP, I, MAIN, arrived, go_to, listing, number, says
-from app_walk import SMALL, STOP_ON_TOP, calm, not_red, state
+from app_evening import HTTP, I, MAIN, PLANETS, arrived, go_to, listing, number, says
+from app_walk import SMALL, STOP_ON_TOP, calm, not_red, state, up
 from indigo import Indigo
 
 LIST = HTTP + "/darks/"
@@ -85,7 +85,8 @@ async def lots(folder):
 
 
 async def empty(i):
-    """No pictures and no list, as on the first evening."""
+    """No pictures and no list, as on the first evening. Never on a telescope: that one has a button to switch it off, the simulators have none (nginx.conf)."""
+    assert (await ask("GET", HTTP + "/off"))[0] != 204, "this is a true telescope: nothing is deleted there"
     for f in await listing():
         await ask("DELETE", FILES + f)
     for folder in ("made", "wanted"):
@@ -223,7 +224,10 @@ async def goto(i, b):
     await b.press("Chiudi")
     print("on the sky:", (await b.js("document.querySelector('#card').innerText")).replace("\n", " / "))
     await b.picture("app-78-card")
-    await go_to(b, 1)
+    other = [n for n, h in await up(b) if h > 30 and n not in PLANETS][1]
+    await b.press("Cerca")
+    await b.press(other, "#page")
+    await b.press("Vai", "#acts")
     await b.until("document.querySelector('#card h1').innerText === 'I dark per queste foto?'", 3)
     print("before it goes:", (await b.js("document.querySelector('#card').innerText")).replace("\n", " / "))
     await b.picture("app-79-goto")

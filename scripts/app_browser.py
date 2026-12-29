@@ -111,11 +111,14 @@ class Phone(pages.Browser):
         return (await self.js("[...document.querySelectorAll('header, #alarm:not([hidden]), #card, #page:not([hidden])')].map(e => e.innerText).join(' | ')")).replace("\n", " / ")
 
     async def vai(self):
-        """Vai, and before it the way out of the park when the mount is in it: there the card has no Vai."""
+        """Vai, and before it the way out of the park when the mount is in it: there the card has no Vai. The darks of the pictures that another test took: later."""
         if await self.js("[...document.querySelectorAll('#acts button')].some(b => b.innerText === 'Togli dal parcheggio')"):
             await self.press("Togli dal parcheggio", "#acts")
             await self.press("Sì, è al polo", "#acts")
         await self.press("Vai", "#acts")
+        await asyncio.sleep(0.2)
+        if await self.js("document.querySelector('#card h1')?.innerText === 'I dark per queste foto?'"):
+            await self.press("Dopo, a casa", "#acts")
 
     async def park(self):
         await self.press("Altro")

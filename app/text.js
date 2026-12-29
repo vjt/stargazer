@@ -266,7 +266,7 @@ export const text = {
     loseGo: 'Vai lo stesso', losePark: 'Parcheggia lo stesso', stay: 'Resta qui',
   },
 
-  // which devices
+  // flats, darks, and the order of an evening
   evening: { flats: 'Flat', pictures: 'Foto', darks: 'Dark', now: 'adesso', later: 'poi', missing: 'mancano', runs: 'in corso' },
   flats: {
     many: 'Quanti', end: 'Basta flat', none: 'Stanotte non ci sono ancora flat', have: n => `Flat di stanotte: ${number(n)}`,
@@ -294,6 +294,8 @@ export const text = {
     blind: 'Non riesco a leggere che cosa c’è sul telescopio.', unwritten: 'Il telescopio non ha preso la nota. Riprova.',
   },
   iso: { name: 'ISO', have: 'Con i dark che ho già', none: 'Ancora nessuno.', failed: 'La camera non ha preso gli ISO. Riprova.' },
+
+  // which devices
   device: { guide: 'Camera di guida', pulses: 'Comandi della guida', camera: 'Camera per le foto' },
   focal: { guide: 'Focale del tubo di guida', camera: 'Focale del telescopio' },
   which: { guide: 'Quale camera guida?', pulses: 'Chi muove la montatura?', camera: 'Quale camera fa le foto?' },
