@@ -1,0 +1,10 @@
+# INDIGO alone, as it is without anything of ours: for the scripts that find out what it does by itself (docs/findings.md).
+#
+#   docker compose -f compose.yaml -f compose.bare.yaml up -d
+services:
+  indigo:
+    command: !override [--disable-bonjour, --enable-info, indigo_mount_simulator, indigo_ccd_simulator, indigo_agent_mount, indigo_agent_guider, indigo_agent_imager, indigo_agent_scripting, indigo_agent_config]
+  keeper:
+    profiles: [never]
+  gate:
+    depends_on: !override [indigo]

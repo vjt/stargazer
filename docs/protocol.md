@@ -149,6 +149,7 @@ really ends in `_PROPERTY` in this version, and INDIGO's own pages look for othe
   busy for more than three minutes, and in that time every goto is dropped in silence.
 - After a STOP the state is `Alert`: the app must write "stopped", not "error". **Tracking stays on.**
 - The guider and the imager have their own `AGENT_ABORT_PROCESS`. A STOP for everything is three messages, and `MOUNT_TRACKING` off. All three answer within 10 ms.
+- `Brake.STOP.ID`, ours, does all four, with a name that the sender makes up; `POST /stop` with the same name in `X-Stop` is the second way ([keeper.md](keeper.md)). Done when `STOP.ID` has that name, or the POST answers 200.
 - READ: a slew, a park and a limit of the mount end what a related guider and imager do; the abort of the mount does not.
 
 ### Park
@@ -161,7 +162,12 @@ still moves (state `Busy`). Tracking goes off.
 `MOUNT_SLEW_RATE` (`GUIDE`, `CENTERING`, `FIND`, `MAX`), then `MOUNT_MOTION_RA` (`WEST`, `EAST`) or `MOUNT_MOTION_DEC` (`NORTH`, `SOUTH`): true
 when the finger goes down, false when it goes up. If the connection closes with the finger down, INDIGO stops the movement by itself. **If the phone vanishes
 without closing it (WiFi lost), the mount goes on until somebody notices**: seconds with our gate, a minute and a half with a plain nginx (see `findings.md`).
-For this there is `Brake.BRAKE.SECONDS`, ours: for how long the mount may still move by hand, to be said again before it is over; 0 ends the count.
+For this there is `Brake.BRAKE.SECONDS`, ours: for how long the mount may still move by hand, to be said again before it is over; 0 ends the count. `STOPS` beside it says how many STOPs the sender knows of: after another one it counts for nothing.
+
+### An order through the keeper
+
+Before each order `Brake.KNOWS.STOPS` with `Brake.STOPS.COUNT`, so that an order from before a STOP does nothing after it. A refusal comes back as `Keeper.REFUSED`, state `Alert`, to this phone alone; `NO` is JSON, `why` in it a key of `text.refused`.
+The rest of the device `Keeper` stands at the top of `keeper/keeper.js`.
 
 ### Limits
 

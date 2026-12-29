@@ -5,6 +5,7 @@ import json
 import os
 
 import pages
+from indigo import PHONE
 
 SITE = "http://stargazer.localhost:8080"  # the gate, under a name that a browser trusts as it would https: the GPS asks for it
 URL = SITE + "/app/"
@@ -23,6 +24,7 @@ class Phone(pages.Browser):
     async def __aenter__(self):
         await super().__aenter__()
         await self.call("Page.enable")
+        await self.call("Page.addScriptToEvaluateOnNewDocument", source=f"localStorage.phone = '{PHONE}'")
         await self.call("Log.enable")
         await self.call("Network.enable")
         await self.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)

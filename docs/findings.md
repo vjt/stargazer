@@ -15,6 +15,8 @@ A simulator is not a mount: it has no inertia, no cable, no wind. Times to stop,
    - lets one phone command and the others look, and answers when INDIGO is silent;
    - passes only the orders that the app needs: no loading of drivers, no scripts, no deleting of files, no restart;
    - after a restart loads the saved choice of devices, and sets the clock (see 2).
+
+   This program is there now: [keeper.md](keeper.md).
 2. **"The first night with INDIGO's own pages, without a line of ours" is not safe for the mount page.** On our test browser its STOP did not get through
    during a slew (8). For that night: someone within reach of the power switch, and the hand controller connected.
 3. **The hour angle limit cannot be used as it is**: on the simulator it stops every goto that starts from park (7).
@@ -268,6 +270,10 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - **A goto could arrive with a position on its way.** The driver read the position, then asked whether the mount still moved. When the movement ended between the two, it published the end with the place of a second before, and the agent said
   "Mount did not reach the target". Our patch reads the position again when a goto ends. On the simulated StarGO 2 of 10 gotos failed so, and 0 of 10 with the patch.
 - MEASURED on the real one (2026-12-28, log level DEBUG): at the end of a goto it says `ge#` by itself. When this comes in the 15 to 30 ms between a question and its answer, the driver took it for the answer: twice in 45 gotos, once for the declination and once for the side of the pier, which was then lost for a second. The place stayed right. Our patch reads past `ge#` and `:Z...#`. On the simulated StarGO, made to say `ge#` before each answer about its side, the side was lost 20 times of 20, and 0 of 20 with the patch.
+- **How it moves.** MEASURED on the mount without a tube, out of the logs of 28 December 2026. In a goto both axes begin together and have the same highest speed, 2.3 to 2.5 degrees a second; the shorter way ends first; the last 0.6 degrees go at 0.08 degrees a second.
+  Between two positions the driver is silent for 0.90 s (median) and 1.02 s at most, and for 1.8 to 2.0 s when a goto begins. By hand at `MAX` it makes about 3.7 degrees a second, 3.3 from one position to the next, and it went on for 1.0 to 4.1 degrees after the last
+  position that came before the finger went up.
+- **The side of the pier** is `PE` whenever it looks east (830 readings of 830) and `PW` when it looks west (54 of 54). 15 gotos, small and large, stayed on their side. NOT MEASURED: a goto over the meridian.
 - By hand, on the mount, without a tube: it goes all four ways and stops, at the speeds `CENTERING`, `FIND` and `MAX`. The position is read once a second, so the few arc minutes "after the finger" are mostly the age of the position. The driver
   gives a new speed only to the next movement: the app orders the running one again.
 
@@ -285,6 +291,8 @@ driver talks through libusb. The symbols that the two published armhf files impo
 - STOP in the middle of a slew, `AGENT_ABORT_PROCESS`: the answer after 53 to 57 ms, four times (3 ms with INDIGO's own simulated mount). The slew ended short of the target each time.
 - After `:Q#` alone the fake mount goes on tracking. `MOUNT_TRACKING.OFF`, which the app sends together with STOP, ends it.
 - When it connects, the driver first sets the sidereal time for longitude 0, and again as soon as it has the place: 50 minutes of difference in ours.
+
+**A mount that follows a star says nothing of its place.** INDIGO tells a value only when it has changed. MEASURED on the simulator: while it follows, only the sidereal time comes, once a second. A program that waits for positions to look at the height waits for ever.
 
 ## The real devices on the EAGLE CORE
 

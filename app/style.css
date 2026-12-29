@@ -47,6 +47,8 @@ header small { grid-column: 1 / -1; font-size: 15px; font-variant-numeric: tabul
 #acts button { flex: 1; }
 #acts button.main { flex: 2; }
 #alarm { width: 100%; background: var(--fore); color: var(--back); font-weight: 700; font-size: 20px; border-radius: 14px; padding: 12px 18px; }
+#other { width: 100%; background: var(--back); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 18px; display: flex; align-items: center; gap: 10px; }
+#other p { flex: 1; }
 
 /* The bar is the last thing on the page and above everything: nothing can cover STOP. */
 nav {
@@ -63,7 +65,7 @@ nav button { flex: 0 0 76px; height: 84px; padding: 0; font-size: 16px; }
 
 #page { position: fixed; z-index: 5; inset: 0 0 var(--bar); background: var(--back); display: flex; flex-direction: column; }
 #sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#page > #alarm { width: auto; margin: 10px 12px; }
+#page > #alarm, #page > #other { width: auto; margin: 10px 12px; }
 #page h2 { font-size: 16px; font-weight: 400; color: var(--dim); padding: 10px 18px 4px; }
 
 .typed { font-size: 32px; font-weight: 700; padding: 14px 18px; border-bottom: 1px solid var(--line); min-height: 72px; white-space: nowrap; overflow: hidden; }

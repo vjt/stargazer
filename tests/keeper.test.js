@@ -102,6 +102,28 @@ test('what comes too low is stopped, whoever moves it, and all are told why', ()
   assert.equal(JSON.parse(stopped.items[0].value).why, 'low');
 });
 
+const stopped = ({ all }) => { const s = all?.map(m => Object.values(m)[0]).find(b => b.name === 'STOPPED'); return s && s.items[0].value && JSON.parse(s.items[0].value); };
+
+test('it says what it stopped, until the hand leads away from there', () => {
+  const { keeper } = telescope(), a = phone(keeper, 'a');
+  keeper.heard(say('setSwitch', MOUNT, 'AGENT_START_PROCESS', { PARK: true }, 'Busy'));
+  const { why, what, lowest } = stopped(keeper.heard(place(LOW, 'Busy')));
+  assert.deepEqual([why, what, lowest], ['low', 'park', 15]);
+  assert.equal(stopped(give(keeper, a, order(BRAKE, 'BRAKE', { SECONDS: 0.8, STOPS: 7 }))), undefined, 'a finger alone moves nothing');
+  const answer = give(keeper, a, order(MOUNT, 'MOUNT_MOTION_DEC', { NORTH: true }));
+  assert.deepEqual([names(answer.up), stopped(answer)], [['Mount Agent.MOUNT_MOTION_DEC.NORTH'], '']);
+});
+
+test('what the brake has stopped while nobody was here is said too, but not of a mount that is parked', () => {
+  for (const [parked, why, said] of [[false, 'unwatched', { why: 'unwatched' }], [false, 'sinks', { why: 'low', what: 'follow', lowest: 15 }], [false, 'order', undefined], [true, 'unwatched', undefined]]) {
+    const keeper = new Keeper({}, () => {}, () => night);
+    keeper.opened();
+    [say('defSwitch', MOUNT, 'FILTER_MOUNT_LIST', { 'Mount X': true }), say('defSwitch', MOUNT, 'MOUNT_TRACKING', { ON: false, OFF: true }), say('defSwitch', MOUNT, 'MOUNT_PARK', { PARKED: parked, UNPARKED: !parked }),
+      say('defNumber', MOUNT, 'MOUNT_EQUATORIAL_COORDINATES', { RA: GOOD.ra, DEC: GOOD.dec }), say('defText', BRAKE, 'STOP', { ID: '', WHY: why })].forEach(m => keeper.heard(m));
+    assert.deepEqual(stopped(keeper.heard(say('defNumber', 'Server', 'INFO', {}))), said);
+  }
+});
+
 test('a mount that is told where it looks has not gone there', () => {
   const { keeper } = telescope({ at: { ra: 5.588, dec: 40 } });
   keeper.heard(say('setSwitch', MOUNT, 'AGENT_START_PROCESS', { SYNC: true }, 'Busy'));

@@ -1,12 +1,12 @@
 // INDIGO as the page needs it: a mirror of its properties, and one connection that comes back by itself.
 // The messages are in docs/protocol.md.
 
-export const MOUNT = 'Mount Agent', GUIDER = 'Guider Agent', IMAGER = 'Imager Agent', BRAKE = 'Brake';
+export const MOUNT = 'Mount Agent', GUIDER = 'Guider Agent', IMAGER = 'Imager Agent', BRAKE = 'Brake', KEEPER = 'Keeper';
 const AGENTS = [MOUNT, GUIDER, IMAGER];
 const [ABORT, ...OTHERS] = AGENTS.map(agent => order(agent, 'AGENT_ABORT_PROCESS', { ABORT: true }));
 const STILL = order(MOUNT, 'MOUNT_TRACKING', { OFF: true });  // without it a mount that is stopped goes on after the stars
 const state = device => JSON.stringify({ getProperties: { version: 512, client: 'app', device } });
-const STATE = [...AGENTS, BRAKE].map(state);
+const STATE = [...AGENTS, BRAKE, KEEPER].map(state);
 const HELLO = JSON.stringify({ getProperties: { version: 512, client: 'app', device: 'Server', name: 'INFO' } });
 
 export function order(device, name, items) {
@@ -51,13 +51,17 @@ export class Indigo {
   mirror = new Mirror();
   live = false;        // the mirror is whole and what it says is of now
   stopping = null;     // when a STOP was given that INDIGO has not confirmed yet, or null
+  refusal = null;      // why the keeper did not let the last order pass, or null
   complaints = [];     // what INDIGO said to people since the last order about something that does not go well: [device, words, when]
   #sockets = new Set();
   #more = new Set();   // devices that a page speaks to itself, without an agent
   #ws = null;
+  #sought = 0;         // when we last asked whether the keeper is there again
   #heard = 0;          // when INDIGO last said something
   #asked = 0;          // when we asked it something that it always answers, or 0: only then its silence means something
   #waiting = new Set();
+
+  name = Math.random().toString(36).slice(2);  // of this phone: the keeper knows it by that
 
   constructor(url, changed) {
     this.url = url;
@@ -74,19 +78,21 @@ export class Indigo {
     for (const old of this.#sockets) if (old.readyState !== WebSocket.OPEN) old.close();
     this.#sockets.add(ws);
     ws.onopen = () => {
-      if (this.stopping !== null) this.#halt.forEach(o => ws.send(o));
+      if (this.stopping !== null) this.#halt.orders.forEach(o => ws.send(o));
+      ws.send(order(KEEPER, 'PHONE', { ID: this.name }));
       [...STATE, ...[...this.#more].map(state)].forEach(o => ws.send(o));
       ws.send(HELLO);  // answered after the state: when it comes, the state is whole
     };
     ws.onmessage = ({ data }) => {
       const message = JSON.parse(data), [kind, body] = Object.entries(message)[0];
-      if (kind === 'setSwitchVector' && body.name === 'AGENT_ABORT_PROCESS' && body.device === MOUNT) this.stopping = null;
+      if (this.#confirms(kind, body)) this.stopping = null;
       if (ws !== this.#ws) return;
       this.#heard = performance.now();
       this.#asked = 0;
       if (message.message) { if (['ALERT', 'BUSY'].includes(message.name)) this.#complain(message.device, message.message); return; }
       if (body.message && body.state === 'Alert') this.#complain(body.device, body.message);
       mirror.apply(message);
+      if (body.name === 'REFUSED' && kind.startsWith('set')) this.refusal = JSON.parse(mirror.value('REFUSED', 'NO', KEEPER));
       if (body.device === 'Server' && !this.live) {
         this.mirror = mirror;
         this.live = true;
@@ -111,19 +117,38 @@ export class Indigo {
   }
 
   // Everything stands still, the mount before all the rest. Nothing may come before the first line of this: it is called
-  // from the finger's own event.
-  stop() { this.#send([ABORT, STILL, ...OTHERS]); }
+  // from the finger's own event. It goes out twice: here, and past the keeper straight to the brake inside INDIGO, which knows by the
+  // name that both are one (drivers/aux_brake).
+  stop() {
+    const ID = `${this.name}-${Date.now()}`;
+    this.#send(this.mirror.state('STOP', BRAKE) ? [order(BRAKE, 'STOP', { ID })] : [ABORT, STILL, ...OTHERS], ID);
+  }
 
   // Only the movement ends, for another order that comes after it.
   abort() { this.#send([ABORT]); }
 
-  #halt = [];  // the last of the two, for a new connection
+  #halt = { orders: [] };  // the last of the two, for a new connection, and its name
   #complain(...said) { this.complaints = [...this.complaints, [...said, Date.now()]].slice(-9); }  // some are said again and again
-  #send(orders) {
+  #send(orders, name) {
     this.tell(...orders);
-    this.#halt = orders;
+    this.#halt = { orders, name };
     this.stopping = performance.now();
+    this.#post();
     this.#tell();
+  }
+  // The brake says the name of the STOP that it has done; the mount alone says only that something has ended.
+  #confirms(kind, { device, name, items = [] }) {
+    const halt = this.#halt;
+    return halt.orders[0] === ABORT ? kind === 'setSwitchVector' && name === 'AGENT_ABORT_PROCESS' && device === MOUNT
+      : device === BRAKE && name === 'STOP' && items.some(i => i.name === 'ID' && i.value === halt.name);
+  }
+  #post() {
+    const halt = this.#halt;
+    if (halt.name) fetch('/stop', { method: 'POST', headers: { 'X-Stop': halt.name }, keepalive: true }).then(answer => {
+      if (!answer.ok || halt !== this.#halt) return;
+      this.stopping = null;
+      this.#tell();
+    }, () => {});
   }
 
   // From now on the mirror has this device too.
@@ -135,10 +160,18 @@ export class Indigo {
 
   said(agent) { return this.complaints.filter(([device]) => device === agent).map(([, words]) => words); }
 
+  // Before an order goes how many STOPs we know of: one from before a STOP does nothing when it arrives after it.
   change(name, items, agent = MOUNT) {
     this.complaints = [];
-    if (this.live) this.#ws.send(order(agent, name, items));
+    this.refusal = null;
+    if (!this.live) return;
+    if (this.stops() !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
+    this.#ws.send(order(agent, name, items));
   }
+  stops() { return this.mirror.value('STOPS', 'COUNT', BRAKE); }
+
+  // The keeper looks where the mount goes. Without it the gate has connected us straight to INDIGO.
+  guarded() { return this.live && Boolean(this.mirror.state('LIMITS', KEEPER)); }
 
   // An order that must arrive also when nobody knows how things are: on every connection that is open.
   tell(...orders) {
@@ -169,9 +202,14 @@ export class Indigo {
 
   #watch() {
     const now = performance.now();
+    if (this.live && !this.guarded() && this.mirror.state('STOPS', BRAKE) && now - this.#sought > ANSWER) {
+      this.#sought = now;
+      fetch('/keeper', { cache: 'no-store' }).then(answer => answer.status === 204 && this.live && !this.guarded() && this.open(), () => {});
+    }
     // A STOP that is not confirmed within a second goes out again, on a new connection.
     if (this.stopping !== null && now - this.stopping > 1000 && this.#ws.readyState !== WebSocket.CONNECTING) {
       this.stopping = now;
+      this.#post();
       this.open();
     } else if (this.#asked) {
       if (now - this.#asked > ANSWER) this.open();

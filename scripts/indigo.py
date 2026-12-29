@@ -13,6 +13,9 @@ import aiohttp
 URL = os.environ.get("INDIGO_URL", "ws://127.0.0.1:17624/")
 
 
+PHONE = "scripts"
+
+
 class Timeout(Exception):
     pass
 
@@ -35,6 +38,8 @@ class Indigo:
             raise
         self.t0 = time.monotonic()
         self.reader = asyncio.create_task(self._read())
+        # For the keeper all of these scripts are one phone, and the pages that they open are the same one (app_browser.py).
+        await self.change("Keeper", "PHONE", {"ID": PHONE})
         await self.send({"getProperties": {"version": 512, "client": self.name}})
         return self
 

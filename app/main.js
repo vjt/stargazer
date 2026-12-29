@@ -1,7 +1,7 @@
 // The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
-import { Indigo } from './indigo.js';
-import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
+import { Indigo, KEEPER } from './indigo.js';
+import { refusal, distance, horizon, sinks, sun, today, via, way } from './guard.js';
 import { mount as mountIn, site as siteIn, east } from './mount.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
@@ -40,6 +40,7 @@ function stop(event) {
 // ---- what is remembered on this phone
 
 const saved = { lowest: 15, ...JSON.parse(localStorage.stargazer || '{}') };  // site, lowest, day, goal
+indigo.name = localStorage.phone ||= indigo.name;  // also when it wakes up
 const save = changes => { Object.assign(saved, changes); localStorage.stargazer = JSON.stringify(saved); draw(); };
 
 let chosen = null;       // the object under his eyes: { id, names, type, ra, dec, mag, size }
@@ -61,6 +62,10 @@ function mount() { return mountIn(m(), indigo.live); }
 // The site is the one that INDIGO has: the mount works with that. This phone only fills it when it is empty.
 function site(name) { return indigo.live ? siteIn(m(), name) : null; }
 
+// The lowest height is one for all phones, on the telescope. This phone's own is for one without a keeper.
+const lowest = () => m().value('LIMITS', 'LOWEST', KEEPER) ?? saved.lowest;
+const setLowest = degrees => { save({ lowest: degrees }); indigo.change('LIMITS', { LOWEST: degrees }, KEEPER); };
+
 const height = (at, when = new Date()) => horizon(today(at, when), site(), when);
 const same = (a, b, within = 0.1) => Boolean(a && b) && distance(a, b) < within;
 const title = o => o.names[0];
@@ -73,9 +78,11 @@ async function ask(words, act, done, seconds, failure) {
   asking = words;
   draw();
   act();
-  const good = await indigo.until(done, seconds);
+  await indigo.until(() => indigo.refusal || done(m()), seconds);
+  const good = !indigo.refusal && indigo.live && done(m());
   asking = '';
-  if (!good) note = [failure, indigo.complaints[0] && text.failed.says(indigo.complaints[0][1])].filter(Boolean).join(' ');
+  if (indigo.refusal) { note = refused(indigo.refusal); indigo.refusal = null; }
+  else if (!good) note = [failure, indigo.complaints[0] && text.failed.says(indigo.complaints[0][1])].filter(Boolean).join(' ');
   draw();
   return good;
 }
@@ -119,9 +126,26 @@ function may(sure, yes, act) {
   return !question;
 }
 
+const refused = no => text.refused[no.why](no);
+
+// Why the telescope does not go there from where it is, or null: { no, first }. When only the way is wrong, `first` is a famous place from
+// which it is allowed. These sums are long: they are done again when something of them has changed.
+let judged = {};
+function against(target, now = mount()) {
+  const no = refusal(target, site(), new Date(), lowest());
+  if (no || !now.at || now.moving) return no && { no };
+  const what = [target.ra, target.dec, now.at.ra.toFixed(2), now.at.dec.toFixed(1), now.side, lowest(), Math.floor(Date.now() / 60000)].join();
+  if (judged.what !== what) {
+    const from = [now.at, target, now.side], here = [site(), new Date(), lowest()], no = way(...from, ...here);
+    judged = { what, no, first: no && via(...from, [...planets, ...catalogue].filter(o => o.famous), ...here) };
+  }
+  return judged.no && judged;
+}
+const barWords = ({ no, first }) => [refused(no), no.way && (first ? text.refused.via(title(first)) : text.refused.noVia)].filter(Boolean).join(' ');
+
 async function go(target, sure) {
-  const no = refusal(target, site(), new Date(), saved.lowest);
-  if (no) { note = text.refused[no.why](no); return draw(); }
+  const no = against(target);
+  if (no) { note = barWords(no); return draw(); }
   if (mount().parked) return unpark();
   if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
   stopFailed = false;
@@ -129,8 +153,7 @@ async function go(target, sure) {
   save({ goal: target });
   sky?.({ follow: true });
   ask(text.asking, () => {
-    // A StarGO follows the stars after a goto only when it did before it, and a STOP has ended that. With the goto, not at its end: the phone may sleep by then.
-    indigo.change('MOUNT_TRACKING', { ON: true });
+    // The keeper sends the order to follow the stars with it: a phone may sleep before it arrives.
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
   }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
@@ -256,15 +279,15 @@ const app = {
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
   write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = (value || '').toUpperCase(); draw(); },
   open, choose, title, about, height, worthy: () => [...planets, ...catalogue].filter(o => o.fame),
-  may: target => { const no = !mount().connected ? { why: 'mount' } : refusal(target, site(), new Date(), saved.lowest); return no ? no.why === 'mount' ? text.noMount : text.refused[no.why](no) : ''; },
+  may: target => { const no = !mount().connected ? { why: 'mount' } : refusal(target, site(), new Date(), lowest()); return no ? refused(no) : ''; },
   goTo: target => { choose(target); go(target); },
   tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
 const WORK = ['move', 'guide', 'pictures'];
 const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app, () => {
-  const now = mount(), away = now.at && refusal(now.at, site(), new Date(), saved.lowest);
+  const now = mount(), away = now.at && refusal(now.at, site(), new Date(), lowest());
   return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
-    : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';
+    : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away && !indigo.guarded() ? text.move[away.why] || text.where : '';
 });
 const axle = polar(app, hand);
 const kit = setups(app, gear), night = best(app, kit);
@@ -290,6 +313,13 @@ function drawNow() {
   const alarm = alarmWords(now);
   $('alarm').hidden = !alarm;
   put($('alarm'), alarm, s => s);
+
+  // Who commands, on every page: only one phone does.
+  const other = m().value('COMMAND', 'OTHER', KEEPER), alone = indigo.live && now.connected && !indigo.guarded();
+  $('other').hidden = !(indigo.live && (other || alone));
+  put($('other').firstChild, other ? text.keeper.other : text.keeper.none, s => s);
+  put($('other').lastChild, text.keeper.take, s => s);
+  $('other').lastChild.hidden = !other;
 
   const { over, title, left, lines = [], acts = [] } = card(now);
   put($('words'), [over, title, left, lines, note], () => [over && h('p', {}, over), h('h1', {}, title), left && h('div', {}, h('b', { className: 'big' }, left), ' ' + text.left),
@@ -320,8 +350,11 @@ function alarmWords(now) {
   if (indigo.stopping !== null && !indigo.live) return text.alarm.stopWaiting;
   if (indigo.stopping !== null && performance.now() - indigo.stopping > 500) return text.alarm.stopSent;
   if (stopFailed && (now.moving || now.tracking)) return text.alarm.stopFailed;
-  const low = now.known && now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), saved.lowest);
-  if (low && low - Date.now() < WARNING * 60000) return text.alarm.low(low, saved.lowest);
+  const low = now.known && now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), lowest());
+  if (low && low - Date.now() < WARNING * 60000) return text.alarm.low(low, lowest(), indigo.guarded());
+  const halted = m().value('STOPPED', 'NO', KEEPER);
+  if (halted && !now.moving) return text.keeper.stopped(JSON.parse(halted));
+  if (indigo.refusal && indigo.refusal.why !== 'other') return refused(indigo.refusal);  // of an order that nobody waits for. Who commands is said below
   if (photos.now().failed) return text.pictures.alarm;
   if (guide.now().gone) return text.guide.gone;
   if (guide.now().broke && photos.now().running) return text.guide.stopped;
@@ -371,11 +404,11 @@ function card(now) {
   const short = now.known && !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
     && text.stoppedShort(distance(now.at, now.goal));
   if (chosen) {
-    const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), no = refusal(chosen, site(), new Date(), saved.lowest);
+    const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now);
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
-      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : no ? text.refused[no.why](no) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
-      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? [] : now.parked ? leave() : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
+      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : bar ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), padWords(now)],
+      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : bar ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known && indigo.guarded() ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
     };
   }
@@ -397,8 +430,8 @@ const daylight = () => horizon(sun(new Date()), site(), new Date()).altitude > 0
 
 // "Lo segue. Sotto i 15° alle 23:40."
 function follows(now) {
-  const low = sinks(now.at, site(), new Date(), saved.lowest);
-  return [text.onText, low && text.sinks(low, saved.lowest)].filter(Boolean).join(' ');
+  const low = sinks(now.at, site(), new Date(), lowest());
+  return [text.onText, low && text.sinks(low, lowest())].filter(Boolean).join(' ');
 }
 
 function heightWords(at) {
@@ -471,7 +504,7 @@ function open(name) {
 function drawPage() {
   $('page').hidden = !page;
   const home = page ? $('page') : $('low');  // an alarm is seen on every page
-  if ($('alarm').parentNode !== home) page ? home.append($('alarm')) : home.prepend($('alarm'));
+  if ($('alarm').parentNode !== home) page ? home.append($('alarm'), $('other')) : home.prepend($('alarm'), $('other'));
   put($('search'), page === 'search' ? text.close : text.search, s => s);
   put($('menu'), page && page !== 'search' ? text.close : text.menu, s => s);
   if (!page) return;
@@ -487,7 +520,7 @@ let catalogue = [];
 
 function find(words) {
   const all = [...planets, ...catalogue];
-  if (!words) return all.filter(o => o.famous && !refusal(o, site(), new Date(), saved.lowest)).slice(0, 40);  // brightest first already
+  if (!words) return all.filter(o => o.famous && !refusal(o, site(), new Date(), lowest())).slice(0, 40);  // brightest first already
   const score = o => Math.min(...o.names.map(n => plain(n) === words ? 0 : plain(n).startsWith(words) ? 1 : n.split(/[\s'’]/).some(w => plain(w).startsWith(words)) ? 2 : 3));
   return all.map(o => [score(o), o]).filter(([s]) => s < 3).sort((a, b) => a[0] - b[0]).slice(0, 40).map(([, o]) => o);
 }
@@ -530,7 +563,7 @@ const pages = {
         h('div', { className: typed ? 'typed' : 'typed empty' }, typed || text.hint),
         !typed && h('div', { className: 'fields first' }, button(text.best.open, () => open('best'), 'main')), !typed && h('h2', {}, text.now),
         h('div', { className: 'list' }, ...found.map(o => {
-          const no = refusal(o, site(), new Date(), saved.lowest);
+          const no = refusal(o, site(), new Date(), lowest());
           return h('button', { className: no ? 'no' : '', onclick: () => choose(o) }, h('span', {}, title(o), h('small', {}, about(o))), h('span', { className: 'up' }, text.short(height(o).altitude)));
         }), !found.length && h('h2', {}, site() ? text.nothing : text.refused.site())),
         keys([...QWERTY, ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; draw(); }),
@@ -577,16 +610,16 @@ const pages = {
       const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
-      const lowest = by => () => save({ lowest: Math.min(60, Math.max(0, saved.lowest + by)) });
+      const lower = by => () => setLowest(Math.min(60, Math.max(0, lowest() + by)));
       return h('div', { className: 'rows' },
-        connected && known && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
+        connected && known && (parked || indigo.guarded()) && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         h('section', {}, h('div', {}, button(text.best.open, () => open('best')), button(text.gear.open, () => open('gear')))),
         row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
           ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),
         row(text.site, here ? text.siteIs(here) : text.siteNone, button(text.gps, () => { open(null); askGps(); }), button(text.type, () => open('site'))),
-        row(text.lowest, `${text.number(saved.lowest)}°`, button('−', lowest(-5)), button('+', lowest(5))),
+        row(text.lowest, `${text.number(lowest())}°`, button('−', lower(-5)), button('+', lower(5))),
         row(text.clock, text.clockIs(clock)),
         took && row(text.lastStop, text.took(took)),
         hand.last() && row(text.move.last, text.move.ended(hand.last())),
@@ -627,6 +660,7 @@ async function readClock(again) {
 
 $('search').onclick = () => open('search');
 $('menu').onclick = () => open(page && page !== 'search' ? null : 'menu');
+$('other').lastChild.onclick = () => indigo.change('COMMAND', { TAKE: true }, KEEPER);
 $('center').append(text.center);
 $('center').onclick = () => sky({ follow: true });
 
@@ -642,7 +676,7 @@ setInterval(draw, 1000);
 draw();
 
 // INDIGO lost the site (a new installation): give it the one that this phone remembers.
-indigo.until(() => true, 60).then(live => { if (live && !site() && saved.site) setSite(saved.site); });
+indigo.until(() => true, 60).then(live => { if (live && !site() && saved.site && !m().value('COMMAND', 'OTHER', KEEPER)) setSite(saved.site); });
 
 const json = path => fetch(path).then(answer => answer.json());
 Promise.all([json('sky/catalog.json'), json('objects.json')]).then(([list, known]) => {

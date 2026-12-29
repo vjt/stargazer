@@ -7,13 +7,12 @@
 //   PHONE    ID                    only an order: the name of a phone, so it is the same one after it has slept
 //   REFUSED  NO, ORDER             why the last order of this phone did not go on: the words of refusal(), or one of these:
 //                                  other, stopped, moves, blind, unknown
-//   STOPPED  NO                    why the keeper has stopped the mount, until something is allowed to move again
-import { BRAKE, GUIDER, IMAGER, MOUNT, Mirror, order } from '../app/indigo.js';
+//   STOPPED  NO                    why the keeper has stopped the mount, until something is allowed to move again: the words of refusal(),
+//                                  or unwatched (the brake has done it, nobody was here), and `what`: go, park, hand, follow
+import { BRAKE, GUIDER, IMAGER, KEEPER, MOUNT, Mirror, order } from '../app/indigo.js';
 import { mount, site } from '../app/mount.js';
 import { refusal, way } from '../app/guard.js';
 import { Watch } from './watch.js';
-
-export const KEEPER = 'Keeper';
 
 // The orders that the app gives. null: whatever item.
 const LISTS = { FILTER_CCD_LIST: null, FILTER_RELATED_AGENT_LIST: null }, ABORT = { AGENT_ABORT_PROCESS: null };
@@ -24,7 +23,7 @@ const ORDERS = {
   [GUIDER]: { ...LISTS, ...ABORT, ...VIEW, FILTER_GUIDER_LIST: null, CCD_LENS: null, AGENT_GUIDER_SETTINGS: null, AGENT_PROCESS_FEATURES: null, AGENT_GUIDER_STARS: null, AGENT_GUIDER_SELECTION: null,
     AGENT_GUIDER_DITHERING_STRATEGY: null, AGENT_START_PROCESS: null },
   [IMAGER]: { ...LISTS, ...ABORT, ...VIEW, CCD_LENS: null, CCD_UPLOAD_MODE: null, DSLR_DELETE_IMAGE: null, DSLR_CAPTURE_DESTINATION: null, CCD_MODE: null, CCD_LOCAL_MODE: null, AGENT_PROCESS_FEATURES: null,
-    AGENT_IMAGER_BATCH: null, AGENT_IMAGER_BREAKPOINT: null, AGENT_START_PROCESS: ['EXPOSURE'] },
+    AGENT_IMAGER_BATCH: null, AGENT_IMAGER_BREAKPOINT: null, CCD_FRAME_TYPE: null, DSLR_ISO: null, DSLR_SHUTTER: null, CCD_GAIN: null, AGENT_START_PROCESS: ['EXPOSURE'] },
   [BRAKE]: { STOP: null, BRAKE: null, KNOWS: null },
   [KEEPER]: { LIMITS: ['LOWEST'], COMMAND: ['TAKE'], PHONE: ['ID'] },
 };
@@ -119,6 +118,7 @@ export class Keeper {
 
     const { MINE, OTHER } = this.command(client);
     if (OTHER) return no({ why: 'other' });
+    if (name === 'BRAKE' && items.STOPS >= 0) client.knows = items.STOPS;
     // He gave it before he knew of the last STOP, or before somebody else did.
     if (client.knows !== undefined && this.live && client.knows !== this.#stops()) return no({ why: 'stopped' });
     const answer = this.#let_go(client, device, name, items, on, up);
@@ -160,7 +160,8 @@ export class Keeper {
       client.target = { ra: items.RA, dec: items.DEC };
       return {};
     }
-    if (name !== 'AGENT_START_PROCESS') return { up: [up] };
+    // What the hand moves away from there takes the word back, and so does what follows; a finger that is still down gives no such order.
+    if (name !== 'AGENT_START_PROCESS') return { up: [up], ...(this.#stopped && /^MOUNT_(MOTION|TRACKING)/.test(name) && this.#still('')) };
 
     if (!this.live) return { why: 'blind' };
     const now = mount(this.mirror), here = site(this.mirror), date = this.#date(), { target } = client;
@@ -198,7 +199,12 @@ export class Keeper {
   heard(message) {
     this.mirror.apply(message);
     const [, body] = Object.entries(message)[0];
-    if (body?.device === 'Server') this.live = true;  // asked for after all the rest
+    if (body?.device === 'Server' && !this.live) {  // asked for after all the rest
+      this.live = true;
+      // What the brake has done while we were not here.
+      const no = { unwatched: { why: 'unwatched' }, sinks: { why: 'low', what: 'follow', lowest: this.lowest } }[this.mirror.value('STOP', 'WHY', BRAKE)], { connected, moving, tracking, parked } = mount(this.mirror);
+      if (no && connected && !moving && !tracking && !parked) return this.#still(JSON.stringify(no));
+    }
     if (body?.device === BRAKE && this.#let && this.#let.stops !== this.#stops()) this.#let = null;
     if (CHOICES[body?.device]?.includes(body.name)) return { up: this.#load(body.device, body.name) };
     // INDIGO says a place only when it has changed: of a mount that follows a star it tells, at each look, only the sidereal time.
@@ -215,7 +221,8 @@ export class Keeper {
     const no = this.#watch.look({ ...now, target: goes ? this.#let?.target : null }, here, date, this.lowest);
     if (no) {
       this.#let = null;
-      const told = this.#stopped ? {} : this.#still(JSON.stringify(no));  // the first reason is the true one
+      const what = goes ? this.mirror.value('AGENT_START_PROCESS', 'PARK') ? 'park' : 'go' : now.moving ? 'hand' : 'follow';
+      const told = this.#stopped ? {} : this.#still(JSON.stringify({ ...no, what }));  // the first reason is the true one
       return { up: [order(BRAKE, 'STOP', { ID: '', WHY: no.why })], ...told };
     }
     const STOPS = this.#stops() ?? -1;

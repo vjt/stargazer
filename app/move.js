@@ -3,7 +3,7 @@
 // ends the movement when we do not say, again and again, that the finger is still there. Without it only the two slow speeds are here.
 // A game controller that is paired with the phone moves it too, whatever page is open: its cross as the arrows, its left stick faster
 // the further it leans, also askew. Its B, a circle on some, is STOP; its A, a cross on some, says that the star is in the middle.
-import { BRAKE, MOUNT, order } from './indigo.js';
+import { BRAKE, KEEPER, MOUNT, order } from './indigo.js';
 import { awake, button, h, put } from './parts.js';
 import { text } from './text.js';
 
@@ -29,7 +29,7 @@ export function moving(app, no) {
   let began = 0, last = null;               // the last movement: { by, why, seconds }, who ended it and how long it was. The menu shows it
   let alone = false;                        // it turns for the page of the pole: no finger holds it, so none that goes up ends it
 
-  const brake = seconds => indigo.tell(order(BRAKE, 'BRAKE', { SECONDS: seconds }));
+  const brake = seconds => indigo.tell(order(BRAKE, 'BRAKE', { SECONDS: seconds, STOPS: indigo.stops() ?? -1 }));
 
   // `by`: who ends it, when it wants nothing.
   function move(want, at = speed(), own = false, by = 'pad') {
@@ -128,6 +128,7 @@ export function moving(app, no) {
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
       if (!indigo.live || no()) return release(indigo.live ? 'no' : 'line');
+      if (indigo.mirror.value('COMMAND', 'OTHER', KEEPER)) { if (Object.keys(held).length) drop('other'); return; }
       for (const [name, item] of Object.entries(held)) {
         if (indigo.mirror.value(name, item)) taken.add(name);
         else if (taken.has(name)) return drop('mount');

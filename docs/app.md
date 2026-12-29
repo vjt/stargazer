@@ -6,7 +6,8 @@
 |---|---|
 | `main.js` | the page: STOP first, then the orders, then what is drawn |
 | `indigo.js` | the mirror of INDIGO's properties, and a connection that comes back by itself |
-| `guard.js` | the refusals (horizon, Sun), the hour at which something sinks, and the sums they need. No page in it: a server can run it as it is |
+| `guard.js` | the refusals (horizon, Sun, the way there), the hour at which something sinks, and the sums they need. No page in it: the keeper runs it as it is ([keeper.md](keeper.md)) |
+| `mount.js` | what the mirror says of the mount. The keeper reads it too |
 | `guide.js` | the guiding: its page, its graph, its orders |
 | `pictures.js` | the pictures: their page, their orders |
 | `devices.js` | which cameras, what moves the mount for the guider, the focal lengths |
@@ -25,11 +26,11 @@
 | `sky/` | not in git: `./stargazer sky` builds it from `docker/sky` |
 
 **STOP.** The handler is wired before anything else and sends from the finger's own `touchstart`, on every connection that is open. Not `pointerdown`: while another finger
-scrolls a page the browser gives none for a second one, and STOP did nothing (found by `app_stop.py --work`, in Chromium). INDIGO always answers `AGENT_ABORT_PROCESS`; without an answer in one second the app opens a new connection and sends it again. Without a line it says so, and STOP leaves as soon as the
+scrolls a page the browser gives none for a second one, and STOP did nothing (found by `app_stop.py --work`, in Chromium). It leaves twice, under one name: to the brake inside INDIGO, by way of the keeper, and as `POST /stop` past it ([keeper.md](keeper.md)). Without an answer in one second the app opens a new connection and sends it again, on both ways. Without a line it says so, and STOP leaves as soon as the
 line is back. After it everything stands still: with the abort goes `MOUNT_TRACKING` off, or a mount that is stopped goes on after the stars (measured: the abort alone
-leaves it on). Four messages, in this order: abort of the mount, following off, abort of the guider, abort of the pictures. **It ends the running picture too**: the mount no
+leaves it on). The brake gives four orders, one after the other: abort of the mount, following off, abort of the guider, abort of the pictures. An INDIGO without the brake gets the same four from the page. **It ends the running picture too**: the mount no
 longer follows, so the stars of that picture are lines from here on, and a camera that goes on for ten minutes says that something is still happening. The pictures that are done
-stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again, with an order of its own before the goto: a StarGO goes back to what it did before (docs/findings.md). The abort alone is for the orders that end another one first (`free()`).
+stay on the server. What still moves, follows or guides after five seconds is an alarm. "Vai" starts the following again, with an order of its own before the goto, which the keeper sends with it: a StarGO goes back to what it did before (docs/findings.md). The abort alone is for the orders that end another one first (`free()`).
 STOP never asks. "Basta guidare" and "Basta foto" end one thing only, are on their own pages, and look like any other button.
 It is an outline when nothing moves and full when something moves, or when nobody knows. The menu says how long the last one took, on that phone.
 
@@ -53,7 +54,7 @@ An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first
 **By hand.** An arrow moves the telescope as long as a finger is on it. The finger that goes up, another page, a phone that is put away: each of them ends it, and if the mount does not say within a second that it stands
 still, the page sends the STOP of the movement. The end that the page cannot give, when the phone goes away, comes from a brake beside INDIGO (`drivers/aux_brake`): the page tells it every 0.2 s that the finger is still there, and 0.8 s after
 the last time it releases both axes. On the simulators, with the line cut under a finger, the movement ended after 0.6 to 0.7 s; before it was 6 to 7. Without the brake the app offers only the two slow speeds. The arrows are off when the telescope is
-parked, guides, takes pictures or goes somewhere, and when it is too low or too near the Sun, also with a finger on them. `app_walk.py hand` tries all of it.
+parked, guides, takes pictures or goes somewhere. Too low, or too near the Sun, the keeper lets them lead away from there and no deeper; without the keeper they are off there, also with a finger on them. `app_walk.py hand` tries all of it.
 
 A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) does the same on every page, with the same limits. The cross presses the arrows, the shoulders change the speed; the left stick moves eight ways, faster
 the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. The first button (A, or the cross) says "it is in the middle" (below). A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
@@ -152,7 +153,7 @@ why, nor whether each single picture is sharp. To know that for every picture so
 
 **What is lost when he moves.** "Vai" and "Parcheggia" during a series say at which picture it is and ask once. Guiding alone does not ask: it costs nothing to start it again.
 
-**What sinks.** What it follows goes down to the lowest height in the end. The card says at what hour, and in the last fifteen minutes there is an alarm, on every page.
+**What sinks.** What it follows goes down to the lowest height in the end, and there the keeper stops it, also when the phone sleeps. The card says at what hour, and in the last fifteen minutes there is an alarm, on every page.
 It says "fermalo tu", because the page cannot: a phone that sleeps sends nothing. The way of a slew past the Sun is not judged: it depends on the mount (which axis is faster, which side of the pier),
 and a line on the sky would be a guess. By day the card says to keep the cap on until the telescope has arrived.
 
@@ -191,8 +192,11 @@ every phone finds the same. The phone keeps a copy, for a telescope that is new.
 **The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.
 
-**The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
-not the way to it, and not where it will be in two hours.
+**The refusals.** Below the lowest height that he set (15 degrees at the start; one for all phones), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses, and the way to it, not where it will be in two hours.
+The page says it before he presses, the keeper judges it again when he does. When only the way is wrong the card names a famous object that he can go to first, and from which the goal can be reached: a button that chooses it, and moves nothing.
+A mount that the keeper stopped says why, in the line of the alarms, until something may move again. After a parking that ended half way it says that the telescope stands in between, and what to do: a lower lowest height and the parking again, or the arrows.
+
+**Two phones.** One commands. The other one reads "Comanda un altro telefono", sees everything, has STOP, and may take over ("Comanda tu"). Without the keeper a line on every page says so: the arrows and STOP work, "Vai" and the parking are not there.
 
 **Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no
 name, because something else than this page chose it, is called by its coordinates.

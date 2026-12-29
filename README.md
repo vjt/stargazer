@@ -4,9 +4,11 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
-**It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: only our page refuses that.
+**It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: a program of ours beside it, the keeper, refuses that, for every client.
 
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
+- [docs/keeper.md](docs/keeper.md): what refuses dangerous orders, stops the mount and remembers; what happens when it dies
+- [docs/book.md](docs/book.md): the book of the night, a line for each picture
 - [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
 - [docs/protocol.md](docs/protocol.md): the messages that our app needs
 - [darkroom](darkroom): another program, for a computer at home: it turns the raw pictures of a night into finished ones
@@ -20,7 +22,7 @@ The app speaks Italian.
 ./stargazer sky      # builds the sky of the app again, after a change in docker/sky
 ```
 
-`start` builds the image the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256), starts two containers and waits until
+`start` builds the image the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256), starts three containers and waits until
 <http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
 (`docker volume rm stargazer_indigo-home` to forget them).
 
@@ -43,7 +45,7 @@ scp dist/stargazer_*_armhf.deb root@the-telescope:
 apt install ./stargazer_*_armhf.deb                   # there; the same command for a new version, and for an old one
 ```
 
-One package for a machine that does only this: the app, the few files of INDIGO that it uses, nginx as the only door. INDIGO runs as the user `stargazer`, talks only to its own machine,
+One package for a machine that does only this: the app, the keeper, the few files of INDIGO that it uses, nginx as the only door. The keeper needs Debian's own `nodejs` and `node-ws`: 23 MB to download, 102 MB of disk (arm64). INDIGO runs as the user `stargazer`, talks only to its own machine,
 and sees only its USB devices. The same commit makes the same bytes.
 
 Two things it does to the whole machine. A connection that gets no answer for some 7 seconds is given up, not after Linux's 15 minutes: a phone that goes out of reach may have had a finger on an arrow. And a clock that no time server
@@ -55,7 +57,7 @@ has set yet takes the time of the phone.
 | `/etc/stargazer/name` | optional, one line: one more name for the telescope, `telescope.example.org`, in its certificate and in the DNS of its own network. Elsewhere it is up to your DNS |
 | `/etc/stargazer/web/` | `fullchain.pem` and `privkey.pem`: a certificate of yours for that name. Without them the machine makes its own, see below. `*.conf`: more lines for nginx's `server` |
 | `/etc/stargazer/wifi.conf` | names and keys of the two networks, for the user root only; copy `/usr/share/stargazer/wifi.conf.example`. The machine joins the home network when it is there and makes its own when it is not. Without this file the WiFi is not touched. It counts from the next start. A WiFi stick in a USB port is used instead of the radio of the board, also when it is plugged in later; without it the radio of the board starts at once |
-| `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures and the guiding logs. Removing the package leaves them |
+| `/var/lib/stargazer` | INDIGO's settings; in `indigo_image_cache` the pictures, the guiding logs and the book of the night; in `keeper` what the keeper remembers. Removing the package leaves them |
 
 **The address is always `https://10.42.0.1/app/`**: on the machine's own network, where a name would need a DNS that a phone may not ask, and at home, with one route on the router: `10.42.0.1/32` by way of the address
 that the machine has there. In a VPN towards home put `10.42.0.0/16`, not the single address, or the phone goes home for it while it stands next to the telescope. Without the route, at home it is
@@ -82,9 +84,10 @@ A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/
 | Container | What | Network |
 |---|---|---|
 | `indigo` | INDIGO: server, simulators, agents | only the internal one: no internet, no home network, not even this host |
+| `keeper` | judges every order, watches the mount, writes the book of the night | the internal one |
 | `gate` | nginx, the only door; serves `app/`, read-only | the internal one, and `127.0.0.1:17624` |
 
-Both: no capabilities, no new privileges, not root, read-only root, together at most 1 GB of memory and 2 CPUs.
+All: no capabilities, no new privileges, not root, read-only root, together at most 1 GB of memory and 2 CPUs.
 
 ## To put another nginx in front
 
@@ -113,6 +116,8 @@ do not hold the arrows of INDIGO's page on a real mount that way.
 
 Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run again at any time, one at a time. `INDIGO_URL` and `NETWORK` point them elsewhere.
 
+`app_*.py`, `keeper.py`, `brake.py` and `setup.py` run against all of it. The others find out what INDIGO does by itself, also where the keeper would not let it go: they want it alone, `docker compose -f compose.yaml -f compose.bare.yaml up -d`.
+
 | Script | What it proves |
 |---|---|
 | `scripts/setup.py` | connects the simulators, sets the site |
@@ -138,6 +143,9 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/pages.py` | pictures of INDIGO's own pages at 390 by 844 |
 | `scripts/pages_live.py` | the same for guider and imager while they work |
 | `scripts/fingers.py` | taps on INDIGO's own pages, and what the mount does |
+| `scripts/keeper.py` | the keeper: dangerous orders, the keeper killed or hung in the middle of a slew, two phones, a phone that vanishes, INDIGO started again |
+| `scripts/brake.py` | the brake alone: what nobody watches stops, and a STOP that comes twice |
+| `scripts/clock.py` | the clock of the machine jumps by hours while the mount follows (with `compose.clock.yaml`) |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
@@ -148,7 +156,7 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 
 The last ten need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
-`node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the Moon, the dark and the fields against JPL's Horizons,
+`node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the keeper's judgement of every order that the app gives, the Moon, the dark and the fields against JPL's Horizons,
 the past of the graph against a log of INDIGO, the movement of the stars on pictures made there, and the rule of the dithering against all other ways to share the same time.
 `tests/record.py` records the frames again.
 

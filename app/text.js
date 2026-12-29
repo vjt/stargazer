@@ -69,10 +69,28 @@ export const text = {
   refused: {
     target: () => 'Non so dov’è: non ci vado.',
     site: () => 'Prima dimmi dove sei.',
-    sun: ({ distance }) => distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
-    low: ({ altitude, lowest }) => altitude < 0
+    sun: ({ distance, way }) => way ? `Per strada passerebbe a ${degrees(distance)} dal Sole.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
+    low: ({ altitude, lowest, way }) => way ? `Per strada scenderebbe a ${degrees(altitude)}, il minimo è ${number(lowest)}°.` : altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${degrees(altitude)}, il minimo è ${number(lowest)}°.`,
+    // a way that is refused has another one
+    via: name => `Prima vai su ${name}: da lì si può.`, noVia: 'Prima portalo più in alto.',
+    lost: () => 'Non sa dove guarda: da solo non va da nessuna parte.',
+    mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
+    other: () => 'Non è partito: comanda un altro telefono.', stopped: () => 'Non è partito: nel frattempo qualcuno ha premuto STOP.',
+    unknown: () => 'Il telescopio non accetta questo ordine.',
+  },
+
+  // the program on the telescope that looks where it goes
+  keeper: {
+    other: 'Comanda un altro telefono', take: 'Comanda tu',
+    none: 'Sul telescopio manca chi sorveglia: da solo non va da nessuna parte. Le frecce e STOP ci sono.',
+    // why it stands still, though nobody has stopped it
+    stopped: ({ why, what, lowest }) => why === 'unwatched' ? 'Si è fermato: per un momento nessuno lo sorvegliava.'
+      : what === 'park' ? why === 'low' ? `Fermo a metà strada: verso il parcheggio scende sotto i ${number(lowest)}°. Abbassa l’altezza minima, in «Altro», e parcheggialo di nuovo. O portalo tu, con le frecce.`
+        : 'Fermo a metà strada: verso il parcheggio passa troppo vicino al Sole. Portalo tu, con le frecce, girando largo.'
+      : why === 'low' ? what === 'follow' ? `È sceso a ${number(lowest)}°, il minimo: non segue più.` : `Si è fermato: stava per scendere sotto i ${number(lowest)}°.`
+      : 'Si è fermato: era troppo vicino al Sole.',
   },
 
   // what is worth looking at tonight
@@ -211,7 +229,7 @@ export const text = {
     ended: ({ by, why, seconds }) => `${number(seconds, 1)} s. ` + ({
       pad: 'Finito perché il pad dice che hai lasciato.', finger: 'Finito perché hai alzato il dito.', STOP: 'Finito con lo STOP.', done: 'Finito da sé, al suo posto.',
       blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
-      line: 'Finito perché è mancato il contatto col telescopio.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
+      line: 'Finito perché è mancato il contatto col telescopio.', other: 'Finito perché ora comanda un altro telefono.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
     parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso',
@@ -294,7 +312,7 @@ export const text = {
     stopSent: 'STOP senza risposta: lo ripeto.',
     stopWaiting: 'STOP parte appena torna il contatto.',
     stopFailed: 'Si muove ancora dopo lo STOP: togli corrente.',
-    low: (date, lowest) => date > new Date() ? `Alle ${hour(date)} scende sotto i ${number(lowest)}°. Non si ferma da solo: fermalo tu.`
+    low: (date, lowest, alone) => alone ? `Alle ${hour(date)} arriva a ${number(lowest)}°, e si ferma da solo.` : date > new Date() ? `Alle ${hour(date)} scende sotto i ${number(lowest)}°. Non si ferma da solo: fermalo tu.`
       : `È sotto i ${number(lowest)}° e non si ferma da solo: fermalo tu.`,
     clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
   },

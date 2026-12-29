@@ -27,7 +27,7 @@ from PIL import Image
 
 from app_browser import NETWORK, SITE as ORIGIN, URL, Phone
 from indigo import Indigo
-from mount import M, STARS, goto
+from mount import M, far
 from setup import SITE, setup
 
 
@@ -160,7 +160,7 @@ async def way(i, b):
 async def park(i, b):
     def orders():
         sent = [json.loads(p["response"]["payloadData"]) for kind, p in b.wire if kind == "webSocketFrameSent"]
-        return [(o["name"], {x["name"]: x["value"] for x in o["items"]}) for message in sent for kind, o in message.items() if kind != "getProperties"]
+        return [(o["name"], {x["name"]: x["value"] for x in o["items"]}) for message in sent for kind, o in message.items() if kind != "getProperties" and o["name"] != "KNOWS"]
 
     async def buttons():
         return await b.js("[...document.querySelectorAll('#acts button')].map(e => e.innerText)")
@@ -276,9 +276,7 @@ def line(on):
 
 
 async def travel(i, b):
-    """A slew that lasts: back to the pole, then to Capella, or away from it."""
-    far = STARS["Capella"][1] if abs(i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") - STARS["Capella"][1]) > 40 else -40.0
-    await goto(i, STARS["Capella"][0], far)
+    await far(i)
     await i.until(lambda: i.state(M, "AGENT_START_PROCESS") == "Busy", 5, "the slew")
 
 

@@ -21,7 +21,7 @@ import statistics
 
 from app_browser import Phone
 from indigo import Indigo
-from mount import M, STARS, goto, slew_to
+from mount import M, far, slew_to
 from setup import setup
 
 G, I = "Guider Agent", "Imager Agent"
@@ -29,7 +29,7 @@ G, I = "Guider Agent", "Imager Agent"
 # Added to the page by this test: a mark in the browser's own trace when send() is done.
 MARK = """(() => {
   const send = WebSocket.prototype.send;
-  WebSocket.prototype.send = function (text) { send.call(this, text); if (text.includes('AGENT_ABORT') && text.includes('Mount Agent')) performance.mark('STOP ' + event.type + ' ' + event.isTrusted); };
+  WebSocket.prototype.send = function (text) { send.call(this, text); if (text.includes('"STOP"')) performance.mark('STOP ' + event.type + ' ' + event.isTrusted); };
   window.long = [];
   new PerformanceObserver(list => window.long.push(...list.getEntries().map(e => [Math.round(e.duration), Math.round(e.startTime / 1000)]))).observe({ type: 'longtask' });
 })()"""
@@ -85,7 +85,7 @@ async def main():
             if args.work:
                 await work(i)
             else:
-                await goto(i, STARS["Capella"][0], -50.0 if i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") > 15 else 80.0)
+                await far(i)
             await i.until(lambda: all(i.state(a, "AGENT_START_PROCESS") == "Busy" for a in busy), 5, "the start")
             if args.work:
                 await i.until(lambda: (G not in busy or i.get(G, "AGENT_GUIDER_STATS", "FRAME") > 4) and i.get(I, "AGENT_IMAGER_STATS", "FRAME") > 1, 20, "a few pictures")
@@ -116,7 +116,7 @@ async def main():
         await asyncio.wait_for(b.traced.wait(), 15)
         marks = sorted((e["ts"], e["name"]) for e in b.trace if e["name"].startswith("STOP "))
         assert len(marks) == args.times and all(name == "STOP touchstart true" for _, name in marks), marks
-        frames = sorted(p["timestamp"] * 1e6 for m, p in b.wire if m == "webSocketFrameSent" and all(x in p["response"]["payloadData"] for x in ("AGENT_ABORT", M)))
+        frames = sorted(p["timestamp"] * 1e6 for m, p in b.wire if m == "webSocketFrameSent" and '"STOP"' in p["response"]["payloadData"])
         handed = [max(e["ts"] for e in b.trace if e["name"] == "InputRouterImpl::FilterAndSendWebInputEvent" and e["args"]["type"] == "TouchStart" and e["ts"] < t) for t, _ in marks]
         born = [max(e["ts"] for e in b.trace if e["name"] == "InputLatency::TouchStart" and e["ph"] == "b" and e["ts"] < t) for t, _ in marks]
         row("sent", [(t - h) / 1000 for (t, _), h in zip(marks, handed)])
