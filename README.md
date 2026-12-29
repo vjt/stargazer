@@ -148,7 +148,7 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 The last ten need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
 `node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the Moon, the dark and the fields against JPL's Horizons,
-the past of the graph against a log of INDIGO, and the movement of the stars on pictures made there.
+the past of the graph against a log of INDIGO, the movement of the stars on pictures made there, and the rule of the dithering against all other ways to share the same time.
 `tests/record.py` records the frames again.
 
 ## Licence

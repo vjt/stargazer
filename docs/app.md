@@ -94,11 +94,40 @@ says how it goes. What is on it and where it comes from:
 
 **Pictures.** INDIGO takes the whole series and keeps it (`CCD_UPLOAD_MODE` `LOCAL`): the phone can be off. The names are `M13_2026-12-27_001`: object, date of the evening, number. The hour of the end
 counts the time that a camera needs besides the exposure, measured between the pictures that this phone has seen; before that it counts exposures only.
-Dithering is switched off at each start: INDIGO has it on, and it moves the stars on purpose between the pictures.
 With a Canon each picture has two copies, one on its card and one on the machine; without a card the page says that there is only one.
 
 A series that breaks off by itself is an alarm on every page (`Batch failed`, or the camera gone), and the card says how the last series of that object ended, also after the phone was away:
 INDIGO's own state looks "Ok" again after the next goto, so the app counts the files instead.
+
+**Dithering.** Between two pictures the stars are moved a little, on purpose. What the sensor does wrong (dead points, stripes) stays in its place, so when the pictures are added up it is spread out. INDIGO does it with its
+guider, and the series waits until the star stands still again. It costs time, so the page does it by itself only when the series is long, says how often and what it costs, and "Sposta le stelle" turns it on or off for that series:
+another number of pictures or of seconds, and the rule counts again. The rule is in `dither.js`.
+
+- *What it is worth.* Call the noise of one picture 1, and what the sensor does wrong in all of them alike *p*. In the sum of N pictures the noise goes down with N, the wrong of the sensor only with the number of places on which the
+  stars were: 1/N + *p*² / places, squared. A picture takes *e* seconds, a dither costs *c*, and this time is taken from the pictures. The least is left with a dither every √(*c*/*e*) / *p* pictures.
+- *What is long.* Against no dithering at all this is a gain when the series has more than twice as many pictures as that. So "long" is not a number of minutes: it is where the time that is spent comes back. With *c* = 15 seconds:
+
+| Series | Rule | Costs | Noise without it, against with it |
+|---|---|---|---|
+| 9 of 3 s | off (from 45 on) | | |
+| 20 of 60 s | every 5 | 45 s, 4% | 1.05 |
+| 60 of 60 s | every 5 | 3 minutes, 5% | 1.21 |
+| 120 of 60 s | every 5 | 6 minutes, 5% | 1.41 |
+| 24 of 5 minutes | every 2 | 3 minutes, 2% | 1.09 |
+| 200 of 10 s | every 12 | 4 minutes, 12% | 1.55 |
+
+- *The one guess in it is p = 0.1.* Nobody has measured it for any camera of ours. The rule does not depend much on it: if it is 0.05 or 0.3 in truth, a series of 20 to 120 pictures of 30 s to 5 minutes has at most 9% more noise than with the best rule for that.
+- *What one costs* is worked out from the guider's exposure and from how fast its pulses move the star. INDIGO can go on while the star is still on its way (`docs/protocol.md`, "Dithering"), so the page gives it the number of
+  pictures to wait: as many as the longest way needs, and five more. On the simulator, with slow pulses (0.44 points of the guide camera for each second), that is 19: one dither took 30 seconds on average with guide pictures of 1 s
+  and 60 with 2 s, and the page says 26 and 45. It says "almeno", because INDIGO sometimes waits for some more pictures. How long the way is depends only on the main camera and on the pulses: with 1.35 seconds of arc in each of its points and pulses of half the speed of
+  the sky it is 7 pictures, 15 seconds with 2 s each. That one is worked out, not measured.
+- *How far.* Up to three points of the main camera, because the colours around a dead point are mixed from it; the page turns them into points of the guide camera, which is what INDIGO wants. If it does not know both focal lengths
+  it takes them as equal. The place is chosen at random: INDIGO's own spiral stays within one point of the guide camera the first four times, which can be too little.
+- *Only while it guides.* Without a guider INDIGO goes on at once and nothing moves, so the app switches it off and says so, but only for a series that would have had it. If the star is lost each dither lasts until INDIGO gives up, twice the longest that it should need, and the pictures go on.
+- *A series that is ended while the stars move* leaves the guider at it for some time more (41 seconds, measured once). Another series that begins right then has its first pictures in that time, and they can be smeared.
+- "How far the stars moved" counts the dithers too, and says so.
+
+`app_evening.py between` tries it.
 
 **When a cable goes.** INDIGO's guider stays "Busy" without its camera for some 15 seconds and then gives up; the only words about it are lost on a phone that was away. So the app looks at the
 list of devices, which is `Alert` when INDIGO lost one, and at what the guider left behind: phase 8 with a good calibration means that it was guiding and broke off. While pictures go on
