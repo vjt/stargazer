@@ -280,6 +280,7 @@ class Work(unittest.TestCase):
         self.assertEqual(self.order("back"), (True, True))
         work.finish_all()
         self.assertEqual((self.lies(), self.rows()), (True, [("M 13", "done")]))  # at once, from what was kept
+        self.assertNotIn("out", json.loads(work.db().execute("SELECT told FROM pictures").fetchone()[0]))
         self.assertEqual((self.press(), self.lies()), ([{"light": 3, "dark": 3, "flat": 0}], True))
 
     def test_thrown_away_after_the_folder_moved(self):

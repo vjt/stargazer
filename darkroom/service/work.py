@@ -398,6 +398,7 @@ def finish(row, told, stretch):
                 put(f"{last}/{f}", f"{keep}/{f}")
         shutil.rmtree(last)
         told |= {"stretch": stretch, "folder": deliver(row, told)}
+        told.pop("out", None)  # it was thrown away once
         if books.state(db(), i, digest, "done", was, made=time.time(), told=json.dumps(told)):
             shutil.rmtree(w, ignore_errors=True)
     except Exception as e:
