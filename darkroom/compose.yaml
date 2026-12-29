@@ -25,8 +25,8 @@ services:
       DENOISE: "${DENOISE:-yes}"
     ports: ["${DARKROOM_PORT:-8017}:8080"]
     volumes:
-      - "${PICTURES:?the folder of the raw pictures}:/archive:ro"  # a raw file cannot be changed, by anything in there
-      - "${PICTURES}:/deliver"                                     # the same folder, only to put finished pictures into `processed`
+      - "${PICTURES:?the folder of the raw pictures}:/archive:ro"  # Siril and all that opens a raw file get it from here
+      - "${PICTURES}:/deliver"                                     # the same folder, writable: `deliver` in work.py alone uses it, for `processed`
       - state:/state
       - work:/work
       - catalogs:/catalogs
