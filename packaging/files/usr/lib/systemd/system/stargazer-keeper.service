@@ -1,0 +1,52 @@
+[Unit]
+Description=Judges every order for the telescope, and watches it while it moves
+After=stargazer-indigo.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/node /usr/share/stargazer/keeper/main.js
+Environment=HOST=127.0.0.1 PICTURES=/var/lib/stargazer/indigo_image_cache
+# Without it the telescope goes nowhere by itself. A dead one is there again at once, one that hangs after ten seconds: it says that it
+# lives through systemd-notify, a program of its own.
+Restart=always
+RestartSec=100ms
+WatchdogSec=10
+WatchdogSignal=SIGKILL
+NotifyAccess=all
+TimeoutStopSec=5
+
+# The lowest height and the chosen devices (keeper.json); the book of the night lies beside the pictures.
+User=stargazer
+StateDirectory=stargazer/keeper
+ReadWritePaths=-/var/lib/stargazer/indigo_image_cache
+
+# It has no password: only this machine may reach it (nginx does), and it may reach only this machine (INDIGO).
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+DevicePolicy=closed
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

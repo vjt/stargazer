@@ -21,6 +21,9 @@ command=$(sed -n 's/^ExecStart=//p' $unit | sed "s/\$DRIVERS/$DRIVERS $real/")
 install -d -o stargazer /var/lib/stargazer/indigo_image_cache /var/lib/stargazer
 cd /var/lib/stargazer
 HOME=/var/lib/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $command >/tmp/indigo.log 2>&1 &
+keeper=/usr/lib/systemd/system/stargazer-keeper.service
+install -d -o stargazer /var/lib/stargazer/keeper
+env $(sed -n 's/^Environment=//p' $keeper) STATE_DIRECTORY=/var/lib/stargazer/keeper setpriv --reuid stargazer --regid stargazer --clear-groups $(sed -n 's/^ExecStart=//p' $keeper) >/tmp/keeper.log 2>&1 &
 /usr/lib/stargazer/web-setup
 nginx -c /usr/share/stargazer/nginx.conf
 
@@ -39,6 +42,23 @@ echo "WebSocket from its own page: $(hello http://localhost)"
 echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
 hello http://example.org | grep -q ' 403 '
+
+# The keeper: is it there, does it stand between a phone and INDIGO, STOP past it, its book, and INDIGO alone when it is dead.
+code() { ask -o /dev/null -w '%{http_code}' "$@"; }
+cat > /tmp/said.mjs <<'JS'
+import { createRequire } from 'node:module';
+const { WebSocket } = createRequire(import.meta.url)('ws'), line = new WebSocket('ws://localhost/'), names = new Set();
+line.on('open', () => line.send(JSON.stringify({ getProperties: { version: 512, client: 'test' } })));
+line.on('message', data => { const [body] = Object.values(JSON.parse(data)); if (body?.device) names.add(body.device); });
+setTimeout(() => { console.log(['Keeper', 'Brake', 'Mount Agent'].filter(n => names.has(n)).join(' ')); process.exit(); }, 1500);
+JS
+mkdir -p /var/lib/stargazer/indigo_image_cache/book; echo path > /var/lib/stargazer/indigo_image_cache/book/2026-12-29.txt
+echo "keeper: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs); /stop $(ask -X POST -H 'X-Stop: test' http://localhost/stop -w ' %{http_code}'), another page $(code -X POST -H 'Origin: http://example.org' http://localhost/stop); /book/ $(code http://localhost/book/) $(ask http://localhost/book/2026-12-29.txt), written $(code -X PUT -d x http://localhost/book/2026-12-29.txt)"
+[ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)$(code -X POST -H 'Origin: http://example.org' http://localhost/stop)" = "204Keeper Brake Mount Agent200403" ]
+[ "$(ask http://localhost/book/2026-12-29.txt)$(code -X PUT -d x http://localhost/book/2026-12-29.txt)" = path403 ]
+pkill -f keeper/main.js; sleep 1
+echo "keeper dead: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs), /stop $(code -X POST http://localhost/stop)"
+[ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)" = "502Brake Mount Agent200" ]
 
 # The equipment: one file, written by nginx for our own page and for nobody else, and still there after the next start.
 gear() { ask -o /dev/null -w '%{http_code}' "$@" http://localhost/gear.json; }

@@ -46,6 +46,7 @@ async def watch(i, seconds, follow=None, stops=None):
 
 
 async def arrive(i, star):
+    await i.change(B, "KNOWS", {"STOPS": count(i)})
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await watch(i, 5, 0)
     await goto(i, *star)
@@ -69,6 +70,7 @@ async def unwatched(i, track, star, other):
 
 async def forsaken(i, track, star, other):
     """Whoever looked is gone in the middle of a goto: 3 s are left."""
+    await i.change(B, "KNOWS", {"STOPS": count(i)})
     await watch(i, 3)
     await goto(i, *other)
     await i.until(lambda: busy(i), 3, "the goto")
@@ -172,7 +174,32 @@ async def twins(i, track, star, other):
     assert not i.get(M, "MOUNT_MOTION_DEC", "SOUTH") and still(track, began) < 1
 
 
-CASES = [unwatched, forsaken, park, sinks, hand, twins]
+async def races(i, track, star, other):
+    """STOP some milliseconds after an order: INDIGO's agent says that it works before it has told the mount (its own abort comes too early then)."""
+    lost = []
+    for name, orders in (("goto", [("AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), other))), ("AGENT_START_PROCESS", {"SLEW": True})]), ("park", [("AGENT_START_PROCESS", {"PARK": True})])):
+        for n in range(20):
+            if n % 10 == 0 or i.get(M, "MOUNT_PARK", "PARKED"):
+                await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
+                await asyncio.sleep(0.5)
+                await arrive(i, star)
+            await i.change(B, "KNOWS", {"STOPS": count(i)})
+            await watch(i, 5)
+            await i.change(M, "MOUNT_TRACKING", {"ON": True})
+            for order in orders:
+                await i.change(M, *order)
+            await asyncio.sleep(n * 0.0003)
+            sent = await i.change(B, "STOP", {"ID": f"{name}{n}"})
+            await asyncio.sleep(1)
+            if still(track, sent) > 0.6 or follows(i) or i.get(M, "MOUNT_PARK", "PARKED"):
+                lost.append(f"{name} after {n * 0.3:.1f} ms: moved {still(track, sent):.2f} s, follows {follows(i)}, parked {i.get(M, 'MOUNT_PARK', 'PARKED')} {i.state(M, 'MOUNT_PARK')}")
+                await i.change(B, "STOP", {"ID": f"{name}{n} again"})
+                await asyncio.sleep(1)
+    print(f"  40 times, 0 to 6 ms after the order; it went on: {lost or 'never'}")
+    assert not lost
+
+
+CASES = [unwatched, forsaken, park, sinks, hand, twins, races]
 
 
 async def main():

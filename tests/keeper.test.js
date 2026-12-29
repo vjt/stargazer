@@ -37,10 +37,10 @@ const STOP = order(BRAKE, 'STOP', { ID: 'x1' }), knows = n => order(BRAKE, 'KNOW
 
 test('a goto goes on with its target, after the lease of the brake', () => {
   const { keeper } = telescope(), a = phone(keeper, 'a'), [target, slew] = go(ALSO);
-  assert.deepEqual(give(keeper, a, knows(7), target).up, [knows(7)], 'a target alone waits');
+  assert.deepEqual(give(keeper, a, knows(7), target).up, [], 'a target alone waits, and for the brake the last STOP goes on');
   const { up } = give(keeper, a, slew);
-  assert.deepEqual(names(up), ['Brake.WATCH.MOVES,FOLLOWS,STOPS', 'Mount Agent.MOUNT_TRACKING.ON', 'Mount Agent.AGENT_MOUNT_EQUATORIAL_COORDINATES.RA,DEC', 'Mount Agent.AGENT_START_PROCESS.SLEW']);
-  const { items } = JSON.parse(up[2]).newNumberVector;
+  assert.deepEqual(names(up), ['Brake.KNOWS.STOPS', 'Brake.WATCH.MOVES,FOLLOWS,STOPS', 'Mount Agent.MOUNT_TRACKING.ON', 'Mount Agent.AGENT_MOUNT_EQUATORIAL_COORDINATES.RA,DEC', 'Mount Agent.AGENT_START_PROCESS.SLEW']);
+  const { items } = JSON.parse(up[3]).newNumberVector;
   assert.deepEqual(items.map(i => i.value), [ALSO.ra, ALSO.dec]);
 });
 
@@ -67,7 +67,7 @@ test('a mount that does not know where it looks goes nowhere by itself, but may 
   const { keeper } = telescope({ side: null }), a = phone(keeper, 'a'), sync = [go(ALSO)[0], order(MOUNT, 'AGENT_START_PROCESS', { SYNC: true })];
   assert.equal(refused(give(keeper, a, ...go(ALSO))).why, 'lost');
   assert.equal(refused(give(keeper, a, order(MOUNT, 'AGENT_START_PROCESS', { PARK: true }))).why, 'lost');
-  assert.deepEqual(names(give(keeper, a, ...sync).up), ['Mount Agent.AGENT_MOUNT_EQUATORIAL_COORDINATES.RA,DEC', 'Mount Agent.AGENT_START_PROCESS.SYNC']);
+  assert.deepEqual(names(give(keeper, a, ...sync).up), ['Brake.KNOWS.STOPS', 'Mount Agent.AGENT_MOUNT_EQUATORIAL_COORDINATES.RA,DEC', 'Mount Agent.AGENT_START_PROCESS.SYNC']);
 });
 
 test('without its own news from INDIGO it lets nothing go', () => {
@@ -111,7 +111,7 @@ test('it says what it stopped, until the hand leads away from there', () => {
   assert.deepEqual([why, what, lowest], ['low', 'park', 15]);
   assert.equal(stopped(give(keeper, a, order(BRAKE, 'BRAKE', { SECONDS: 0.8, STOPS: 7 }))), undefined, 'a finger alone moves nothing');
   const answer = give(keeper, a, order(MOUNT, 'MOUNT_MOTION_DEC', { NORTH: true }));
-  assert.deepEqual([names(answer.up), stopped(answer)], [['Mount Agent.MOUNT_MOTION_DEC.NORTH'], '']);
+  assert.deepEqual([names(answer.up), stopped(answer)], [['Brake.KNOWS.STOPS', 'Mount Agent.MOUNT_MOTION_DEC.NORTH'], '']);
 });
 
 test('what the brake has stopped while nobody was here is said too, but not of a mount that is parked', () => {
@@ -122,6 +122,16 @@ test('what the brake has stopped while nobody was here is said too, but not of a
       say('defNumber', MOUNT, 'MOUNT_EQUATORIAL_COORDINATES', { RA: GOOD.ra, DEC: GOOD.dec }), say('defText', BRAKE, 'STOP', { ID: '', WHY: why })].forEach(m => keeper.heard(m));
     assert.deepEqual(stopped(keeper.heard(say('defNumber', 'Server', 'INFO', {}))), said);
   }
+});
+
+test('what the brake stops a moment before us is said too, once', () => {
+  const { keeper, busy } = telescope(), a = phone(keeper, 'a'), sinks = say('setText', BRAKE, 'STOP', { ID: '', WHY: 'sinks' }), count = COUNT => keeper.heard(say('setNumber', BRAKE, 'STOPS', { COUNT }));
+  keeper.heard(say('defText', BRAKE, 'STOP', { ID: '', WHY: '' }));
+  count(8);
+  assert.equal(stopped(keeper.heard(sinks)).why, 'low');
+  assert.equal(stopped(give(keeper, a, knows(8), ...go(ALSO))), '');
+  busy();
+  assert.equal(stopped(keeper.heard(sinks)), undefined, 'the late twin of another STOP says the last one again');
 });
 
 test('a mount that is told where it looks has not gone there', () => {
@@ -150,14 +160,15 @@ test('an order from before a STOP does nothing', () => {
   keeper.heard(say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }));
   for (const orders of [go(ALSO), [order(MOUNT, 'MOUNT_TRACKING', { ON: true })], [order(IMAGER, 'AGENT_START_PROCESS', { EXPOSURE: true })]]) {
     const answer = give(keeper, a, knows(7), ...orders);
-    assert.deepEqual([answer.up, refused(answer).why], [[knows(7)], 'stopped']);
+    assert.deepEqual([answer.up, refused(answer).why], [[], 'stopped']);
   }
-  assert.equal(give(keeper, a, knows(8), ...go(ALSO)).up.length, 5);
+  assert.equal(give(keeper, a, knows(8), ...go(ALSO)).up[0], knows(8));
+  assert.equal(give(keeper, phone(keeper), order('Keeper', 'COMMAND', { TAKE: true }), ...go(ALSO)).up[1], knows(8), 'a program that says nothing of STOPs');
 });
 
 test('one commands, all may stop, another may take over', () => {
   const { keeper } = telescope(), a = phone(keeper, 'a'), b = phone(keeper, 'b'), hand = [order(BRAKE, 'BRAKE', { SECONDS: 0.8 }), order(MOUNT, 'MOUNT_MOTION_RA', { WEST: true })];
-  assert.equal(give(keeper, a, ...hand).up.length, 2);
+  assert.deepEqual(names(give(keeper, a, ...hand).up), ['Brake.BRAKE.SECONDS', 'Brake.KNOWS.STOPS', 'Mount Agent.MOUNT_MOTION_RA.WEST'], 'a finger that is still down is no order');
   for (const orders of [go(ALSO), hand, [order(MOUNT, 'MOUNT_TRACKING', { ON: true })], [order('Keeper', 'LIMITS', { LOWEST: 0 })]]) {
     const answer = give(keeper, b, ...orders);
     assert.deepEqual([answer.up, refused(answer).why], [[], 'other']);
@@ -170,7 +181,7 @@ test('one commands, all may stop, another may take over', () => {
   assert.deepEqual(names(up), ['Brake.BRAKE.SECONDS'], 'what the finger of the first one moved stands still');
   assert.deepEqual([seen(a), seen(b)], [{ MINE: false, OTHER: true }, { MINE: true, OTHER: false }]);
   assert.equal(refused(give(keeper, a, ...hand)).why, 'other');
-  assert.equal(give(keeper, b, ...go(ALSO)).up.length, 4);
+  assert.equal(give(keeper, b, ...go(ALSO)).up.length, 5);
 });
 
 test('a phone that sleeps keeps the command, a program without a name does not', () => {
@@ -194,7 +205,7 @@ test('only what the app orders passes', () => {
     const answer = give(keeper, a, o);
     assert.deepEqual([answer.up, refused(answer).why], [[], 'unknown'], o);
   }
-  assert.equal(give(keeper, a, order('QHY PoleMaster', 'CONNECTION', { CONNECTED: true })).up.length, 1, 'a camera, for the page of the pole');
+  assert.equal(give(keeper, a, order('QHY PoleMaster', 'CONNECTION', { CONNECTED: true })).up.length, 2, 'a camera, for the page of the pole');
   assert.deepEqual(give(keeper, a, '{"enableBLOB":{"device":"x"}}', '{}', '[]', '3', 'null').up, []);
 });
 

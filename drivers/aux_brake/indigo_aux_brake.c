@@ -9,6 +9,10 @@
 //     when he is no longer there.
 //   - STOP, from the page through INDIGO, or past everything else as POST /stop: the mount stands still, no guiding, no pictures.
 //
+// After a STOP nothing may begin to move, or to follow, until somebody gives an order who knows of it: else it is stopped again. One abort is
+// not enough. INDIGO's agent says that it works, and tells the mount only then: an abort between the two ends the work of the agent, and the
+// mount goes all the way. And an order for a property that is still busy with the last one is dropped without a word.
+//
 // The time is counted by a thread of its own, which waits for nobody else in here, on a clock that does not jump: the clock of the day
 // is set by the phone.
 //
@@ -28,7 +32,7 @@
 
 #include "indigo_aux_brake.h"
 
-#define DRIVER_VERSION 0x03000002
+#define DRIVER_VERSION 0x03000003
 #define DEVICE "Brake"
 #define MOUNT "Mount Agent"
 #define LONGEST 2.0           // seconds by hand
@@ -45,9 +49,10 @@ static bool over;
 
 static int64_t held, watched, sinks;       // until when, CLOCK_MONOTONIC in nanoseconds; 0: nobody says so
 static bool turns, runs, parks, homes, follows;  // what INDIGO says that the mount does: by hand, a process of the agent, by itself past the agent, after the stars
-static bool let_go, unwatched;             // something moves that nobody holds, or that nobody looks at
+static bool goes, stars;                   // the same, as the mount itself says it: its place changes by an order, it follows
+static bool let_go, unwatched, begins;     // something moves that nobody holds, that nobody looks at, or that had been stopped
 static int count;                          // STOPs since INDIGO has started
-static bool known;                         // somebody has given an order since the last one, and knew of it
+static bool known = true;                  // somebody has given an order since the last one, and knew of it
 static char last[ID_SIZE], why[ID_SIZE];
 static bool say;                           // the last STOP is not told yet
 static char done[32][ID_SIZE];             // the names of the last ones. A name that is forgotten stops the mount once more
@@ -69,7 +74,15 @@ static void release(void) {
 	indigo_change_switch_property(&client, MOUNT, MOUNT_MOTION_DEC_PROPERTY_NAME, 2, dec, none);
 }
 
-// The mount before all the rest. Without the second one a mount that is stopped goes on after the stars. Says how many STOPs there were.
+// The mount before all the rest. Without the second one a mount that is stopped goes on after the stars.
+static void halt(void) {
+	indigo_change_switch_property_1(&client, MOUNT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	indigo_change_switch_property_1(&client, MOUNT, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true);
+	indigo_change_switch_property_1(&client, "Guider Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+	indigo_change_switch_property_1(&client, "Imager Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
+}
+
+// Says how many STOPs there were.
 static int stop(const char *id, const char *reason) {
 	pthread_mutex_lock(&mutex);
 	bool again = false;
@@ -82,15 +95,10 @@ static int stop(const char *id, const char *reason) {
 	if (!late) {
 		known = false;
 		held = watched = sinks = 0;
-		let_go = unwatched = false;
+		let_go = unwatched = begins = false;
 	}
 	pthread_mutex_unlock(&mutex);
-	if (!late) {
-		indigo_change_switch_property_1(&client, MOUNT, AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
-		indigo_change_switch_property_1(&client, MOUNT, MOUNT_TRACKING_PROPERTY_NAME, MOUNT_TRACKING_OFF_ITEM_NAME, true);
-		indigo_change_switch_property_1(&client, "Guider Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
-		indigo_change_switch_property_1(&client, "Imager Agent", AGENT_ABORT_PROCESS_PROPERTY_NAME, AGENT_ABORT_PROCESS_ITEM_NAME, true);
-	}
+	if (!late) halt();
 	INDIGO_LOG(indigo_log("%s: STOP '%s' (%s)%s", DEVICE, id, reason, late ? ", late: there was an order since" : ""));
 	pthread_mutex_lock(&mutex);
 	int all = count;
@@ -112,9 +120,9 @@ static void *guard(void *unused) {
 		if (watched && t >= watched) { watched = 0; unwatched = runs || parks || homes; }
 		bool low = sinks && t >= sinks;
 		if (low) { sinks = 0; low = follows; }
-		if (let_go || unwatched || low || say) {
-			bool hands = let_go, nobody = unwatched, tell = say;
-			let_go = unwatched = say = false;
+		if (let_go || unwatched || begins || low || say) {
+			bool hands = let_go, nobody = unwatched, again = begins, tell = say;
+			let_go = unwatched = begins = say = false;
 			if (tell) {
 				indigo_set_text_item_value(stop_->items, last);
 				indigo_set_text_item_value(stop_->items + 1, why);
@@ -126,6 +134,10 @@ static void *guard(void *unused) {
 				release();
 			}
 			if (nobody || low) stop("", nobody ? "unwatched" : "sinks");
+			else if (again) {
+				INDIGO_LOG(indigo_log("%s: it moves after the STOP, and nobody has ordered it: once more", DEVICE));
+				halt();
+			}
 			if (tell) {
 				indigo_update_property(&device, stops, NULL);
 				indigo_update_property(&device, stop_, NULL);
@@ -164,17 +176,20 @@ static void look(indigo_property *property, bool gone) {
 	if (strcmp(property->device, MOUNT)) return;
 	bool busy = !gone && property->state == INDIGO_BUSY_STATE, all = gone && !*property->name;
 	pthread_mutex_lock(&mutex);
-	bool turned = turns, went = runs || parks || homes;
+	bool turned = turns, went = runs || parks || homes, gone_to = goes, followed = stars;
 	if (all || !strcmp(property->name, MOUNT_MOTION_RA_PROPERTY_NAME)) ra = !gone && chosen(property, NULL);
 	if (all || !strcmp(property->name, MOUNT_MOTION_DEC_PROPERTY_NAME)) dec = !gone && chosen(property, NULL);
 	if (all || !strcmp(property->name, AGENT_START_PROCESS_PROPERTY_NAME)) runs = busy && (chosen(property, AGENT_MOUNT_START_SLEW_ITEM_NAME) || chosen(property, AGENT_MOUNT_START_PARK_ITEM_NAME) || chosen(property, AGENT_MOUNT_START_HOME_ITEM_NAME));
 	if (all || !strcmp(property->name, MOUNT_PARK_PROPERTY_NAME)) parks = busy && chosen(property, MOUNT_PARK_PARKED_ITEM_NAME);
 	if (all || !strcmp(property->name, MOUNT_HOME_PROPERTY_NAME)) homes = busy;
 	if (all || !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) follows = !gone && chosen(property, MOUNT_TRACKING_ON_ITEM_NAME);
+	if (all || !strcmp(property->name, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)) goes = busy;
+	if (all || !strcmp(property->name, MOUNT_TRACKING_PROPERTY_NAME)) stars = follows && property->state == INDIGO_OK_STATE;
 	turns = ra || dec;
+	if (!known && ((goes && !gone_to) || (stars && !followed))) begins = true;
 	if (turns && !turned && !held) let_go = true;
 	if ((runs || parks || homes) && !went && !watched) unwatched = true;
-	if (let_go || unwatched) pthread_cond_signal(&news);
+	if (let_go || unwatched || begins) pthread_cond_signal(&news);
 	pthread_mutex_unlock(&mutex);
 }
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# packaging/build.sh [armhf|arm64]   makes dist/stargazer_<version>_<arch>.deb: the app, INDIGO and what starts them.
+# packaging/build.sh [armhf|arm64]   makes dist/stargazer_<version>_<arch>.deb: the app, the keeper, INDIGO and what starts them.
 #
 # INDIGO comes from the package that its authors publish. Their repository is not signed (docs/findings.md): the version and
 # its hash are fixed here, its installation scripts never run, and only the files listed below are taken.
@@ -20,7 +20,7 @@ FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
 FIRMWARE="QHY5II.HEX POLEMASTER.HEX"
 
 [ -d app/sky ] || { echo "app/sky is not there: ./stargazer sky" >&2; exit 1; }
-[ -z "$(git status --porcelain -- app packaging drivers docker/drivers)" ] || { echo "app, packaging or drivers have changes that are not committed" >&2; exit 1; }
+[ -z "$(git status --porcelain -- app keeper packaging drivers docker/drivers)" ] || { echo "app, keeper, packaging or drivers have changes that are not committed" >&2; exit 1; }
 # The hour of the commit: it only grows, and a clone without history gives the same.
 VERSION=0.$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd).g$(git rev-parse --short=7 HEAD)
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct); export SOURCE_DATE_EPOCH
@@ -45,7 +45,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers:/drivers/ours:ro" -v
 cp -r packaging/files/. "$root/"
 mkdir -p "$root/usr/lib/firmware/qhy"
 for f in $FIRMWARE; do cp "$work/indigo/lib/firmware/qhy/$f" "$root/usr/lib/firmware/qhy/$f"; done
-cp -r app "$root/usr/share/stargazer/"
+cp -r app keeper "$root/usr/share/stargazer/"
 rm -rf "$root/usr/share/stargazer/app/pictures"   # packaging/pictures.sh
 cp -r packaging/DEBIAN "$root/"
 sed -i "s/@VERSION@/$VERSION/; s/@ARCH@/$ARCH/; s/@INDIGO@/$INDIGO/" "$root/DEBIAN/control"

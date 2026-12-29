@@ -36,7 +36,7 @@ export function passes(device, name, items, cameras) {
 }
 
 // What makes something stand still goes on for everybody, always.
-const stills = (device, name, items) => name === 'AGENT_ABORT_PROCESS' || device === BRAKE && (name === 'STOP' || name === 'KNOWS' || items.SECONDS === 0)
+const stills = (device, name, items) => name === 'AGENT_ABORT_PROCESS' || device === BRAKE && (name === 'STOP' || items.SECONDS === 0)
   || device === MOUNT && (name === 'MOUNT_TRACKING' && items.OFF === true || name.startsWith('MOUNT_MOTION_')) && !Object.entries(items).some(([item, on]) => on && item !== 'OFF');
 
 // The devices that he has chosen, to be loaded again.
@@ -64,6 +64,7 @@ export class Keeper {
   #let = null;        // what may go on by itself: { stops, target }
   #asked = new Set(); // what was loaded since INDIGO has started
   #stopped = '';
+  #counted = null;    // the last STOP that we have looked at
 
   constructor({ lowest = 15, devices = {} }, save, date = () => new Date()) {
     Object.assign(this, { lowest });
@@ -105,10 +106,8 @@ export class Keeper {
     const on = Object.keys(items).filter(item => items[item] !== false), no = why => this.#no(client, why, `${device}.${name}.${on}`);
     if (!/^new(Switch|Number|Text)Vector$/.test(kind) || !passes(device, name, on, Object.keys(this.mirror.items('FILTER_CCD_LIST', GUIDER)).filter(c => c !== 'NONE'))) return no({ why: 'unknown' });
     const up = order(device, name, items);  // written again: INDIGO reads what we have read
-    if (stills(device, name, items)) {
-      if (name === 'KNOWS') client.knows = items.STOPS;
-      return { up: [up] };
-    }
+    if (stills(device, name, items)) return { up: [up] };
+    if (name === 'KNOWS') return client.knows = items.STOPS, {};
     if (name === 'PHONE') {
       if (!this.command(client).OTHER && this.#commander === client) this.#commander = items.ID;
       client.id = String(items.ID) || null;
@@ -124,6 +123,8 @@ export class Keeper {
     const answer = this.#let_go(client, device, name, items, on, up);
     if (answer.why) return no(answer);
     if (!MINE) Object.assign(answer, this.#commands(client));
+    // Only an order that goes on ends the last STOP for the brake. For a program that says nothing of STOPs we say what we know.
+    if (answer.up?.length && device !== BRAKE) answer.up.unshift(order(BRAKE, 'KNOWS', { STOPS: client.knows ?? this.#stops() ?? -1 }));
     return answer;
   }
 
@@ -192,24 +193,30 @@ export class Keeper {
 
   // ---- INDIGO
 
-  opened() { this.mirror = new Mirror(); this.live = false; this.#asked.clear(); }
+  opened() { this.mirror = new Mirror(); this.live = false; this.#counted = null; this.#asked.clear(); }
   closed() { this.live = false; this.#let = null; }
 
   // What INDIGO says to us. Answers as order() does; `up` goes out on our own line.
   heard(message) {
     this.mirror.apply(message);
     const [, body] = Object.entries(message)[0];
-    if (body?.device === 'Server' && !this.live) {  // asked for after all the rest
-      this.live = true;
-      // What the brake has done while we were not here.
-      const no = { unwatched: { why: 'unwatched' }, sinks: { why: 'low', what: 'follow', lowest: this.lowest } }[this.mirror.value('STOP', 'WHY', BRAKE)], { connected, moving, tracking, parked } = mount(this.mirror);
-      if (no && connected && !moving && !tracking && !parked) return this.#still(JSON.stringify(no));
-    }
     if (body?.device === BRAKE && this.#let && this.#let.stops !== this.#stops()) this.#let = null;
+    const begins = body?.device === 'Server' && !this.live;  // asked for after all the rest
+    this.live ||= begins;
+    if (begins || this.live && body?.device === BRAKE && body.name === 'STOP') return this.#braked(begins);
     if (CHOICES[body?.device]?.includes(body.name)) return { up: this.#load(body.device, body.name) };
     // INDIGO says a place only when it has changed: of a mount that follows a star it tells, at each look, only the sidereal time.
     if (body?.device === MOUNT && (body.name === 'MOUNT_EQUATORIAL_COORDINATES' || body.name === 'MOUNT_LST_TIME' && !mount(this.mirror).moving)) return this.#look();
     return {};
+  }
+
+  // What the brake has done by itself, while we were not here or a moment before us. The same STOP may be told twice.
+  #braked(before) {
+    const stops = this.#stops(), no = { unwatched: { why: 'unwatched' }, sinks: { why: 'low', what: 'follow', lowest: this.lowest } }[this.mirror.value('STOP', 'WHY', BRAKE)];
+    const { connected, moving, tracking, parked } = mount(this.mirror), stands = connected && !moving && !tracking && !parked;
+    if (this.#counted === stops) return {};
+    this.#counted = stops;
+    return no && !this.#stopped && (stands || !before) ? this.#still(JSON.stringify(no)) : {};
   }
 
   #look() {

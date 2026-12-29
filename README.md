@@ -22,7 +22,7 @@ The app speaks Italian.
 ./stargazer sky      # builds the sky of the app again, after a change in docker/sky
 ```
 
-`start` builds the image the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256), starts three containers and waits until
+`start` builds the images the first time (it downloads a 70 MB package from INDIGO's repository and checks its SHA-256, and Node from Debian), starts three containers and waits until
 <http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
 (`docker volume rm stargazer_indigo-home` to forget them).
 
@@ -87,7 +87,7 @@ A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/
 | `keeper` | judges every order, watches the mount, writes the book of the night | the internal one |
 | `gate` | nginx, the only door; serves `app/`, read-only | the internal one, and `127.0.0.1:17624` |
 
-All: no capabilities, no new privileges, not root, read-only root, together at most 1 GB of memory and 2 CPUs.
+All: no capabilities, no new privileges, not root, read-only root, together at most 1.25 GB of memory and 2.5 CPUs.
 
 ## To put another nginx in front
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# stargazer start   builds the INDIGO image if something in it is new, starts everything, waits until it answers
+# stargazer start   builds the images if something in them is new, starts everything, waits until it answers
 # stargazer sky     builds the sky engine again and puts it in app/sky (start does it when it is not there)
 # stargazer stop    stops and removes the containers; settings and pictures stay in the volume
 set -eu
@@ -19,6 +19,7 @@ sky() {
 case "${1:-}" in
 start)
     docker build -q -t "stargazer-indigo:$VERSION" -f docker/indigo/Dockerfile . >/dev/null
+    docker build -q -t stargazer-keeper docker/keeper >/dev/null
     [ -d app/sky ] || sky
     docker compose up -d
     end=$(($(date +%s) + 30))
