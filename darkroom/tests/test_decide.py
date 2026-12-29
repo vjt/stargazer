@@ -23,6 +23,16 @@ class Night(unittest.TestCase):
     def test_after_midnight_is_still_the_same_night(self):
         self.assertEqual({pic("a", taken="2020-08-08T21:00:00").night, pic("b", taken="2020-08-09T04:00:00").night}, {"2020-08-08"})
 
+    def test_the_folder_knows_it_better_than_the_camera(self):
+        self.assertEqual(pic("a", dated="2024-09-02", taken="2024-04-18T23:00:00").night, "2024-09-02")
+
+    def test_a_wrong_clock_still_tells_how_far_two_pictures_are_apart(self):
+        light, april = pic("a", dated="2024-09-02", taken="2024-04-18T23:00:00"), {"taken": "2024-04-19T05:00:00"}
+        self.assertEqual(decide.days(light, pic("b", dated="2024-09-03", taken="2024-04-19T23:00:00")), 1)
+        self.assertEqual(decide.days(light, pic("b", **april)), 0)  # it lies in no folder, but the same camera took it
+        self.assertEqual(decide.days(light, pic("b", dated="2024-04-18", **april)), 137)  # the clock was right on that night
+        self.assertEqual(decide.days(light, pic("b", dated="2024-09-02", taken="2024-09-03T05:00:00")), 0)  # somebody set the clock in the meantime
+
 
 class Groups(unittest.TestCase):
     def test_by_place(self):
@@ -56,6 +66,11 @@ class Darks(unittest.TestCase):
     def test_same_temperature_then_the_nearest_night(self):
         self.assertEqual(self.of(many(3, "a", kind="dark", taken="2019-01-01T22:00:00"), many(3, "b", kind="dark", taken="2020-08-01T22:00:00")), list("bbb"))
 
+    def test_the_nearest_night_by_the_folders(self):
+        light = many(3, "l", dated="2024-09-02", taken="2024-04-18T23:00:00")
+        store = many(3, "a", kind="dark", dated="2024-04-18", taken="2024-04-18T23:00:00") + many(3, "b", kind="dark", dated="2024-09-03", taken="2024-09-03T23:00:00")
+        self.assertEqual([p.sha[0] for p in decide.darks_for(light, store)], list("bbb"))
+
     def test_only_the_same_exposure_iso_and_camera(self):
         for other in ({"exposure": 60}, {"iso": 800}, {"camera": "Canon EOS 7D"}, {"warm": None}):
             self.assertEqual(self.of(many(5, "a", kind="dark", **other)), [], other)
@@ -69,6 +84,11 @@ class Flats(unittest.TestCase):
     def test_only_of_the_same_night(self):
         self.assertEqual(decide.flats_for(pic("l"), many(9, "a", kind="flat", taken="2020-08-10T06:00:00")), [])
         self.assertEqual(len(decide.flats_for(pic("l"), many(9, "a", kind="flat", taken="2020-08-09T06:00:00", iso=100))), 9)
+
+    def test_the_same_night_by_the_folders(self):
+        light = pic("l", dated="2024-09-02", taken="2024-04-18T23:00:00")
+        for dated, n in (("2024-09-02", 9), ("2024-04-18", 0), (None, 9)):
+            self.assertEqual(len(decide.flats_for(light, many(9, "a", kind="flat", dated=dated, taken="2024-04-19T06:00:00"))), n)
 
     def test_one_iso_and_at_least_eight(self):
         self.assertEqual({p.iso for p in decide.flats_for(pic("l"), many(8, "a", kind="flat", iso=100) + many(9, "b", kind="flat", iso=800))}, {800})
@@ -132,6 +152,14 @@ class Archive(unittest.TestCase):
         self.assertEqual(self.pics()[0][0].kind, "dark")
         books.tell(self.db, p.sha, "kind", "book", "flat")
         self.assertEqual(self.pics()[0][0].kind, "flat")
+
+    def test_the_night_of_the_folder(self):
+        self.put("M 31/2024-09-02 garden/light/a.CR2", b"a")
+        self.put("M 31/2024-02-31/light/b.CR2", b"b")  # no such day
+        self.put("c.CR2", b"c")
+        self.put("M 31/2024-09-02/light/d.CR2", b"d")
+        self.put("M 31/2024-09-03/light/d.CR2", b"d")  # one of them is wrong
+        self.assertEqual({os.path.basename(p.paths[0])[0]: p.night for p in self.pics()[0]}, {"a": "2024-09-02", "b": "2020-08-08", "c": "2020-08-08", "d": "2020-08-08"})
 
     def test_a_file_that_was_still_being_copied_is_another_one_when_it_is_finished(self):
         self.put("a.CR2", b"half")

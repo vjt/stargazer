@@ -30,12 +30,20 @@ jobs:
         run: docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests
       - name: Siril starts in the image
         run: docker run --rm --network none --entrypoint /opt/siril/AppRun darkroom siril-cli --version
-      - name: The page, the button, the books
+      - name: The page stretches as the recipe does
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B /src/tests/finished.py > "$RUNNER_TEMP/stretch.json"
+          mv "$RUNNER_TEMP/stretch.json" tests/stretch.json
+          node --test tests/stretch.test.js
+      - name: The page, the buttons, the books
         run: |
           mkdir -p "$PICTURES" && sudo chown 1234:1234 "$PICTURES"
           docker compose up -d darkroom
           for i in $(seq 20); do curl -fsS localhost:8017/ > /dev/null && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://elsewhere' localhost:8017/process)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: http://elsewhere' localhost:8017/pictures/1/throw)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8017/pictures/1/throw)" = 409
+          test "$(curl -s localhost:8017/published)" = '[]'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8017/process)" = 202
           sleep 4; curl -s localhost:8017/state | tee /dev/stderr | grep '"trouble": "catalogue"'
           docker compose exec -T darkroom sh -c 'touch /deliver/x && ! touch /archive/y'
