@@ -253,6 +253,12 @@ driver talks through libusb. The symbols that the two published armhf files impo
   `:X07`. No public list of the commands has it. Their manual says that the light is off when the mount is switched on, and that Fn with SPEED+ or SPEED- on the keypad changes it too. We found no question that asks for it. Our patch gives it as `X_STARGO_POLAR_LIGHT`.
   MEASURED on the mount (firmware 64.0): `:X079#` gets no answer, and what the mount says of itself is the same before and after. NOT TESTED: that the light goes on. On that mount it stays dark with the keypad too, so its LED or the cable is in doubt,
   and nobody has seen this command light anything yet.
+- **The two middle speeds of the arrows are `:X03aaaabbbb#`**, "center" (`:RC#`) and "find" (`:RM#`). READ in StarGo.exe 7.0.9. Each is four hexadecimal digits, but a to f are written `:;<=>?`, the six characters after 9; they are the time between two steps of the
+  motor, in whole numbers, so 1 is the fastest and 2 half of it: n gives 93494 / ratio / n times the speed of the stars. `:X480#` asks for the ratio of the right ascension (`:X481#`: declination): MEASURED `i0000:<55;#`, 705.883, the M-Uno, so the fastest is 132. MEASURED too,
+  from the positions while somebody moved it with `:RM#`: 0.276 degrees a second, 66 times the stars, exactly n = 2 (the makers' file for this mount says 30 times, n = 4). No question found that asks for the two numbers. The program offers 2 to 10 for the first and 10 to 150 for the second.
+  Our patch gives them as `X_STARGO_SPEEDS`. Tried on a simulated StarGO only: that the real one takes `:X03`, and whether a movement that is running changes its speed with it, is to be measured.
+- **INDIGO's driver stops the motor and starts it again at every order to move**, also when it already moves that way, and orders that come while the mount is still thinking wait in a queue: a stick that went through its speeds made the mount stop and start once for each. With our
+  patch an order that asks for what is already so does nothing.
 - The limits and the meridian flip are left as they are set in the controller.
 - **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
   gotos at once (why, the driver does not say), and the tracking was on afterwards. Our patch
