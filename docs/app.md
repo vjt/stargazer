@@ -66,8 +66,8 @@ Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a m
 since one came back to it. The second cannot be asked for: the page says "Tocca qui".
 A third, READ there: a page that has not had the controller yet gets it when a button is pressed, not when the stick leans. And MEASURED once on the iPhone, cause not known: connected while the page was open, the controller was not seen until the page was closed and opened again. So connect it first. Whoever has used one before reads this under "Sposta" as long as the page sees none.
 
-**How fast the four speeds are** can be chosen on a mount that lets us (a StarGO with our driver, `X_STARGO_SPEEDS`): under the four buttons, slower and faster for the first three. The mount has only its fastest manual speed and whole parts of it (docs/findings.md), so these
-are the steps: on an M-Uno 132 times the stars, 66, 44, 33, down to 1. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
+**How fast the four speeds are** can be chosen on a mount that lets us (a StarGO with our driver, `X_STARGO_SPEEDS`): under the four buttons, slower and faster for the first three. The mount has only whole parts of one speed (docs/findings.md), so these
+are the steps: on an M-Uno 265 times the stars, 132, 88, 66, 53, 44 and so on for the third, 132, 66, 44, 33 down to 1 for the first two. They start as 1, 4 and 88. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
 The stick reaches the fastest speed only at its rim, where the hand feels that it is there; the others share the way up to it.
 
 **North and south of a StarGO.** Its motor turns the same way for the same arrow, so on one side of the meridian north goes to the south (`docs/findings.md`). Two hands want two things: next to the mount, or at the eyepiece, which turns with the tube, the same
