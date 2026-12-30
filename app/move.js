@@ -40,9 +40,23 @@ export function moving(app, no) {
     return to && (() => app.save(n < 3 ? { parts: to } : { top: to }));
   }
   const fast = n => n < 3 ? text.move.times(times(n)) : text.move.tops[top()];
+  const giveTop = () => tuned() && top() && indigo.mirror.value(TOP, 'TOP') !== top() && indigo.change(TOP, { TOP: top() });
+  const giveSpeeds = at => tuned() && indigo.change(TUNED, { CENTERING: times(at === 'GUIDE' ? 0 : 1), FIND: times(2) });
+  const giveArrows = () => choice() && !indigo.mirror.value(ARROWS, arrows()) && indigo.change(ARROWS, { [arrows()]: true });
+  // The mount forgets all of this when it is switched off, and a goto uses the fastest speed: it gets it again as soon as it is there and stands still.
+  let given = false;
+  function giveBack() {
+    const { connected, moving } = app.mount();
+    if (!connected) given = false;
+    if (!connected || moving || given) return;
+    given = true;
+    giveTop();
+    if (tuned() && !indigo.mirror.value(TUNED, 'FIND')) giveSpeeds();  // 0: nobody has told it since it was connected
+    giveArrows();
+  }
   function choose(at) {
-    if (tuned() && top() && indigo.mirror.value(TOP, 'TOP') !== top()) indigo.change(TOP, { TOP: top() });  // the mount forgets it when it is switched off
-    if (tuned()) indigo.change(TUNED, { CENTERING: times(at === 'GUIDE' ? 0 : 1), FIND: times(2) });
+    giveTop();
+    giveSpeeds(at);
     indigo.change('MOUNT_SLEW_RATE', { [tuned() && at === 'GUIDE' ? 'CENTERING' : at]: true });
   }
   // A StarGO turns its motor always the same way for the same arrow, so past the pole its north goes south: the hand on the mount
@@ -67,7 +81,7 @@ export function moving(app, no) {
     if (moves.length) {
       brake(STILL);  // before the order that moves
       beat ??= setInterval(brake, AGAIN, STILL);
-      if (choice() && !indigo.mirror.value(ARROWS, arrows())) indigo.change(ARROWS, { [arrows()]: true });
+      giveArrows();
       if (faster) choose(pace = at);
     }
     for (const name of ends) end(name, had[name]);
@@ -152,6 +166,7 @@ export function moving(app, no) {
     turn: way => move({ [RA]: way }, speeds().at(-1), true), rest: () => release('done'), last: () => last, turns: () => alone && Boolean(held[RA]),
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
+      giveBack();
       if (!indigo.live || no()) return release(indigo.live ? 'no' : 'line');
       for (const [name, item] of Object.entries(held)) {
         if (indigo.mirror.value(name, item)) taken.add(name);
