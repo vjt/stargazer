@@ -24,7 +24,7 @@ class Work(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         for name in ("ARCHIVE", "STATE", "WORK"):
             os.makedirs(f"{self.tmp}/{name}")
-        self.added, self.search, self.places, self.made, self.stretched = [], [], True, 0, []
+        self.added, self.search, self.places, self.made, self.stretched, self.bad = [], [], True, 0, [], 0  # bad: how many frames of each exposure the sum leaves out
         self.addCleanup(lambda: vars(work.own).pop("db").close())
         stars = self.tmp + "/stars"
         open(stars, "w").close()
@@ -49,7 +49,7 @@ class Work(unittest.TestCase):
     def add(self, w, out, sets, file, log):
         self.added.append({role: sum(len(s[role]) for s in sets) for role in ("light", "dark", "flat")})
         open(out + ".fit", "w").close()
-        return len(sets[0]["light"])
+        return [s["light"][self.bad:] for s in sets]
 
     def linear(self, w, total, *a):
         open(w + "/linear.fit", "w").close()
@@ -185,6 +185,13 @@ class Work(unittest.TestCase):
             self.press()
         self.assertEqual(tuple(work.db().execute("SELECT state, why FROM pictures").fetchone()), ("failed", '"no stars"'))
         self.assertEqual((len(self.press()), self.rows()[0][1]), (1, "done"))
+
+    def test_the_light_of_a_frame_that_is_left_out_does_not_count(self):
+        self.put("light", "light", 1, 2, 3)
+        self.bad = 1
+        self.press()
+        told = json.loads(work.db().execute("SELECT told FROM pictures").fetchone()[0])
+        self.assertEqual((told["used"], told["seconds"], told["sets"][0]["light"], told["sets"][0]["used"]), (2, 2 * LIGHT["exposure"], 3, 2))
 
     def test_a_file_that_changes_during_the_sum(self):
         self.put("light", "light", 1, 2, 3)

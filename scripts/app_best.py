@@ -79,6 +79,11 @@ async def gear(i, b):
     await number(b, "Fattore", "2")
     await b.press("Fatto")
     await b.press("Componi un setup")  # there is only one telescope: it is chosen already
+    told = lambda words: b.until(f"document.querySelector('#page .loud')?.innerText.includes({words!r})", 3)
+    await b.press("Usa questo")
+    await told("Prima scegli un oculare o una camera")  # it says what is missing, and there is a way back
+    await b.press("Indietro")
+    await b.press("Componi un setup")
     await b.press("31 mm 82°")
     await b.until("document.querySelector('#page h1 + p').innerText.startsWith('37 ingrandimenti, campo 2,2°, pupilla 4,4 mm')", 3)
     await b.press("2×")
@@ -103,6 +108,36 @@ async def gear(i, b):
     await b.until("document.querySelector('#page b')?.innerText === 'CCD Imager Simulator'", 5)
     print("with the camera:", await b.js("document.querySelector('#page .rows section').innerText"))
     assert (await kept(b))["cameras"][0]["width"] == i.get(I, "CCD_INFO", "WIDTH")
+    # He looks through it all the same, when he says so, and takes the camera again.
+    seen = lambda words: b.until(f"document.querySelector('#page b')?.innerText === {words!r}", 5)
+    await b.press("RIFRATTORE 160 + 31 mm 82°")
+    await b.press("Usa questo")
+    await seen("RIFRATTORE 160 + 31 mm 82°")
+    await red(b, "with the eye, a camera connected")
+    await b.press("Passa alla camera")
+    await seen("CCD Imager Simulator")
+    # A setup for a camera: used when it is the one that is connected, and otherwise it says why not.
+    await b.press("Componi un setup")
+    await b.press("CCD Imager Simulator")
+    await b.press("Usa questo")
+    await i.until(lambda: i.get(I, "CCD_LENS", "FOCAL_LENGTH") == 114, 5, "the focal length")
+    await seen("CCD Imager Simulator")
+    await i.change(I, "FILTER_CCD_LIST", {"NONE": True})
+    await seen("RIFRATTORE 160 + 31 mm 82°")
+    await b.press("RIFRATTORE 160 + CCD Imager Simulator")
+    await b.press("Usa questo")
+    await told("CCD Imager Simulator non è collegata")
+    await red(b, "a camera that is not there")
+    await b.press("Indietro")
+    await i.change(I, "FILTER_CCD_LIST", {"CCD Imager Simulator": True})
+    await seen("CCD Imager Simulator")
+    await b.js("""fetch('/gear.json').then(a => a.json()).then(g => fetch('/gear.json', { method: 'PUT', body: JSON.stringify({ ...g, cameras: [...g.cameras, { id: 90, name: 'ALTRA', width: 5000, height: 3000, pixel: 5 }],
+        setups: [...g.setups, { id: 91, tube: g.tubes[0].id, camera: 90 }] }) })).then(() => document.dispatchEvent(new Event('visibilitychange')))""")
+    await b.press("RIFRATTORE 160 + ALTRA")
+    await b.press("Usa questo")
+    await told("È collegata CCD Imager Simulator, e questo setup è per ALTRA")
+    await b.press("Indietro")
+    await seen("CCD Imager Simulator")
     await b.press("Chiudi")
 
 

@@ -7,19 +7,44 @@ import { BRAKE, KEEPER, MOUNT, order } from './indigo.js';
 import { awake, button, h, put } from './parts.js';
 import { text } from './text.js';
 
-const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS';
+const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS', TUNED = 'MOUNT_X_STARGO_SPEEDS', TOP = 'MOUNT_X_STARGO_TOP_SPEED';
 const WAYS = { north: { [DEC]: 'NORTH' }, south: { [DEC]: 'SOUTH' }, east: { [RA]: 'EAST' }, west: { [RA]: 'WEST' } };
 const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
+// Of a mount that lets us choose them, the first three. It has only the fastest one of each kind and a half, a third, a fourth... of it: these
+// are those numbers, each clearly slower than the one before. The first speed is then no longer the one of the guide, which stays as it is.
+const PARTS = [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 26, 33, 44, 66, 88, 132], OURS = [132, 33, 3];
+const TOPS = [9, 8, 6];  // and the last one: these are all that there are
 const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
 // Of a controller with the "standard" order of the buttons (w3.org/TR/gamepad): the cross as the arrows stand on the page, and what is on the shoulders.
 const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, A = 0, B = 1, SHOULDERS = { 4: -1, 5: 1 };
-const REST = 0.2;  // a stick that nobody touches does not stand at 0
+// A stick that nobody touches does not stand at 0. At its rim it is held without looking, so the fastest speed needs no more room than
+// that, and the others share the rest. A speed is left only when it is left clearly.
+const REST = 0.2, RIM = 0.92, CLEAR = 0.03;
 
 // `no` says why the telescope may not move from where it is, or nothing.
 export function moving(app, no) {
   const { indigo } = app;
   const speeds = () => indigo.mirror.state('BRAKE', BRAKE) ? SPEEDS : SPEEDS.slice(0, 2);
   const speed = () => speeds().includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
+  const top = () => app.saved.top || indigo.mirror.value(TOP, 'TOP');
+  const tuned = () => 'FIND' in indigo.mirror.items(TUNED), parts = () => app.saved.parts || OURS;
+  const times = (n, part = parts()[n]) => indigo.mirror.items(TUNED)[n < 2 ? 'CENTERING' : 'FIND'].max / part;  // the speed of the stars
+  // The next one in PARTS that is faster (-1) or slower (1), as long as the three stay in their order.
+  function next(n, way) {
+    const part = PARTS[PARTS.indexOf(parts()[n]) + way], speed = part && times(n, part);
+    return speed && !(n > 0 && speed <= times(n - 1) || n < 2 && speed >= times(n + 1)) && parts().with(n, part);
+  }
+  // What − and + do to the speed n, or nothing when it is the last one.
+  function change(n, way) {
+    const to = n < 3 ? next(n, way) : TOPS[TOPS.indexOf(top()) + way];
+    return to && (() => app.save(n < 3 ? { parts: to } : { top: to }));
+  }
+  const fast = n => n < 3 ? text.move.times(times(n)) : text.move.tops[top()];
+  function choose(at) {
+    if (tuned() && top() && indigo.mirror.value(TOP, 'TOP') !== top()) indigo.change(TOP, { TOP: top() });  // the mount forgets it when it is switched off
+    if (tuned()) indigo.change(TUNED, { CENTERING: times(at === 'GUIDE' ? 0 : 1), FIND: times(2) });
+    indigo.change('MOUNT_SLEW_RATE', { [tuned() && at === 'GUIDE' ? 'CENTERING' : at]: true });
+  }
   // A StarGO turns its motor always the same way for the same arrow, so past the pole its north goes south: the hand on the mount
   // wants that, the eye on the map does not. Our driver of it does either; of another mount INDIGO says north and means it.
   const choice = () => 'SKY' in indigo.mirror.items(ARROWS), arrows = () => app.saved.arrows === 'SKY' ? 'SKY' : 'MOTOR';
@@ -43,7 +68,7 @@ export function moving(app, no) {
       brake(STILL);  // before the order that moves
       beat ??= setInterval(brake, AGAIN, STILL);
       if (choice() && !indigo.mirror.value(ARROWS, arrows())) indigo.change(ARROWS, { [arrows()]: true });
-      if (faster) indigo.change('MOUNT_SLEW_RATE', { [pace = at]: true });
+      if (faster) choose(pace = at);
     }
     for (const name of ends) end(name, had[name]);
     // The mount takes a new speed with the next movement: the old one is given again.
@@ -84,12 +109,12 @@ export function moving(app, no) {
     rest();
   }
 
-  // Where the left stick leans: eight ways, and four steps of speed. A step is left only when it is left clearly.
+  // Where the left stick leans: eight ways, and as many steps as there are speeds.
   let step = 0;
   function lean([x = 0, y = 0] = []) {
-    const far = Math.min(1, Math.hypot(x, y)), all = speeds().length, at = (far - REST) / (1 - REST) * all;
+    const far = Math.min(1, Math.hypot(x, y)), all = speeds().length, end = n => REST + n * (RIM - REST) / (all - 1);
     if (far < REST) { step = 0; return null; }
-    if (!step || at > step + 0.15 || at < step - 1.15) step = Math.min(all, Math.floor(at) + 1);
+    if (!step || far > end(step) + CLEAR || far < end(step - 1) - CLEAR) step = 1 + SPEEDS.slice(1, all).filter((_, n) => far > end(n + 1)).length;
     const askew = Math.sin(Math.PI / 8) * far;
     return [{ ...(Math.abs(y) > askew && WAYS[y < 0 ? 'north' : 'south']), ...(Math.abs(x) > askew && WAYS[x < 0 ? 'east' : 'west']) }, SPEEDS[step - 1]];
   }
@@ -97,7 +122,7 @@ export function moving(app, no) {
   // The browser tells nothing about buttons: somebody has to look. And always, also without a controller: an iPhone listens to it only
   // for a page that has just looked, and after a while in another app it would never be told of it again.
   // It also gives it only to a page that he has touched since he came back to it (UIGamepadProviderIOS.mm of WebKit): nothing in here
-  // can ask for it, he has to be told.
+  // can ask for it, he has to be told. Then a button has to be pressed: the stick alone does not wake it (GameControllerGamepadProvider.mm).
   let down = [], pad = false, told = 'null', deaf = false;
   function look() {
     const found = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard'), before = down;
@@ -139,17 +164,20 @@ export function moving(app, no) {
       // The arrows are made once: a button that is made again under a finger would not feel it go up.
       build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
       fill(box) {
-        const why = no(), [words, pad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
-        put(words, [why, app.note(), app.where(), pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()),
-          pad && h('p', {}, text.move.pad), app.padWords() && h('p', {}, app.padWords())]);
-        for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, pad.children[n]])) {
+        const why = no(), [words, arrowPad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
+        put(words, [why, app.note(), app.where(), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()),
+          (pad || app.saved.pad) && h('p', {}, pad ? text.move.pad : text.move.noPad), app.padWords() && h('p', {}, app.padWords())]);
+        for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, arrowPad.children[n]])) {
           e.disabled = Boolean(why);
           const name = text.move[!turned() ? way : { north: 'south', south: 'north' }[way] || way];
           if (e.textContent !== name) e.textContent = name;
           e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));
         }
-        put(sets, [speed(), speeds(), app.mount().tracking, choice() && arrows()], () => [
-          h('section', {}, h('h2', {}, text.move.speed), h('div', {}, ...speeds().map((s, n) => button(n + 1, () => app.save({ speed: s }), s === speed() ? 'chosen' : '')))),
+        const n = SPEEDS.indexOf(speed()), own = tuned();
+        put(sets, [n, speeds(), own && [0, 1, 2, 3].map(fast), app.mount().tracking, choice() && arrows()], () => [
+          h('section', {}, h('h2', {}, own ? text.move.inStars : text.move.speed), h('div', { className: own ? 'pair' : '' }, ...speeds().map((s, i) => h('button', { onclick: () => app.save({ speed: s }), className: i === n ? 'chosen' : '' }, i + 1, own && h('small', {}, fast(i))))),
+            own && h('div', {}, button('−', change(n, 1), '', !change(n, 1)), h('b', {}, fast(n)), button('+', change(n, -1), '', !change(n, -1))),
+            own && n === 3 && h('p', { className: 'key' }, text.move.gotos)),
           h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
             () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === app.mount().tracking ? 'chosen' : '')))),
           choice() && h('section', {}, h('h2', {}, text.move.arrows), h('div', {}, ...['MOTOR', 'SKY'].map(a => button(text.move[a], () => app.save({ arrows: a }), a === arrows() ? 'chosen' : '')))),

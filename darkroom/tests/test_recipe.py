@@ -67,7 +67,7 @@ class Recipe(unittest.TestCase):
                 fits.write(out + ".fit", np.where(np.min(frames, 0) > 0, np.mean(frames, 0), 0), finished.head(480, 320))
             return True, ""
         with mock.patch.object(recipe, "siril", siril):
-            self.assertEqual(recipe.together(self.tmp, self.tmp + "/r_all_", sets, self.tmp + "/sum.fit", self.tmp + "/log"), 6)
+            self.assertEqual(recipe.together(self.tmp, self.tmp + "/r_all_", sets, self.tmp + "/sum.fit", self.tmp + "/log"), [s["light"] for s in sets])
         middle, clear = np.s_[1, 150:170, 190:210], np.s_[1, :40, 420:]
         heights = [a[middle].mean() - np.median(a[clear]) for a in given]
         for some in heights[:3], heights[3:]:  # each exposure for itself

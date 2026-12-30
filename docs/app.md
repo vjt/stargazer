@@ -65,6 +65,12 @@ A game controller paired with the phone (the browser's Gamepad API, "standard" o
 the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. The first button (A, or the cross) says "it is in the middle" (below). A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
 Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a made-up one. Two things of the iPhone, READ in WebKit and seen on it: it listens to the controller only for a page that keeps asking, and gives it only to a page that has been touched
 since one came back to it. The second cannot be asked for: the page says "Tocca qui".
+A third, READ there: a page that has not had the controller yet gets it when a button is pressed, not when the stick leans. And MEASURED once on the iPhone, cause not known: connected while the page was open, the controller was not seen until the page was closed and opened again. So connect it first. Whoever has used one before reads this under "Sposta" as long as the page sees none.
+
+**How fast the four speeds are** can be chosen on a mount that lets us (a StarGO with our driver, `X_STARGO_SPEEDS`): under the four buttons, slower and faster for the first three. The mount has only whole parts of one speed (docs/findings.md), so these
+are the steps: on an M-Uno 265 times the stars, 132, 88, 66, 53, 44 and so on for the third, 132, 66, 44, 33 down to 1 for the first two. They start as 1, 4 and 88. Each of the four buttons says its own. The fourth has only the three
+values of the mount itself (`X_STARGO_TOP_SPEED`), and they are the speed of a goto too; the mount forgets it when it is switched off, so the page gives it again before the next movement. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
+The stick reaches the fastest speed only at its rim, where the hand feels that it is there; the others share the way up to it.
 
 **North and south of a StarGO.** Its motor turns the same way for the same arrow, so on one side of the meridian north goes to the south (`docs/findings.md`). Two hands want two things: next to the mount, or at the eyepiece, which turns with the tube, the same
 arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
@@ -214,6 +220,9 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 
 `app_pole.py` tries it with pictures made for where the simulated mount is.
 
+**The light of the polar scope** is on the same page, for who looks through it instead: ten buttons, 0 is off. Only a mount that offers it (`X_STARGO_POLAR_LIGHT`, ours) shows them. The StarGO does not say how bright it is, so the page shows the last number
+that was given through INDIGO, and what is changed with the keypad is not seen. Not tested: nobody has seen the light go on with it yet (`docs/findings.md`).
+
 **Who ended the last movement** is a line in the menu: the finger, the controller, STOP, a page that was put away, a line that was cut, and after how long. A movement that stops by itself can be asked why.
 
 **Tonight's best** is fifteen objects out of Messier's list, Caldwell's, the planets, the Moon and twenty double stars, in the order in which the night takes them away. Everything is weighed in magnitudes, so it can be summed (`night.js`):
@@ -226,7 +235,7 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 - *Whether it is a wonder*. No catalogue says that M 42 is one and M 39 is not, and the sums alone put dull clusters at the top. People do: it is how often the article of each object is read in the English Wikipedia, the middle month of a year.
   Planets have articles that are read for other reasons: for them it is how large they look. A double star counts at most as much as Albireo, because nobody looks Rigel up for its companion.
 
-**What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one he looks through it, with the setup that he chose last. The camera says its own sensor, and its focal length is the one that INDIGO has.
+**What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one he looks through it, with the setup that he chose last. He may say otherwise: a setup with an eyepiece that he chooses while a camera is connected counts until he takes the camera again ("Passa alla camera"). "Usa questo" always answers: what is missing, or which camera is not there. The camera says its own sensor, and its focal length is the one that INDIGO has.
 The field of an eyepiece comes from its field stop when he knows it, else from the apparent field that is written on it. The equipment is one file on the telescope, `/gear.json`, which nginx reads and writes by itself (64 kB at most, only for our own page):
 every phone finds the same. The phone keeps a copy, for a telescope that is new.
 

@@ -86,7 +86,7 @@ def solve(where, path, camera, ra, dec, focal, radius):
 
 def add(w, out, sets, file, log):
     """The sum: darks and flats taken away, the sky of each frame flattened, aligned on the stars, added up without what is in one frame only.
-    file(pic) says where a picture lies. Returns how many frames went in."""
+    file(pic) says where a picture lies. Returns the lights that went in, for each of the sets."""
     s, seqs, process = "", [], w + "/process"
     os.makedirs(process)
 
@@ -178,12 +178,12 @@ def together(w, aligned, sets, out, log):
         text = f.read()
     frames = [int(n) for n in re.findall(r"^I (\d+)", text, re.M)]  # the filters have taken some out, the others keep their numbers
     width = [float(x) for x in re.findall(r"^R\d (\S+)", text, re.M)]  # of the stars
-    exposures = [(n, p.exposure * p.iso) for n, part in enumerate(sets) for p in part["light"]]
-    exposures = [exposures[n - 1] for n in frames]
+    went = [(n, p) for n, part in enumerate(sets) for p in part["light"]]
+    went = [went[n - 1] for n in frames]
     paths = [f"{aligned}{n:05d}.fit" for n in frames]
     with ThreadPoolExecutor(4) as pool:  # each holds a frame or two, 250 MB with 20 megapixels
         sky, wide, noise, blocks, full = zip(*pool.map(measured, paths))
-    light = lights(blocks, full, [e for _, e in exposures])
+    light = lights(blocks, full, [p.exposure * p.iso for _, p in went])
     colour = np.mean(wide, 0) / np.mean(wide, 0)[1]  # the three colours get the same spread, as from Siril's -rgb_equal: MINE is measured on such sums
     with open(aligned + ".seq", "a") as f:
         for k in range(len(frames)):
@@ -194,7 +194,7 @@ def together(w, aligned, sets, out, log):
         f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\nnoise: " + " ".join(f"{n / x:.2e}" for n, x in zip(noise, light)) + "\nwidth: " + " ".join(f"{x:.2f}" for x in width) + "\n")
     seq, s, sums = os.path.basename(aligned), f"cd {os.path.dirname(aligned)}\n", []
     for n in range(len(sets)):
-        here = [k for k, (m, _) in enumerate(exposures) if m == n]
+        here = [k for k, (m, _) in enumerate(went) if m == n]
         weight = sum((light[k] / noise[k] / width[k]) ** 2 for k in here)
         if len(here) > 1:
             s += (f"unselect {seq} 1 {len(frames)}\nselect {seq} {here[0] + 1} {here[-1] + 1}\nsetref {seq} {here[0] + 1}\n"
@@ -205,9 +205,10 @@ def together(w, aligned, sets, out, log):
     ok, text = siril(w, s, log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
+    went = [[p for m, p in went if m == n] for n in range(len(sets))]
     if len(sums) == 1:
         os.replace(sums[0][0], out)
-        return len(frames)
+        return went
     sky, _, _, blocks, full = zip(*(measured(path) for path, _, _ in sums))
     total, weights = 0, 0
     for (path, weight, by), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
@@ -216,7 +217,7 @@ def together(w, aligned, sets, out, log):
         total, weights = total + (a - dark[:, None, None]) * by / x * there, weights + there
     total = np.where(weights, total / np.maximum(weights, 1e-30), 0)
     fits.write(out, np.where(weights, (total - total.min()) / (total.max() - total.min()), 0), head)
-    return len(frames)
+    return went
 
 
 def balance(path, by):

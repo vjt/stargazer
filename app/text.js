@@ -154,7 +154,10 @@ export const text = {
     },
     sees: ({ camera, round, width, height, scale, power, pupil }) => round ? `${number(power)} ingrandimenti, campo ${wide(width)}, pupilla ${number(pupil, 1)} mm` : `Campo ${wide(width)} × ${wide(height)}, ${number(scale, 1)}″ per punto`,
     name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
-    missing: 'Manca ancora qualcosa.', use: 'Usa questo', byItself: 'Con la camera collegata si passa da soli alle foto.',
+    missing: 'Manca ancora qualcosa.', use: 'Usa questo', back: 'Indietro',
+    noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
+    notThere: name => `${name} non è collegata. Accendila, collegala dalla pagina «Foto», poi riprova.`, another: (there, wanted) => `È collegata ${there}, e questo setup è per ${wanted}.`,
+    byEye: name => `${name} è collegata, ma adesso guardi tu.`, toCamera: 'Passa alla camera',
     sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
     skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
     failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',
@@ -224,7 +227,9 @@ export const text = {
   move: {
     open: 'Sposta', hold: 'Tieni premuta una freccia', north: 'Nord', south: 'Sud', east: 'Est', west: 'Ovest',
     pad: 'Col pad: la levetta muove, più la inclini più va forte. Anche la croce, con L1 che rallenta e R1 che accelera. Cerchio (o B) è lo STOP.',
-    speed: 'Velocità, da pianissimo a tutta', now: (n, all) => `Velocità ${n} di ${all}`,
+    noPad: 'Il pad non lo vedo. Collegalo al telefono, poi chiudi del tutto questa pagina e riaprila. Poi premi un tasto: la levetta da sola non lo sveglia.',
+    tops: { 6: 'piano', 8: 'media', 9: '640×', 12: 'ultra' }, gotos: 'Questa vale anche per i «Vai».',
+    speed: 'Velocità, da pianissimo a tutta', inStars: 'Velocità, in volte quella delle stelle', times: x => `${number(x, x < 10 ? 1 : 0)}×`, now: (n, all) => `Velocità ${n} di ${all}`,
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
@@ -255,6 +260,7 @@ export const text = {
     dark: n => `Non riconosco le stelle attorno al polo: ${n ? `vedo ${one(n, 'punto', 'punti')}` : 'non vedo niente'}. Il tappo? Nuvole? Il polo è davanti alla camera?`,
     covered: 'Dopo il giro non riconosco più le stelle. C’è qualcosa davanti?',
     halted: 'Il giro si è interrotto.', none: 'Il PoleMaster non c’è. Il cavo?', south: 'Per ora so farlo solo col polo nord.',
+    light: 'Luce del cannocchiale polare', lightText: '0 è spenta. Se la cambi dalla pulsantiera, qui non si vede.',
   },
 
   // the pictures
