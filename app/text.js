@@ -222,7 +222,7 @@ export const text = {
       line: 'Finito perché è mancato il contatto col telescopio.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
     parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
-    sun: 'Troppo vicino al Sole', low: 'Troppo basso',
+    sun: 'Troppo vicino al Sole', low: 'Troppo basso', wayOut: 'Le frecce accese lo portano via da lì.',
   },
 
   // the axis of the mount to the pole

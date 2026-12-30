@@ -1,7 +1,7 @@
 // The refusals, and the hour at which something sinks, against positions that others worked out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refusal, sinks, sun, horizon, today, distance, SUN_DISTANCE } from '../app/guard.js';
+import { onward, refusal, sidereal, sinks, sun, horizon, today, distance, SUN_DISTANCE } from '../app/guard.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, expected ${b}`);
 const site = { lat: 45, lon: 10 };
@@ -75,4 +75,22 @@ test('when something reaches the lowest height', () => {
   }
   assert.equal(sinks({ ra: 2.53, dec: 89.26 }, site, night, 15), null, 'the pole star never sinks');
   assert.equal(sinks({ ra: 6.4, dec: -52.7 }, site, night, 15), null, 'Canopus is never up there');
+});
+
+test('by hand a telescope that is too low, or too near the Sun, may only go out of there', () => {
+  const lst = sidereal(site.lon, night), hour = h => ({ ra: ((lst - h) % 24 + 24) % 24, dec: 20 });  // of that day and not of J2000: here the difference does not matter
+  const west = hour(6.5), east = hour(-6.5), ways = (place, date, lowest) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(way => onward(place, way, site, date, lowest)?.why || '');
+  assert.ok(horizon(west, site, night).altitude < 15 && horizon(west, site, night).altitude > 5);
+  assert.deepEqual(ways(west, night, 15), ['low', '', '', 'low'], 'low in the west: back to the east, or north');
+  assert.deepEqual(ways(east, night, 15), ['', 'low', '', 'low'], 'low in the east: on to the west, or north');
+  assert.deepEqual(ways(west, night, 5), ['', '', '', ''], 'where it may be it may go anywhere');
+  assert.equal(onward(west, [1, 1], site, night, 15) === null, horizon({ ra: west.ra - 0.5 / 15, dec: 20.5 }, site, night).altitude > horizon(west, site, night).altitude, 'askew: what comes out of the two');
+  assert.equal(onward(west, [0, 0], site, night, 15), null, 'no way at all is not a wrong one');
+  const noon = new Date('2026-06-21T11:20:00Z'), s = sun(noon), above = { ra: s.ra, dec: s.dec + 10 };
+  assert.deepEqual(ways(above, noon, 0).slice(2), ['', 'sun'], 'north of the Sun: only north');
+  // over the pole it comes down on the other side of it
+  const pole = { ra: 3, dec: 89.8 };
+  assert.equal(onward(pole, [0, 1], site, night, 60)?.why || '', horizon({ ra: 15, dec: 89.7 }, site, night).altitude >= horizon(pole, site, night).altitude ? '' : 'low');
+  assert.equal(onward(null, [1, 0], site, night, 0).why, 'target');
+  assert.equal(onward(west, [1, 0], null, night, 0).why, 'site');
 });

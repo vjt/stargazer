@@ -21,8 +21,8 @@ const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, A = 0, B = 1
 // that, and the others share the rest. A speed is left only when it is left clearly.
 const REST = 0.2, RIM = 0.92, CLEAR = 0.03;
 
-// `no` says why the telescope may not move from where it is, or nothing.
-export function moving(app, no) {
+// `against` says why the telescope may not move from where it is, or nothing; with [west, north], each -1, 0 or 1, why it may not move that way.
+export function moving(app, against) {
   const { indigo } = app;
   const speeds = () => indigo.mirror.state('BRAKE', BRAKE) ? SPEEDS : SPEEDS.slice(0, 2);
   const speed = () => speeds().includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
@@ -63,6 +63,10 @@ export function moving(app, no) {
   // wants that, the eye on the map does not. Our driver of it does either; of another mount INDIGO says north and means it.
   const choice = () => 'SKY' in indigo.mirror.items(ARROWS), arrows = () => app.saved.arrows === 'SKY' ? 'SKY' : 'MOTOR';
   const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
+  const no = want => {
+    const { [RA]: ra, [DEC]: dec } = want || {}, north = (dec === 'NORTH') - (dec === 'SOUTH');
+    return against(want && [(ra === 'WEST') - (ra === 'EAST'), turned() ? -north : north]);
+  };
   let held = {}, pace = null, beat = null;  // what moves: { property: item }
   let taken = new Set();                    // of these INDIGO has said that they move
   let began = 0, last = null;               // the last movement: { by, why, seconds }, who ended it and how long it was. The menu shows it
@@ -72,7 +76,7 @@ export function moving(app, no) {
 
   // `by`: who ends it, when it wants nothing.
   function move(want, at = speed(), own = false, by = 'pad') {
-    if (no()) [want, by] = [{}, 'no'];
+    if (no(want)) [want, by] = [{}, 'no'];
     alone = own;
     ended(want, by);
     const ends = Object.keys(held).filter(name => !want[name]), moves = Object.keys(want), faster = at !== pace;
@@ -148,7 +152,7 @@ export function moving(app, no) {
     const want = way ? [WAYS[way], speed()] : lean(found?.axes), now = JSON.stringify(want);
     if (!want) spent = false;
     if (now !== told && !spent) {
-      if (want && told === 'null') app.say(no());
+      if (want && told === 'null') app.say(no(want[0]));
       if (want || told !== 'null') move(...want || [{}]);
     }
     told = now;
@@ -167,7 +171,7 @@ export function moving(app, no) {
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
       giveBack();
-      if (!indigo.live || no()) return release(indigo.live ? 'no' : 'line');
+      if (!indigo.live || no(held)) return release(indigo.live ? 'no' : 'line');
       for (const [name, item] of Object.entries(held)) {
         if (indigo.mirror.value(name, item)) taken.add(name);
         else if (taken.has(name)) return drop('mount');
@@ -178,11 +182,11 @@ export function moving(app, no) {
       // The arrows are made once: a button that is made again under a finger would not feel it go up.
       build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
       fill(box) {
-        const why = no(), [words, arrowPad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
-        put(words, [why, app.note(), app.where(), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()),
+        const why = no(), ways = Object.values(WAYS).map(way => no(way)), [words, arrowPad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
+        put(words, [why, ways.every(Boolean), app.note(), app.where(), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()), why && !ways.every(Boolean) && h('p', {}, text.move.wayOut),
           (pad || app.saved.pad) && h('p', {}, pad ? text.move.pad : text.move.noPad), app.padWords() && h('p', {}, app.padWords())]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, arrowPad.children[n]])) {
-          e.disabled = Boolean(why);
+          e.disabled = Boolean(no(WAYS[way]));
           const name = text.move[!turned() ? way : { north: 'south', south: 'north' }[way] || way];
           if (e.textContent !== name) e.textContent = name;
           e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));

@@ -1,7 +1,7 @@
 // The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
 import { Indigo } from './indigo.js';
-import { refusal, distance, horizon, sinks, sun, today } from './guard.js';
+import { onward, refusal, distance, horizon, sinks, sun, today } from './guard.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
 import { calibration } from './calibration.js';
@@ -289,8 +289,8 @@ const app = {
   tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
 const WORK = ['move', 'guide', 'pictures'];
-const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app, () => {
-  const now = mount(), away = now.at && refusal(now.at, site(), new Date(), saved.lowest);
+const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app, turn => {
+  const now = mount(), away = now.at && (turn ? onward(now.at, turn, site(), new Date(), saved.lowest) : refusal(now.at, site(), new Date(), saved.lowest));
   return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
     : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away ? text.move[away.why] || text.where : '';
 });

@@ -59,18 +59,36 @@ export function sinks(target, site, date, lowest) {
   return new Date(+date + (Math.acos(cosine) / D / 15 - west) / 1.00273791 * 3600000);
 }
 
+// How a place stands to what is forbidden: degrees from the Sun, and above the horizon.
+const seen = (at, site, date) => ({ away: distance(at, sun(date)), altitude: horizon(at, site, date).altitude });
+
+const good = (x, least, most) => typeof x === 'number' && x >= least && x <= most;  // NaN is neither
+
 // null when the telescope may go there, or the reason why not:
 //   { why: 'target' }                     that is not a place in the sky
 //   { why: 'site' }                       without a site nobody knows where the horizon is
 //   { why: 'sun', distance }              less than SUN_DISTANCE from the Sun, day or night
 //   { why: 'low', altitude, lowest }      under the horizon, or under the lowest altitude that was chosen
 export function refusal(target, site, date, lowest) {
-  const good = (x, least, most) => typeof x === 'number' && x >= least && x <= most;  // NaN is neither
   if (!target || !good(target.ra, 0, 24) || !good(target.dec, -90, 90)) return { why: 'target' };
   if (!site || !good(site.lat, -90, 90) || !good(site.lon, -180, 360)) return { why: 'site' };
-  const at = today(target, date), away = distance(at, sun(date));
-  if (!(away >= SUN_DISTANCE)) return { why: 'sun', distance: away };
-  const { altitude } = horizon(at, site, date), least = good(lowest, 0, 90) ? lowest : 0;
-  if (!(altitude >= least)) return { why: 'low', altitude, lowest: least };
+  return forbidden(seen(today(target, date), site, date), lowest);
+}
+// `from`, how it stands where the telescope is: whoever is in a forbidden place already may leave it, and go no deeper.
+function forbidden({ away, altitude }, lowest, from) {
+  const least = good(lowest, 0, 90) ? lowest : 0;
+  if (!(away >= Math.min(SUN_DISTANCE, from?.away ?? SUN_DISTANCE))) return { why: 'sun', distance: away };
+  if (!(altitude >= Math.min(least, from?.altitude ?? least))) return { why: 'low', altitude, lowest: least };
   return null;
+}
+
+// By hand: null when the telescope may go on from `place` the way that it turns, west and north, each -1, 0 or 1. Everywhere that is allowed,
+// and in a forbidden place only on the way out.
+const STEP = 0.5;  // degrees that it is looked ahead
+export function onward(place, [west, north], site, date, lowest) {
+  const no = refusal(place, site, date, lowest);
+  if (!no || no.why === 'target' || no.why === 'site') return no;
+  const { ra, dec } = today(place, date), d = dec + north * STEP, over = Math.abs(d) > 90;  // over the pole it comes down on the other side
+  const next = { ra: (ra - west * STEP / 15 + (over ? 12 : 0) + 24) % 24, dec: over ? Math.sign(d) * 180 - d : d };
+  return forbidden(seen(next, site, date), lowest, seen({ ra, dec }, site, date));
 }
