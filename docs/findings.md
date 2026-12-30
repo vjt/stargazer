@@ -249,6 +249,9 @@ driver talks through libusb. The symbols that the two published armhf files impo
   and a clock that is corrected later moves the sky under it. The time and the place must be right **before** the mount is connected.
 - STOP is `:Q#`; tracking on and off are `:X122#` and `:X120#`. A goto does not start the tracking: MEASURED on the mount, after a STOP (which sends `:X120#` too) three gotos arrived, `:X34#` said 0 for the motor and the right ascension grew with the sidereal time. A StarGO that tracked before the goto tracks after it, and one that comes out of the park tracks at once. The simulated StarGO of INDIGO starts it with every goto.
 - When the driver disconnects it sends `:Q#`. When INDIGO dies it sends nothing.
+- **The light of the polar scope is `:X07n#`**, n from 0 (off) to 9. READ in the makers' own program for Windows (StarGo.exe 7.0.9: its slider "POLAR FINDER LED" sends this, and shows n × 10 %, "Off" at 0 and "Max" at 9); their Android app has the same
+  `:X07`. No public list of the commands has it. Their manual says that the light is off when the mount is switched on, and that Fn with SPEED+ or SPEED- on the keypad changes it too. We found no question that asks for it. Our patch gives it as `X_STARGO_POLAR_LIGHT`.
+  Tried on a simulated StarGO only: that the real one takes it, and that it answers nothing, is to be measured.
 - The limits and the meridian flip are left as they are set in the controller.
 - **Switched on, it does not know where it looks**, and says it: `:X39#` answers `PX#`. The driver did not ask, and published a position that meant nothing, on the meridian and the equator. In this state the mount refused two
   gotos at once (why, the driver does not say), and the tracking was on afterwards. Our patch

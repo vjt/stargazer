@@ -100,6 +100,7 @@ nav button { flex: 0 0 76px; height: 84px; padding: 0; font-size: 16px; }
 .verdict > button { display: block; width: 100%; margin-top: 10px; }
 .key { font-size: 15px; }
 .sets section { border-top: 1px solid var(--line); border-bottom: 0; }
+.rows section > .ten { display: grid; grid-template-columns: repeat(5, 1fr); }
 .sets b { flex: 1; align-self: center; text-align: center; font-size: 22px; }
 .pair button { display: flex; flex-direction: column; align-items: center; font-size: 26px; font-weight: 700; padding: 8px; }
 .pair small { font-weight: 400; white-space: nowrap; }
