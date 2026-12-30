@@ -10,7 +10,7 @@ import statistics
 import time
 
 from indigo import Indigo
-from setup import SITE, setup
+from setup import setup
 
 M = "Mount Agent"
 STARS = {  # J2000, hours and degrees
@@ -49,11 +49,8 @@ async def goto(i, ra, dec):
 
 
 async def far(i):
-    """A goto that lasts, to a place that the keeper allows at every hour: between 85 degrees and the equator, three hours from the south, on the
-    side where the Sun is not."""
-    morning = (time.time() / 3600 + SITE["LONGITUDE"] / 15) % 24 < 12
-    ra = i.get(M, "MOUNT_LST_TIME", "TIME") + (-3 if morning else 3)
-    return await goto(i, ra % 24, 0.0 if i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") > 42 else 85.0)
+    """A goto that lasts: between 85 degrees and the equator, three hours from the south."""
+    return await goto(i, (i.get(M, "MOUNT_LST_TIME", "TIME") + 3) % 24, 0.0 if i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC") > 42 else 85.0)
 
 
 async def slew_to(i, ra, dec):

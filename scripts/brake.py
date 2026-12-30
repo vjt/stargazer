@@ -15,6 +15,7 @@ from setup import setup
 
 HTTP = URL.replace("ws", "http", 1)
 B = "Brake"
+RUN = f"-{time.time():.0f}"  # in the name of each STOP: one that the brake has heard before is the twin of an old one
 count = lambda i: i.get(B, "STOPS", "COUNT")
 why = lambda i: i.get(B, "STOP", "WHY")
 busy = lambda i: i.state(M, "AGENT_START_PROCESS") == "Busy"
@@ -133,22 +134,22 @@ async def twins(i, track, star, other):
     """The same STOP on two ways, and what comes between them."""
     await arrive(i, star)
     # The second one comes after the next order: it does nothing.
-    status, n = await post("a1")
+    status, n = await post("a1" + RUN)
     assert status == 200
-    await i.until(lambda: count(i) == n and i.get(B, "STOP", "ID") == "a1", 2, "the news of the STOP")
+    await i.until(lambda: count(i) == n and i.get(B, "STOP", "ID") == "a1" + RUN, 2, "the news of the STOP")
     await i.change(B, "KNOWS", {"STOPS": n})
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await watch(i, 5)
     await goto(i, *other)
     await i.until(lambda: busy(i), 3, "the goto")
-    assert await post("a1") == (200, n)
-    await i.change(B, "STOP", {"ID": "a1"})
+    assert await post("a1" + RUN) == (200, n)
+    await i.change(B, "STOP", {"ID": "a1" + RUN})
     await asyncio.sleep(0.5)
     assert busy(i), "a late STOP has ended the order that came after it"
     print("  a late twin, twice: the next goto goes on")
     # Another name stops it, of course.
     sent = time.monotonic()
-    assert await post("a2") == (200, n + 1)
+    assert await post("a2" + RUN) == (200, n + 1)
     print(f"  the next STOP: answer after {(time.monotonic() - sent) * 1000:.0f} ms, ", end="")
     await asyncio.sleep(1.5)
     print(f"still after {still(track, sent):.2f} s")
@@ -159,16 +160,16 @@ async def twins(i, track, star, other):
     await watch(i, 5, stops=n)
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await goto(i, *star)
-    await i.change(B, "STOP", {"ID": "a2"})  # the twin, in its place behind it
+    await i.change(B, "STOP", {"ID": "a2" + RUN})  # the twin, in its place behind it
     await asyncio.sleep(2)
     print(f"  an order from before the STOP, and then the twin: moved for {still(track, began):.2f} s, follows {follows(i)}")
     assert not busy(i) and not follows(i) and still(track, began) < 1
     # The same by hand.
-    await post("a3")
+    await post("a3" + RUN)
     began = time.monotonic()
     await i.change(B, "BRAKE", {"SECONDS": 0.8, "STOPS": n})
     await i.change(M, "MOUNT_MOTION_DEC", {"SOUTH": True})
-    await i.change(B, "STOP", {"ID": "a3"})
+    await i.change(B, "STOP", {"ID": "a3" + RUN})
     await asyncio.sleep(1.5)
     print(f"  the same by hand: moved for {still(track, began):.2f} s")
     assert not i.get(M, "MOUNT_MOTION_DEC", "SOUTH") and still(track, began) < 1
@@ -176,7 +177,7 @@ async def twins(i, track, star, other):
 
 async def races(i, track, star, other):
     """STOP some milliseconds after an order: INDIGO's agent says that it works before it has told the mount (its own abort comes too early then)."""
-    lost, late, run = [], 0, int(time.time())  # a name that the brake has heard before is the twin of an old STOP
+    lost, late = [], 0
     stands = lambda: not follows(i) and i.state(M, "MOUNT_EQUATORIAL_COORDINATES") != "Busy"
     for name, orders in (("goto", [("AGENT_MOUNT_EQUATORIAL_COORDINATES", dict(zip(("RA", "DEC"), other))), ("AGENT_START_PROCESS", {"SLEW": True})]), ("park", [("AGENT_START_PROCESS", {"PARK": True})])):
         for n in range(20):
@@ -190,7 +191,7 @@ async def races(i, track, star, other):
             for order in orders:
                 await i.change(M, *order)
             await asyncio.sleep(n * 0.0003)
-            sent = await i.change(B, "STOP", {"ID": f"{name}{n}-{run}"})
+            sent = await i.change(B, "STOP", {"ID": f"{name}{n}{RUN}"})
             # A mount that has not heard the abort is stopped at its next look: one each second at rest, five while it goes.
             end = sent
             while time.monotonic() < sent + 2:
@@ -201,7 +202,7 @@ async def races(i, track, star, other):
             # The simulated mount says once in 100 times that it is parked, when it has only been stopped at once.
             if end - sent > 1.5 or still(track, sent) > 1.5:
                 lost.append(f"{name} after {n * 0.3:.1f} ms: moved {still(track, sent):.2f} s, follows {follows(i)}, parked {i.get(M, 'MOUNT_PARK', 'PARKED')} {i.state(M, 'MOUNT_PARK')}, at dec {i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC'):.1f}")
-                await i.change(B, "STOP", {"ID": f"{name}{n}-{run} again"})
+                await i.change(B, "STOP", {"ID": f"{name}{n}{RUN} again"})
                 await asyncio.sleep(1)
     print(f"  40 times, 0 to 6 ms after the order; it went on: {lost or 'never'}; at the latest it stood still after {late:.2f} s")
     assert not lost
@@ -222,7 +223,7 @@ async def main():
         for case in [c for c in CASES if not sys.argv[1:] or c.__name__ in sys.argv[1:]]:
             print(f"{case.__name__}: {case.__doc__}")
             await case(i, track, star, other)
-        await post("end")
+        await post("end" + RUN)
     print("all right")
 
 

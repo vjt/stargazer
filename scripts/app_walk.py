@@ -270,9 +270,9 @@ async def state(b, word, seconds):
     await b.until(f"document.querySelector('#state')?.innerText === {word!r}", seconds)
 
 
-def line(on):
+def line(b, on):
     """Takes the browser's container off the network, as a phone that goes out of reach: nobody tells anybody."""
-    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, "stargazer-browser"], check=True)
+    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, b.box], check=True)
 
 
 async def travel(i, b):
@@ -301,7 +301,7 @@ async def truth(i, b):
 
     await travel(i, b)
     await state(b, "Si muove", 2)
-    line(False)
+    line(b, False)
     gone = loop.time()
     await state(b, "Nessun contatto", 10)
     print(f"line lost during a slew, said after {loop.time() - gone:.1f} s:", await b.words())
@@ -311,7 +311,7 @@ async def truth(i, b):
     print("STOP without a line:", await b.words())
     await still(i)
     await travel(i, b)
-    line(True)
+    line(b, True)
     back = loop.time()
     await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 20, "the late STOP")
     print(f"line back: the STOP that waited reached the mount after {loop.time() - back:.1f} s")
@@ -344,9 +344,9 @@ async def refuse(i, b):
     await calm(i)
     await b.go()
     await state(b, "Parcheggiato", 5)
-    sums = """(async () => { const { horizon, today } = await import('./guard.js'); const now = new Date(), site = { lat: 45, lon: 10 };
+    sums = """(async () => { const { horizon, today } = await import('./guard.js'); const now = new Date(), site = { lat: %s, lon: %s };
         const list = await (await fetch('sky/catalog.json')).json();
-        return list.slice(0, 60).map(([n, , ra, dec]) => [n[0], ra, dec, horizon(today({ ra, dec }, now), site, now).altitude]); })()"""
+        return list.slice(0, 60).map(([n, , ra, dec]) => [n[0], ra, dec, horizon(today({ ra, dec }, now), site, now).altitude]); })()""" % (SITE["LATITUDE"], SITE["LONGITUDE"])
     ours = await b.js(sums)
     theirs = await b.worker("(" + json.dumps(ours) + ").map(([n, ra, dec]) => stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', vector({ ra, dec })))[1] / D)")
     off = [abs(a[3] - t) for a, t in zip(ours, theirs) if a[3] > 5]
@@ -496,12 +496,12 @@ async def hand(i, b):
     await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
     print(f"it wakes: the arrows are back after {time.monotonic() - back:.1f} s")
     await down("Sud")
-    line(False)
+    line(b, False)
     cut = time.monotonic()
     await i.until(lambda: not moves(), 15, "the end without a line")
     print(f"the line goes away: it stood still after {time.monotonic() - cut:.1f} s")
     await lift()
-    line(True)
+    line(b, True)
     await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
     x, y = await down("Est")
     sx, sy = await b.js("(() => { const r = document.querySelector('#stop').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")

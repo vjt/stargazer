@@ -41,7 +41,9 @@ MEASURE = """(() => {
 
 class Browser:
     async def __aenter__(self):
-        self.p = await asyncio.create_subprocess_exec(*COMMAND, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=1 << 26)
+        name = COMMAND.index("--name") + 1
+        self.box = f"{COMMAND[name]}-{os.urandom(4).hex()}"  # there may be two at once: two phones
+        self.p = await asyncio.create_subprocess_exec(*COMMAND[:name], self.box, *COMMAND[name + 1:], stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=1 << 26)
         self.n, self.waiting, self.errors = 0, {}, []
         self.reader = asyncio.create_task(self.read())
         target = (await self.call("Target.createTarget", url="about:blank"))["targetId"]

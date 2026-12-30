@@ -18,8 +18,8 @@ from mount import M, far
 from setup import setup
 
 
-def memory():
-    out = subprocess.run(["docker", "exec", "stargazer-browser", "sh", "-c",
+def memory(b):
+    out = subprocess.run(["docker", "exec", b.box, "sh", "-c",
                           "for p in /proc/[0-9]*; do tr '\\0' ' ' <$p/cmdline | grep -o 'type=[a-z-]*' | head -1; grep Pss: $p/smaps_rollup; done 2>/dev/null"], capture_output=True, text=True).stdout.split()
     sizes, kind = {}, "browser"
     for i, word in enumerate(out):
@@ -75,7 +75,7 @@ async def main():
             print(f"  {group}: {n} files, {total / 1000:.0f} kB")
         print(f"  all: {sum(t for _, t in size.values()) / 1000:.0f} kB")
         print("hosts asked:", sorted({u.split("/")[2] for u in urls.values() if "//" in u}))
-        print("memory of the engine:", round(await b.worker("stel.HEAPU8.length / 1048576")), "MB; of the browser's processes (MB):", memory())
+        print("memory of the engine:", round(await b.worker("stel.HEAPU8.length / 1048576")), "MB; of the browser's processes (MB):", memory(b))
         await asyncio.sleep(8)  # the last things fade in
         print("at rest:", await frames(b, 5))
 

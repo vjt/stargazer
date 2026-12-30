@@ -14,10 +14,10 @@ import time
 
 import aiohttp
 
-from brake import B, M, busy, count, follows, post, still
+from brake import B, M, RUN, busy, count, follows, post, still
 from indigo import URL, Indigo, Timeout
 from mount import Track, altitude
-from setup import setup
+from setup import SITE, setup
 
 K = "Keeper"
 BOX = os.environ.get("PROJECT", "stargazer") + "-{}-1"
@@ -155,7 +155,7 @@ async def light(p, track):
         assert p.no("STOPPED")["why"] == "sun" and abs(at - ra) * 15 * math.cos(math.radians(dec)) > 19.9
         await p.arrive(-3, 88)
     finally:
-        await p.give("GEOGRAPHIC_COORDINATES", {"LATITUDE": 45.0, "LONGITUDE": 10.0, "ELEVATION": 100})
+        await p.give("GEOGRAPHIC_COORDINATES", SITE)
         await asyncio.sleep(1.5)
 
 
@@ -256,8 +256,8 @@ async def old(p, track):
     await p.goto(p.lst, 10)
     await asyncio.sleep(0.3)
     n = count(p)
-    status, m = await post("w1")
-    await p.change(B, "STOP", {"ID": "w1"})
+    status, m = await post("w1" + RUN)
+    await p.change(B, "STOP", {"ID": "w1" + RUN})
     await asyncio.sleep(0.5)
     docker("unpause", "keeper")  # soon: the gate has not given the connection up yet
     await asyncio.sleep(3)
@@ -334,9 +334,10 @@ async def two(p, track):
         await p.goto(p.lst, 10)
         await p.until(lambda: busy(p), 3, "the goto")
         await asyncio.sleep(0.5)
-        sent = await b.change(B, "STOP", {"ID": "b1"})
+        sent = await b.change(B, "STOP", {"ID": "b1" + RUN})
         await b.until(lambda: not busy(b), 2, "the STOP")
         print(f"  the second one presses STOP: ended after {(time.monotonic() - sent) * 1000:.0f} ms")
+        await p.until(lambda: count(p) == count(b), 2, "the news of the STOP to reach the first")  # before that its hand is refused: `stopped`
         await p.give("MOUNT_SLEW_RATE", {"MAX": True})
         hold = asyncio.create_task(p.hold("DEC", "NORTH", 5))
         await b.until(lambda: b.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the hand of the first")
@@ -362,7 +363,7 @@ async def again(p, track):
                     ("Imager Agent", "FILTER_CCD_LIST", "CCD Imager Simulator"), ("Guider Agent", "FILTER_CCD_LIST", "CCD Guider Simulator"), (M, "FILTER_RELATED_AGENT_LIST", "Imager Agent"))), 10, "the devices")
                 print(f"  mount, cameras and their relations are there {time.monotonic() - began:.1f} s after it")
                 await asyncio.sleep(1)
-                return await q.change(M, "GEOGRAPHIC_COORDINATES", {"LATITUDE": 45.0, "LONGITUDE": 10.0, "ELEVATION": 100})
+                return await q.change(M, "GEOGRAPHIC_COORDINATES", SITE)
         except (aiohttp.ClientError, ConnectionError, AssertionError):
             assert time.monotonic() - began < 20
             await asyncio.sleep(0.2)
@@ -388,7 +389,7 @@ async def main():
                 await p.change(B, "BRAKE", {"SECONDS": 0})
                 await asyncio.sleep(1)
             await case(p, Track(p))
-    await post("end")
+    await post("end" + RUN)
     print("all right")
 
 
