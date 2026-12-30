@@ -215,7 +215,9 @@ test('only what the app orders passes', () => {
 test('all that the app orders passes', () => {
   let found = 0;
   for (const file of readdirSync(new URL('../app/', import.meta.url)).filter(f => f.endsWith('.js'))) {
-    const code = readFileSync(new URL('../app/' + file, import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../app/' + file, import.meta.url), 'utf8');
+    const names = Object.fromEntries([...source.matchAll(/\b([A-Z]+) = '([A-Z][A-Z_]{4,})'/g)].map(([, short, name]) => [short, name]));  // const LIGHT = 'MOUNT_X_...'
+    const code = source.replace(/\b[A-Z]+(?=, \{)/g, short => names[short] ? `'${names[short]}'` : short);
     for (const [, name, items] of code.matchAll(/'([A-Z][A-Z_]{4,})', \{ ([^}]*)\}/g)) {
       const item = items.match(/^'?([A-Z][A-Z_]+)'?:/)?.[1];
       found++;
