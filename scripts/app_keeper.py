@@ -97,7 +97,7 @@ async def two(i, b):
 
 # Among all pairs of known things: from here to there both ends are good, the way is not, and there is a place to go first.
 PAIR = """(async () => {
-  const { refusal, way, via } = await import('./guard.js'), now = new Date(), here = [{ lat: 45, lon: 10 }, now, 15];
+  const { refusal, way, via } = await import('./guard.js'), now = new Date(), here = [{ lat: %s, lon: %s }, now, 15];
   const all = (await (await fetch('sky/catalog.json')).json()).map(([names, , ra, dec]) => ({ name: names[0], ra, dec })).filter(o => !refusal(o, ...here));
   const known = [...document.querySelectorAll('.list button span:first-child')].map(e => e.firstChild.textContent);
   for (const to of all.filter(o => known.includes(o.name))) for (const from of all.slice(0, 200)) if (way(from, to, '%s', ...here)?.way) return { from, to };
@@ -107,7 +107,7 @@ PAIR = """(async () => {
 async def way(i, b):
     await up_there(i, b)
     await b.press("Cerca")
-    pair = await b.js(PAIR % ("EAST" if i.get(M, "MOUNT_SIDE_OF_PIER", "EAST") else "WEST"))
+    pair = await b.js(PAIR % (*(i.get(M, "GEOGRAPHIC_COORDINATES", n) for n in ("LATITUDE", "LONGITUDE")), "EAST" if i.get(M, "MOUNT_SIDE_OF_PIER", "EAST") else "WEST"))
     assert pair, "no such pair now"
     await tell(i, pair["from"]["ra"], pair["from"]["dec"])
     await asyncio.sleep(1)
