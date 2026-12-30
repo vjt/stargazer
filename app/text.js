@@ -210,6 +210,7 @@ export const text = {
     open: 'Sposta', hold: 'Tieni premuta una freccia', north: 'Nord', south: 'Sud', east: 'Est', west: 'Ovest',
     pad: 'Col pad: la levetta muove, più la inclini più va forte. Anche la croce, con L1 che rallenta e R1 che accelera. Cerchio (o B) è lo STOP.',
     noPad: 'Il pad non lo vedo. Collegalo al telefono, poi chiudi del tutto questa pagina e riaprila. Poi premi un tasto: la levetta da sola non lo sveglia.',
+    tops: { 6: 'piano', 8: 'media', 9: '640×', 12: 'ultra' }, gotos: 'Questa vale anche per i «Vai».',
     speed: 'Velocità, da pianissimo a tutta', inStars: 'Velocità, in volte quella delle stelle', times: x => `${number(x, x < 10 ? 1 : 0)}×`, now: (n, all) => `Velocità ${n} di ${all}`,
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
