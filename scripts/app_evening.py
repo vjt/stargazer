@@ -192,6 +192,7 @@ async def guide(i, b):
     await i.until(lambda: i.get(G, "AGENT_GUIDER_SETTINGS", "I_GAIN_RA") == 0.5, 3, "the setting back")
     print("a setting changed and changed back while it guides")
 
+    await b.drawn()
     await b.call("Page.reload")
     await state(b, "Guida", 10)
     await b.press("Guida", "#acts")
@@ -387,6 +388,7 @@ async def between(i, b):
     i.listeners.remove(see)
     print(f"  finished: {len(await listing()) - len(before)} files, moved {len(spans)} time in {spans[0][0]:.1f} s, {spans[0][1]:.2f} points from its place at the end; {(await b.js('document.querySelector(".key").innerText')).splitlines()[-1]}")
     assert len(await listing()) - len(before) == 5 and len(spans) == 1 and spans[0][1] < 0.5, spans
+    await b.drawn()
     await b.call("Page.reload")
     await state(b, "Guida", 10)
     await b.press("Foto", "#acts")

@@ -290,6 +290,7 @@ async def truth(i, b):
     await b.go()
     await state(b, "Parcheggiato", 5)
 
+    await b.drawn()  # before it moves: it is to be loaded again half way
     await travel(i, b)
     await state(b, "Si muove", 2)
     print("another client moves it:", await b.words())

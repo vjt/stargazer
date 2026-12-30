@@ -88,8 +88,18 @@ class Phone(pages.Browser):
         finally:
             self.session = page
 
+    async def drawn(self):
+        """The sky stops, and all of it is drawn: before every reload.
+
+        Without a graphics chip its frames wait in a line, seconds long on a busy machine, and Chromium draws them all
+        before the next page may begin: that is not the time that our page needs. A pixel can be read only when all is drawn.
+        """
+        for w in self.workers:
+            await self.worker("try { ask = () => {}; stel.canvas.getContext('webgl').readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)); } catch { /* it has not begun yet */ }", w)
+
     async def go(self, wait=20):
         """Opens the app and waits until the sky is there."""
+        await self.drawn()
         self.workers.clear()
         await self.call("Page.navigate", url=URL)
         await self.until("document.querySelector('#words h1')", 10)
