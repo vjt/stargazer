@@ -7,12 +7,13 @@ import { BRAKE, MOUNT, order } from './indigo.js';
 import { awake, button, h, put } from './parts.js';
 import { text } from './text.js';
 
-const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS', TUNED = 'MOUNT_X_STARGO_SPEEDS';
+const RA = 'MOUNT_MOTION_RA', DEC = 'MOUNT_MOTION_DEC', ARROWS = 'MOUNT_X_STARGO_ARROWS', TUNED = 'MOUNT_X_STARGO_SPEEDS', TOP = 'MOUNT_X_STARGO_TOP_SPEED';
 const WAYS = { north: { [DEC]: 'NORTH' }, south: { [DEC]: 'SOUTH' }, east: { [RA]: 'EAST' }, west: { [RA]: 'WEST' } };
 const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 // Of a mount that lets us choose them, the first three. It has only the fastest one of each kind and a half, a third, a fourth... of it: these
 // are those numbers, each clearly slower than the one before. The first speed is then no longer the one of the guide, which stays as it is.
 const PARTS = [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 26, 33, 44, 66, 88, 132], OURS = [132, 33, 3];
+const TOPS = [9, 8, 6];  // and the last one: these are all that there are
 const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
 // Of a controller with the "standard" order of the buttons (w3.org/TR/gamepad): the cross as the arrows stand on the page, and what is on the shoulders.
 const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, A = 0, B = 1, SHOULDERS = { 4: -1, 5: 1 };
@@ -25,6 +26,7 @@ export function moving(app, no) {
   const { indigo } = app;
   const speeds = () => indigo.mirror.state('BRAKE', BRAKE) ? SPEEDS : SPEEDS.slice(0, 2);
   const speed = () => speeds().includes(app.saved.speed) ? app.saved.speed : 'CENTERING';
+  const top = () => app.saved.top || indigo.mirror.value(TOP, 'TOP');
   const tuned = () => 'FIND' in indigo.mirror.items(TUNED), parts = () => app.saved.parts || OURS;
   const times = (n, part = parts()[n]) => indigo.mirror.items(TUNED)[n < 2 ? 'CENTERING' : 'FIND'].max / part;  // the speed of the stars
   // The next one in PARTS that is faster (-1) or slower (1), as long as the three stay in their order.
@@ -32,7 +34,14 @@ export function moving(app, no) {
     const part = PARTS[PARTS.indexOf(parts()[n]) + way], speed = part && times(n, part);
     return speed && !(n > 0 && speed <= times(n - 1) || n < 2 && speed >= times(n + 1)) && parts().with(n, part);
   }
+  // What − and + do to the speed n, or nothing when it is the last one.
+  function change(n, way) {
+    const to = n < 3 ? next(n, way) : TOPS[TOPS.indexOf(top()) + way];
+    return to && (() => app.save(n < 3 ? { parts: to } : { top: to }));
+  }
+  const fast = n => n < 3 ? text.move.times(times(n)) : text.move.tops[top()];
   function choose(at) {
+    if (tuned() && top() && indigo.mirror.value(TOP, 'TOP') !== top()) indigo.change(TOP, { TOP: top() });  // the mount forgets it when it is switched off
     if (tuned()) indigo.change(TUNED, { CENTERING: times(at === 'GUIDE' ? 0 : 1), FIND: times(2) });
     indigo.change('MOUNT_SLEW_RATE', { [tuned() && at === 'GUIDE' ? 'CENTERING' : at]: true });
   }
@@ -163,10 +172,11 @@ export function moving(app, no) {
           if (e.textContent !== name) e.textContent = name;
           e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));
         }
-        const n = SPEEDS.indexOf(speed()), own = tuned() && n < 3;
-        put(sets, [n, speeds(), own && times(n), app.mount().tracking, choice() && arrows()], () => [
-          h('section', {}, h('h2', {}, own ? text.move.inStars : text.move.speed), h('div', {}, ...speeds().map((s, n) => button(n + 1, () => app.save({ speed: s }), s === speed() ? 'chosen' : ''))),
-            own && h('div', {}, ...[1, 0, -1].map(way => way ? button(way > 0 ? '−' : '+', () => app.save({ parts: next(n, way) }), '', !next(n, way)) : h('b', {}, text.move.times(times(n)))))),
+        const n = SPEEDS.indexOf(speed()), own = tuned();
+        put(sets, [n, speeds(), own && [0, 1, 2, 3].map(fast), app.mount().tracking, choice() && arrows()], () => [
+          h('section', {}, h('h2', {}, own ? text.move.inStars : text.move.speed), h('div', { className: own ? 'pair' : '' }, ...speeds().map((s, i) => h('button', { onclick: () => app.save({ speed: s }), className: i === n ? 'chosen' : '' }, i + 1, own && h('small', {}, fast(i))))),
+            own && h('div', {}, button('−', change(n, 1), '', !change(n, 1)), h('b', {}, fast(n)), button('+', change(n, -1), '', !change(n, -1))),
+            own && n === 3 && h('p', { className: 'key' }, text.move.gotos)),
           h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
             () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === app.mount().tracking ? 'chosen' : '')))),
           choice() && h('section', {}, h('h2', {}, text.move.arrows), h('div', {}, ...['MOTOR', 'SKY'].map(a => button(text.move[a], () => app.save({ arrows: a }), a === arrows() ? 'chosen' : '')))),

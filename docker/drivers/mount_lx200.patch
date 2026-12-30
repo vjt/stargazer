@@ -1,8 +1,8 @@
 diff --git a/indigo_drivers/mount_lx200/indigo_mount_lx200.c b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
-index cccbb04..6f1e7b2 100644
+index cccbb04..2b52bf5 100644
 --- a/indigo_drivers/mount_lx200/indigo_mount_lx200.c
 +++ b/indigo_drivers/mount_lx200/indigo_mount_lx200.c
-@@ -198,6 +198,31 @@ typedef enum {
+@@ -198,6 +198,37 @@ typedef enum {
  #define AP_SYNC_MODE_RCAL_ITEM_NAME    "RCAL"
  #define AP_SYNC_MODE_SYNC_ITEM_NAME    "SYNC"
  
@@ -31,20 +31,27 @@ index cccbb04..6f1e7b2 100644
 +#define STARGO_SPEEDS_CENTERING_ITEM_NAME "CENTERING"
 +#define STARGO_SPEEDS_FIND_ITEM_NAME      "FIND"
 +
++// The fastest speed of all, for the arrows and for a goto: 6, 8 or 9 (low, medium and fast of its keypad; 12, ultra, wants 15 V).
++#define STARGO_TOP_SPEED_PROPERTY         (PRIVATE_DATA->stargo_top_speed_property)
++#define STARGO_TOP_SPEED_ITEM             (STARGO_TOP_SPEED_PROPERTY->items + 0)
++#define STARGO_TOP_SPEED_PROPERTY_NAME    "X_STARGO_TOP_SPEED"
++#define STARGO_TOP_SPEED_ITEM_NAME        "TOP"
++
  #define AP_PARK_POSITION_PROPERTY          (PRIVATE_DATA->ap_park_position_property)
  #define AP_PARK_POSITION_CURRENT_ITEM      (AP_PARK_POSITION_PROPERTY->items + 0)
  #define AP_PARK_POSITION_PARK1_ITEM        (AP_PARK_POSITION_PROPERTY->items + 1)
-@@ -398,6 +423,9 @@ typedef struct {
+@@ -398,6 +429,10 @@ typedef struct {
  	indigo_property *gemini_park_position_property;
  	indigo_property *ap_sync_mode_property;
  	indigo_property *ap_park_position_property;
 +	indigo_property *stargo_arrows_property;
 +	indigo_property *stargo_polar_light_property;
 +	indigo_property *stargo_speeds_property;
++	indigo_property *stargo_top_speed_property;
  	indigo_property *zwo_buzzer_property;
  	indigo_property *zwo_meridian_property;
  	indigo_property *zwo_meridian_limit_property;
-@@ -459,6 +487,11 @@ typedef struct {
+@@ -459,6 +494,11 @@ typedef struct {
  	int gemini_level;
  	// StarGO: when the sidereal time was last given to the controller.
  	double stargo_lst_synced;
@@ -56,7 +63,7 @@ index cccbb04..6f1e7b2 100644
  	// ZWO AM: the firmware version from :GV# as 0xMMmmpp, and the last :GAT# error code.
  	int zwo_firmware, zwo_tracking_error;
  	// ZWO AM park: 1 while the home slew that precedes :hP# runs, 2 once :hP# is sent; whether
-@@ -705,7 +738,10 @@ static bool meade_command(indigo_device *device, char *command, ...) {
+@@ -705,7 +745,10 @@ static bool meade_command(indigo_device *device, char *command, ...) {
  		va_end(args);
  	}
  	if (result >= 0) {
@@ -68,7 +75,7 @@ index cccbb04..6f1e7b2 100644
  	}
  	if (result >= 0) {
  		indigo_usleep(50000);
-@@ -1147,6 +1183,7 @@ static bool meade_get_site(indigo_device *device, double *latitude, double *long
+@@ -1147,6 +1190,7 @@ static bool meade_get_site(indigo_device *device, double *latitude, double *long
  	return true;
  }
  
@@ -76,7 +83,7 @@ index cccbb04..6f1e7b2 100644
  static void stargo_sync_lst(indigo_device *device, double longitude);
  
  static bool meade_set_site(indigo_device *device, double latitude, double longitude, double elevation) {
-@@ -1350,6 +1387,22 @@ static bool meade_read_position(indigo_device *device) {
+@@ -1350,6 +1394,22 @@ static bool meade_read_position(indigo_device *device) {
  	return true;
  }
  
@@ -99,7 +106,7 @@ index cccbb04..6f1e7b2 100644
  static bool meade_set_tracking(indigo_device *device, bool on);
  
  // Sends the target of a goto or a sync with :Sr# and :Sd#. indigo_dtos_r() carries a field that
-@@ -1521,7 +1574,17 @@ static bool meade_slew(indigo_device *device, double ra, double dec) {
+@@ -1521,7 +1581,17 @@ static bool meade_slew(indigo_device *device, double ra, double dec) {
  	return true;
  }
  
@@ -117,7 +124,7 @@ index cccbb04..6f1e7b2 100644
  	if (!meade_set_target(device, ra, dec)) {
  		return false;
  	}
-@@ -1960,6 +2023,7 @@ static bool meade_set_slew_rate(indigo_device *device) {
+@@ -1960,6 +2030,7 @@ static bool meade_set_slew_rate(indigo_device *device) {
  			return meade_no_reply_command(device, ":R9#");
  		}
  	} else {
@@ -125,7 +132,7 @@ index cccbb04..6f1e7b2 100644
  		if (MOUNT_SLEW_RATE_GUIDE_ITEM->sw.value && PRIVATE_DATA->lastSlewRate != 'g') {
  			PRIVATE_DATA->lastSlewRate = 'g';
  			return meade_no_reply_command(device, ":RG#");
-@@ -1973,12 +2037,33 @@ static bool meade_set_slew_rate(indigo_device *device) {
+@@ -1973,12 +2044,33 @@ static bool meade_set_slew_rate(indigo_device *device) {
  			PRIVATE_DATA->lastSlewRate = 's';
  			return meade_no_reply_command(device, ":RS#");
  		}
@@ -159,7 +166,7 @@ index cccbb04..6f1e7b2 100644
  	if (PRIVATE_DATA->lastMotionNS == 'n') {
  		stopped = meade_no_reply_command(device, ":Qn#");
  	} else if (PRIVATE_DATA->lastMotionNS == 's') {
-@@ -1986,11 +2071,11 @@ static bool meade_motion_dec(indigo_device *device) {
+@@ -1986,11 +2078,11 @@ static bool meade_motion_dec(indigo_device *device) {
  	}
  	if (stopped) {
  		if (MOUNT_MOTION_NORTH_ITEM->sw.value) {
@@ -175,7 +182,7 @@ index cccbb04..6f1e7b2 100644
  		} else {
  			PRIVATE_DATA->lastMotionNS = 0;
  		}
-@@ -2000,6 +2085,13 @@ static bool meade_motion_dec(indigo_device *device) {
+@@ -2000,6 +2092,13 @@ static bool meade_motion_dec(indigo_device *device) {
  
  static bool meade_motion_ra(indigo_device *device) {
  	bool stopped = true;
@@ -189,7 +196,7 @@ index cccbb04..6f1e7b2 100644
  	if (PRIVATE_DATA->lastMotionWE == 'w') {
  		stopped = meade_no_reply_command(device, ":Qw#");
  	} else if (PRIVATE_DATA->lastMotionWE == 'e') {
-@@ -2325,6 +2417,13 @@ static bool meade_home_set(indigo_device *device) {
+@@ -2325,6 +2424,13 @@ static bool meade_home_set(indigo_device *device) {
  	if (MOUNT_TYPE_ESP32GO_ITEM->sw.value) {
  		return meade_no_reply_command(device, ":hS#");
  	}
@@ -203,7 +210,7 @@ index cccbb04..6f1e7b2 100644
  	return false;
  }
  
-@@ -2971,19 +3070,61 @@ static void meade_update_gemini_state(indigo_device *device) {
+@@ -2971,19 +3077,69 @@ static void meade_update_gemini_state(indigo_device *device) {
  
  // A StarGO has no calendar and no clock command; it keeps the local sidereal time, which
  // :X32HHMMSS# sets, and the longitude it computes the sidereal time on from.
@@ -245,6 +252,12 @@ index cccbb04..6f1e7b2 100644
 +	return thousandths / 1000.0;
 +}
 +
++// The greatest speed that is set, or 0: 09a09# is 9 for both axes.
++static int stargo_top_speed(indigo_device *device) {
++	int ra = 0, dec = 0;
++	return meade_command(device, ":TTGMX#") && sscanf(PRIVATE_DATA->response, "%2da%2d", &ra, &dec) == 2 && ra == dec ? ra : 0;
++}
++
  static void meade_init_stargo_mount(indigo_device *device) {
  	MOUNT_HOME_PROPERTY->hidden = false;
 +	MOUNT_HOME_SET_PROPERTY->hidden = false;
@@ -255,6 +268,8 @@ index cccbb04..6f1e7b2 100644
  	strcpy(MOUNT_INFO_MODEL_ITEM->text.value, "Avalon StarGO");
 +	STARGO_ARROWS_PROPERTY->hidden = false;
 +	STARGO_POLAR_LIGHT_PROPERTY->hidden = false;
++	STARGO_TOP_SPEED_ITEM->number.value = STARGO_TOP_SPEED_ITEM->number.target = stargo_top_speed(device);
++	STARGO_TOP_SPEED_PROPERTY->hidden = STARGO_TOP_SPEED_ITEM->number.value == 0;
 +	double ratio = stargo_gear_ratio(device);
 +	PRIVATE_DATA->stargo_speeds[0] = 0;
 +	if (ratio > 0) {
@@ -267,7 +282,7 @@ index cccbb04..6f1e7b2 100644
  	indigo_set_switch(MOUNT_TRACKING_PROPERTY, MOUNT_TRACKING_OFF_ITEM, true);
  	indigo_set_switch(MOUNT_PARK_PROPERTY, MOUNT_PARK_UNPARKED_ITEM, true);
  	meade_simple_reply_command(device, ":TTSFh#");
-@@ -2999,6 +3140,12 @@ static void meade_init_stargo_mount(indigo_device *device) {
+@@ -2999,6 +3155,12 @@ static void meade_init_stargo_mount(indigo_device *device) {
  	// business and is left alone. The sidereal time is the only time the StarGO keeps, and
  	// it gets it from the client.
  	stargo_sync_lst(device, MOUNT_GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM->number.value);
@@ -280,7 +295,7 @@ index cccbb04..6f1e7b2 100644
  }
  
  static void meade_update_stargo_state(indigo_device *device) {
-@@ -3014,6 +3161,13 @@ static void meade_update_stargo_state(indigo_device *device) {
+@@ -3014,6 +3176,13 @@ static void meade_update_stargo_state(indigo_device *device) {
  		// Each StarGO motor has its own status digit; RA tracking also continues during DEC motion (m15).
  		PRIVATE_DATA->tracking = PRIVATE_DATA->response[1] == '1';
  	}
@@ -294,17 +309,18 @@ index cccbb04..6f1e7b2 100644
  	if (meade_command(device, ":X38#")) {
  		switch (PRIVATE_DATA->response[1]) {
  			case '2':
-@@ -4254,6 +4408,9 @@ static void meade_init_mount(indigo_device *device) {
+@@ -4254,6 +4423,10 @@ static void meade_init_mount(indigo_device *device) {
  	ONSTEP_ALTITUDE_LIMITS_PROPERTY->hidden = true;
  	AP_SYNC_MODE_PROPERTY->hidden = true;
  	AP_PARK_POSITION_PROPERTY->hidden = true;
 +	STARGO_ARROWS_PROPERTY->hidden = true;
 +	STARGO_POLAR_LIGHT_PROPERTY->hidden = true;
 +	STARGO_SPEEDS_PROPERTY->hidden = true;
++	STARGO_TOP_SPEED_PROPERTY->hidden = true;
  	PRIVATE_DATA->use_dst_commands = false;
  	PRIVATE_DATA->slewing = PRIVATE_DATA->tracking = PRIVATE_DATA->parking = PRIVATE_DATA->parked = PRIVATE_DATA->homing = PRIVATE_DATA->homed = false;
  	PRIVATE_DATA->goto_issued = PRIVATE_DATA->stopping = false;
-@@ -4501,6 +4658,11 @@ static void meade_update_mount_state(indigo_device *device) {
+@@ -4501,6 +4674,11 @@ static void meade_update_mount_state(indigo_device *device) {
  		// The coordinates were read, so the position is valid again after a failed readback.
  		// The ALERT of a refused or aborted GOTO stays until the next request: it was published
  		// right after BUSY, and indigo_update_coordinates() publishes this OK as ALERT until then, the SLEW light with it.
@@ -316,37 +332,40 @@ index cccbb04..6f1e7b2 100644
  		PRIVATE_DATA->goto_issued = PRIVATE_DATA->stopping = false;
  		MOUNT_STATE_SLEW_ITEM->light.value = INDIGO_IDLE_STATE;
  		MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state = INDIGO_OK_STATE;
-@@ -4780,6 +4942,9 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4780,6 +4958,10 @@ static void mount_connection_handler(indigo_device *device) {
  			indigo_define_property(device, MOUNT_MODE_PROPERTY, NULL);
  			indigo_define_property(device, GEMINI_PARK_POSITION_PROPERTY, NULL);
  			indigo_define_property(device, AP_SYNC_MODE_PROPERTY, NULL);
 +			indigo_define_property(device, STARGO_ARROWS_PROPERTY, NULL);
 +			indigo_define_property(device, STARGO_POLAR_LIGHT_PROPERTY, NULL);
 +			indigo_define_property(device, STARGO_SPEEDS_PROPERTY, NULL);
++			indigo_define_property(device, STARGO_TOP_SPEED_PROPERTY, NULL);
  			indigo_define_property(device, AP_PARK_POSITION_PROPERTY, NULL);
  			indigo_define_property(device, ZWO_BUZZER_PROPERTY, NULL);
  			indigo_define_property(device, ZWO_MERIDIAN_PROPERTY, NULL);
-@@ -4834,6 +4999,9 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4834,6 +5016,10 @@ static void mount_connection_handler(indigo_device *device) {
  			MOUNT_MODE_PROPERTY,
  			GEMINI_PARK_POSITION_PROPERTY,
  			AP_SYNC_MODE_PROPERTY,
 +			STARGO_ARROWS_PROPERTY,
 +			STARGO_POLAR_LIGHT_PROPERTY,
 +			STARGO_SPEEDS_PROPERTY,
++			STARGO_TOP_SPEED_PROPERTY,
  			AP_PARK_POSITION_PROPERTY,
  			ZWO_BUZZER_PROPERTY,
  			ZWO_MERIDIAN_PROPERTY,
-@@ -4884,6 +5052,9 @@ static void mount_connection_handler(indigo_device *device) {
+@@ -4884,6 +5070,10 @@ static void mount_connection_handler(indigo_device *device) {
  		indigo_delete_property(device, MOUNT_MODE_PROPERTY, NULL);
  		indigo_delete_property(device, GEMINI_PARK_POSITION_PROPERTY, NULL);
  		indigo_delete_property(device, AP_SYNC_MODE_PROPERTY, NULL);
 +		indigo_delete_property(device, STARGO_ARROWS_PROPERTY, NULL);
 +		indigo_delete_property(device, STARGO_POLAR_LIGHT_PROPERTY, NULL);
 +		indigo_delete_property(device, STARGO_SPEEDS_PROPERTY, NULL);
++		indigo_delete_property(device, STARGO_TOP_SPEED_PROPERTY, NULL);
  		indigo_delete_property(device, AP_PARK_POSITION_PROPERTY, NULL);
  		indigo_delete_property(device, ZWO_BUZZER_PROPERTY, NULL);
  		indigo_delete_property(device, ZWO_MERIDIAN_PROPERTY, NULL);
-@@ -4944,6 +5115,34 @@ static void mount_zwo_buzzer_handler(indigo_device *device) {
+@@ -4944,6 +5134,52 @@ static void mount_zwo_buzzer_handler(indigo_device *device) {
  	indigo_update_property(device, ZWO_BUZZER_PROPERTY, NULL);
  }
  
@@ -378,10 +397,28 @@ index cccbb04..6f1e7b2 100644
 +	indigo_update_property(device, STARGO_SPEEDS_PROPERTY, NULL);
 +}
 +
++static void mount_stargo_top_speed_handler(indigo_device *device) {
++	int wanted = (int)STARGO_TOP_SPEED_ITEM->number.value;
++	wanted = wanted < 7 ? 6 : wanted;
++	STARGO_TOP_SPEED_PROPERTY->state = INDIGO_ALERT_STATE;
++	// Not under a movement: what the mount does then is not known.
++	if (!PRIVATE_DATA->lastMotionNS && !PRIVATE_DATA->lastMotionWE && MOUNT_EQUATORIAL_COORDINATES_PROPERTY->state != INDIGO_BUSY_STATE && meade_no_reply_command(device, ":TTMX%02d%02d#", wanted, wanted)) {
++		int set = stargo_top_speed(device);
++		if (set == wanted) {
++			STARGO_TOP_SPEED_PROPERTY->state = INDIGO_OK_STATE;
++		}
++	}
++	int now = stargo_top_speed(device);
++	if (now) {
++		STARGO_TOP_SPEED_ITEM->number.value = STARGO_TOP_SPEED_ITEM->number.target = now;
++	}
++	indigo_update_property(device, STARGO_TOP_SPEED_PROPERTY, NULL);
++}
++
  static void mount_zwo_meridian_handler(indigo_device *device) {
  	ZWO_MERIDIAN_PROPERTY->state = INDIGO_OK_STATE;
  	//+ mount.ZWO_MERIDIAN.on_change
-@@ -5412,7 +5611,7 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
+@@ -5412,7 +5648,7 @@ static void mount_equatorial_coordinates_handler(indigo_device *device) {
  			// The result carries the position the mount reports now, a failed readback leaves it to the next poll.
  			// The sync moved the reported position without a motion: the slew detection of the generic decoding
  			// compares the next poll with this readback, or reseeds from the next poll without one.
@@ -390,7 +427,7 @@ index cccbb04..6f1e7b2 100644
  				PRIVATE_DATA->lastRA = PRIVATE_DATA->positionRA;
  				PRIVATE_DATA->lastDec = PRIVATE_DATA->positionDec;
  				PRIVATE_DATA->last_position_valid = true;
-@@ -5749,6 +5948,26 @@ static indigo_result mount_attach(indigo_device *device) {
+@@ -5749,6 +5985,32 @@ static indigo_result mount_attach(indigo_device *device) {
  		indigo_init_switch_item(AP_SYNC_MODE_RCAL_ITEM, AP_SYNC_MODE_RCAL_ITEM_NAME, "Recalibrate (keeps side of pier)", true);
  		indigo_init_switch_item(AP_SYNC_MODE_SYNC_ITEM, AP_SYNC_MODE_SYNC_ITEM_NAME, "Sync (redefines side of pier)", false);
  		AP_SYNC_MODE_PROPERTY->hidden = true;
@@ -414,20 +451,27 @@ index cccbb04..6f1e7b2 100644
 +		indigo_init_number_item(STARGO_SPEEDS_CENTERING_ITEM, STARGO_SPEEDS_CENTERING_ITEM_NAME, "Centering", 1, STARGO_FASTEST / 1000, 0, 0);
 +		indigo_init_number_item(STARGO_SPEEDS_FIND_ITEM, STARGO_SPEEDS_FIND_ITEM_NAME, "Find", 1, 2 * STARGO_FASTEST / 1000, 0, 0);
 +		STARGO_SPEEDS_PROPERTY->hidden = true;
++		STARGO_TOP_SPEED_PROPERTY = indigo_init_number_property(NULL, device->name, STARGO_TOP_SPEED_PROPERTY_NAME, MOUNT_ADVANCED_GROUP, "Fastest speed", INDIGO_OK_STATE, INDIGO_RW_PERM, 1);
++		if (STARGO_TOP_SPEED_PROPERTY == NULL) {
++			return INDIGO_FAILED;
++		}
++		indigo_init_number_item(STARGO_TOP_SPEED_ITEM, STARGO_TOP_SPEED_ITEM_NAME, "6 is low, 8 medium, 9 fast", 6, 9, 1, 9);
++		STARGO_TOP_SPEED_PROPERTY->hidden = true;
  		AP_PARK_POSITION_PROPERTY = indigo_init_switch_property(NULL, device->name, AP_PARK_POSITION_PROPERTY_NAME, MOUNT_ADVANCED_GROUP, "Park position", INDIGO_OK_STATE, INDIGO_RW_PERM, INDIGO_ONE_OF_MANY_RULE, 6);
  		if (AP_PARK_POSITION_PROPERTY == NULL) {
  			return INDIGO_FAILED;
-@@ -5913,6 +6132,9 @@ static indigo_result mount_enumerate_properties(indigo_device *device, indigo_cl
+@@ -5913,6 +6175,10 @@ static indigo_result mount_enumerate_properties(indigo_device *device, indigo_cl
  		INDIGO_DEFINE_MATCHING_PROPERTY(MOUNT_MODE_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(GEMINI_PARK_POSITION_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(AP_SYNC_MODE_PROPERTY);
 +		INDIGO_DEFINE_MATCHING_PROPERTY(STARGO_ARROWS_PROPERTY);
 +		INDIGO_DEFINE_MATCHING_PROPERTY(STARGO_POLAR_LIGHT_PROPERTY);
 +		INDIGO_DEFINE_MATCHING_PROPERTY(STARGO_SPEEDS_PROPERTY);
++		INDIGO_DEFINE_MATCHING_PROPERTY(STARGO_TOP_SPEED_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(AP_PARK_POSITION_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(ZWO_BUZZER_PROPERTY);
  		INDIGO_DEFINE_MATCHING_PROPERTY(ZWO_MERIDIAN_PROPERTY);
-@@ -5959,6 +6181,17 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
+@@ -5959,6 +6225,20 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
  		AP_SYNC_MODE_PROPERTY->state = INDIGO_OK_STATE;
  		indigo_update_property(device, AP_SYNC_MODE_PROPERTY, NULL);
  		return INDIGO_OK;
@@ -442,10 +486,13 @@ index cccbb04..6f1e7b2 100644
 +	} else if (indigo_property_match_changeable(STARGO_SPEEDS_PROPERTY, property)) {
 +		INDIGO_COPY_VALUES_PROCESS_CHANGE_ANYTIME(STARGO_SPEEDS_PROPERTY, mount_stargo_speeds_handler);
 +		return INDIGO_OK;
++	} else if (indigo_property_match_changeable(STARGO_TOP_SPEED_PROPERTY, property)) {
++		INDIGO_COPY_VALUES_PROCESS_CHANGE(STARGO_TOP_SPEED_PROPERTY, mount_stargo_top_speed_handler);
++		return INDIGO_OK;
  	} else if (indigo_property_match_changeable(AP_PARK_POSITION_PROPERTY, property)) {
  		indigo_property_copy_values(AP_PARK_POSITION_PROPERTY, property, false);
  		AP_PARK_POSITION_PROPERTY->state = INDIGO_OK_STATE;
-@@ -6091,6 +6324,7 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
+@@ -6091,6 +6371,7 @@ static indigo_result mount_change_property(indigo_device *device, indigo_client
  			indigo_save_property(device, NULL, GEMINI_STARTUP_PROPERTY);
  			indigo_save_property(device, NULL, GEMINI_PARK_POSITION_PROPERTY);
  			indigo_save_property(device, NULL, AP_SYNC_MODE_PROPERTY);
@@ -453,13 +500,14 @@ index cccbb04..6f1e7b2 100644
  			indigo_save_property(device, NULL, AP_PARK_POSITION_PROPERTY);
  		}
  	}
-@@ -6107,6 +6341,9 @@ static indigo_result mount_detach(indigo_device *device) {
+@@ -6107,6 +6388,10 @@ static indigo_result mount_detach(indigo_device *device) {
  	indigo_release_property(GEMINI_STARTUP_PROPERTY);
  	indigo_release_property(GEMINI_PARK_POSITION_PROPERTY);
  	indigo_release_property(AP_SYNC_MODE_PROPERTY);
 +	indigo_release_property(STARGO_ARROWS_PROPERTY);
 +	indigo_release_property(STARGO_POLAR_LIGHT_PROPERTY);
 +	indigo_release_property(STARGO_SPEEDS_PROPERTY);
++	indigo_release_property(STARGO_TOP_SPEED_PROPERTY);
  	indigo_release_property(AP_PARK_POSITION_PROPERTY);
  	indigo_release_property(ZWO_BUZZER_PROPERTY);
  	indigo_release_property(ZWO_MERIDIAN_PROPERTY);
