@@ -272,6 +272,7 @@ Off by default. INDIGO writes it by itself, on the server, when this is on:
 
 - **It needs the folder of the pictures**, `indigo_image_cache`, which INDIGO makes with the first picture. Before that no log is written, only INDIGO's own output
   says so, and `/guiding` is 404. Our image has the folder now.
+- **It is opened after `PHASE` 0 with `FRAME` 0 is told**: whoever asks at once gets the log of before, or a 404 when INDIGO has just started (MEASURED, 5 of 5). At `FRAME` 1 it is there.
 - Line n of the log is `FRAME` n + 1: the first frame is the reference. A lost star adds neither.
 - The times are those of the machine's place, without saying which.
 - One CSV file for every start, named by `AGENT_GUIDER_LOG` (`DIR`, `TEMPLATE` = `GUIDING_%y%m%d_%H%M%S.csv`).

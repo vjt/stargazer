@@ -79,7 +79,7 @@ export function guiding(app, devices) {
   async function follow() {
     const { guides, frame } = now();
     if (!guides) { upto = null; points = []; return; }
-    if (reading || upto !== null && (frame === upto || frame === upto - 1)) return;
+    if (reading || !frame || upto !== null && (frame === upto || frame === upto - 1)) return;  // at 0 INDIGO has not opened the log yet: there is the one of before, or none
     if (frame === upto + 1 && upto !== null) {
       upto = frame;
       if (frame > 1) points.push({ when: Date.now(), ra: value('AGENT_GUIDER_STATS', 'DRIFT_RA_S'), dec: value('AGENT_GUIDER_STATS', 'DRIFT_DEC_S') });
