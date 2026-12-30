@@ -214,7 +214,7 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 `app_pole.py` tries it with pictures made for where the simulated mount is.
 
 **The light of the polar scope** is on the same page, for who looks through it instead: ten buttons, 0 is off. Only a mount that offers it (`X_STARGO_POLAR_LIGHT`, ours) shows them. The StarGO does not say how bright it is, so the page shows the last number
-that was given through INDIGO, and what is changed with the keypad is not seen.
+that was given through INDIGO, and what is changed with the keypad is not seen. Not tested: nobody has seen the light go on with it yet (`docs/findings.md`).
 
 **Who ended the last movement** is a line in the menu: the finger, the controller, STOP, a page that was put away, a line that was cut, and after how long. A movement that stops by itself can be asked why.
 
