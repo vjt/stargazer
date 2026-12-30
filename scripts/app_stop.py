@@ -4,7 +4,8 @@
 usage: app_stop.py [--times N] [--slow N] [--nosky] [--work PAGE]
        --slow: the page's processor is N times slower; --nosky: without the sky, to compare
        --work guide, --work pictures: the telescope stands on something, it guides and takes a picture every second; the
-       page of that name is open, with its pictures and its graph. The devices must be chosen already (app_evening.py)
+       page of that name is open, with its pictures and its graph. The devices must be chosen already, the main camera too: after
+       app_evening.py learn pictures, for instance (learn alone leaves the telescope without a main camera)
 
 Every second time another finger drags the sky as well, or the page that is over it. The clock starts when the browser hands the finger on to
 the page, and it is the same clock for all (the kernel's):

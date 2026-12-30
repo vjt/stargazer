@@ -367,9 +367,7 @@ async def refuse(i, b):
     for _ in range(6):
         await b.press("+", "#page")
     await b.press("Chiudi")
-    await b.press("Cerca")
-    assert low not in await b.words(), "it offers what it would refuse"
-    await b.press("Chiudi")
+    assert low not in [n for n, _ in await up(b)], "it offers what it would refuse"  # not in the words of the page: its example of a name is Giove
     await b.press("Altro")
     for _ in range(6):
         await b.press("−", "#page")

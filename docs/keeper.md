@@ -72,9 +72,9 @@ It is not a lock against people: who reaches the gate commands. The keeper is th
 
 The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at the top of `keeper/keeper.js`, those of the brake at the top of its source.
 
-## Measured on 29 December 2026, on the simulators
+## Measured on 29 and 30 December 2026, on the simulators
 
-`scripts/brake.py`, `scripts/keeper.py` and `scripts/clock.py` do all of this again.
+`scripts/brake.py`, `scripts/keeper.py` and `scripts/clock.py` do all of this again. The site of the tests is where it is midnight: they go to fixed places in the sky, and by day the Sun may stand near one.
 
 | What | Result |
 |---|---|
@@ -82,15 +82,15 @@ The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at
 | an arrow held towards the ground, lowest height 15 | stands at 20.1 degrees, one step of the simulator is 3.75 |
 | an arrow held towards the Sun | stands 23.5 degrees from it |
 | a star that sinks, no phone there, lowest height 30.260 | stands at 30.261, follows no more |
-| STOP, everything alive, 5 times each: WebSocket; POST; both | answer after 8 to 21 ms; 18 to 63; 17 to 89 |
+| STOP, everything alive, 5 times each: WebSocket; POST; both | answer after 5 to 26 ms; 6 to 63; 6 to 89 |
 | STOP, keeper dead; keeper hung | POST answered after 5 ms; 23 ms |
 | STOP up to 6 ms after a goto or a parking, 400 times | never lost (14 of 40 with INDIGO's own abort); the mount stands still after 0.06 s at the latest |
-| the keeper killed in a goto | the mount stands still after 3.0 s; the phones straight on INDIGO after 0.1 s; a new goto moves for 0.00 s; the keeper is there again after 1.3 s |
-| the keeper hung in a goto (all its processes frozen) | the mount stands still after 3.1 s; straight on INDIGO after 2.1 s; a new goto moves for 0.00 s |
+| the keeper killed in a goto | the mount stands still after 3.0 to 3.2 s; the phones straight on INDIGO after 0.1 s; a new goto moves for 0.02 s at the most; the keeper is there again after 1.3 s |
+| the keeper hung in a goto (all its processes frozen) | the mount stands still after 2.9 to 3.1 s; straight on INDIGO after 2.0 to 2.1 s; a new goto moves for 0.00 s |
 | systemd with the lines of our unit (`WatchdogSec=10`), a keeper that hangs; one that is killed | killed after 10 s and there again 0.9 s later; there again after 0.9 s |
 | a goto, or a goto and a STOP, given to a keeper that hangs and wakes up | nothing moves |
 | a phone that vanishes with a finger on an arrow; in a goto | stands still at once (the connection was closed); the goto goes on, watched |
-| two phones: the other one presses STOP; takes over with the first finger still down | ended after 144 ms; after 75 ms |
+| two phones: the other one presses STOP; takes over with the first finger still down | ended after 13 to 144 ms; after 12 to 75 ms |
 | INDIGO started again | mount, cameras and their relations are back after 2.3 s |
 | the clock jumps by 3 hours, forwards and back, while it follows | it goes on; the hour is worked out again; with the keeper dead the brake still stops it, by the seconds it was told |
 | the page, when the keeper dies; when it is back | says it after 1.8 to 3.3 s; after 0.9 s |

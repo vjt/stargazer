@@ -26,7 +26,8 @@ def sidereal():
 async def setup(i):
     await i.quiet()
     if i.state("Keeper", "LIMITS"):
-        await i.change("Keeper", "COMMAND", {"TAKE": True})  # the phone of a test before this one keeps it
+        await i.change("Keeper", "COMMAND", {"TAKE": True})  # the phone of a test before this one keeps it, and the telescope keeps the lowest height
+        await i.change("Keeper", "LIMITS", {"LOWEST": 15.0})
     for agent, name, device in CHOICES:
         if not i.get(agent, name, device):
             await i.change(agent, name, {device: True})

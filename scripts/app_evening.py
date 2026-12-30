@@ -315,7 +315,9 @@ async def dither(b):
 
 async def turn(b):
     """The other way. The button stays where it is: a second touch must not hit another one."""
-    place = "[...document.querySelectorAll('.pair button')].at(-1).getBoundingClientRect().top"
+    button = "[...document.querySelectorAll('.pair button')].at(-1)"
+    await b.js(button + ".scrollIntoView({block: 'nearest', behavior: 'instant'})")  # as press() does, and the finger of a person: that is no movement of the page
+    place = button + ".getBoundingClientRect().top"
     before, wanted = await b.js(place), "no" if await dither(b) == "sì" else "sì"
     await b.press("Sposta le stelle", ".pair")
     await says(b, "Sposta le stelle\n" + wanted, 3)
@@ -372,8 +374,8 @@ async def between(i, b):
     before, spans, since = await listing(), [], []
 
     def see(now, kind, body):
-        if (body.get("device"), body.get("name")) == (I, "AGENT_IMAGER_STATS"):
-            if i.get(I, "AGENT_IMAGER_STATS", "PHASE") == 4:
+        if (body.get("device"), body.get("name")) == (G, "AGENT_GUIDER_DITHER"):
+            if i.state(G, "AGENT_GUIDER_DITHER") == "Busy":
                 since or since.append(now)
             elif since:
                 spans.append((now - since.pop(), max(abs(stat(i, x)) for x in ("DRIFT_X", "DRIFT_Y"))))
