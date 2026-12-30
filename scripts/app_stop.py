@@ -13,7 +13,7 @@ the page, and it is the same clock for all (the kernel's):
   frame   the browser says that the frame is out
   answer  another client hears INDIGO's first word about it
 Before that the browser's test tool holds the artificial finger until the graphics process has finished a frame,
-which without a graphics chip takes up to half a second ("held"): a true finger does not pass there.
+which without a graphics chip takes up to half a second, a whole one on a busy machine ("held"): a true finger does not pass there.
 """
 import argparse
 import asyncio

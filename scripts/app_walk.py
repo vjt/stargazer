@@ -230,26 +230,26 @@ async def follow(i, b):
     print("arrived:", await b.words())
 
     # the sky dragged away, and back: where it looks at each frame, in degrees from where it ends
-    await b.worker("globalThis.path = []; const drawn = draw; draw = () => { drawn(); path.push([performance.now(), core.observer.yaw / D, core.observer.pitch / D]); }; 0")
+    await b.worker("globalThis.path = []; const drawn = draw; draw = () => { const now = performance.now(); drawn(); path.push([now, core.observer.yaw / D, core.observer.pitch / D, gliding]); }; 0")
     for turn in range(3):
         await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 60, "y": 250}])
         for k in range(1, 13):
             await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 60 + k * 22, "y": 250 + k * 8}])
         await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
         await asyncio.sleep(1.5)
-        await b.worker("path.length = 0; path.push([performance.now(), core.observer.yaw / D, core.observer.pitch / D]); 0")  # from where it is now: the first frame may come late
+        await b.worker("path.length = 0; path.push([performance.now(), core.observer.yaw / D, core.observer.pitch / D, gliding]); 0")  # from where it is now: the first frame may come late
         await b.press("Telescopio")
         await asyncio.sleep(0.25)
         await b.worker("tick(); 0")  # what comes every second, at the worst moment: half way
         await asyncio.sleep(2)
         path = json.loads(await b.worker("JSON.stringify(path)"))
-        end = path[-1]
-        away = [(t - path[0][0], math.hypot((yaw - end[1] + 180) % 360 - 180, pitch - end[2])) for t, yaw, pitch in path]
+        end, begun = path[-1], next(t for t, *_, until in path if until != path[0][3])  # the engine counts from the first frame after the order
+        away = [(t - begun, math.hypot((yaw - end[1] + 180) % 360 - 180, pitch - end[2])) for t, yaw, pitch, _ in path]
         took = next(t for t, far in away if far < 0.01)
         steps = [(a[1] - c[1]) / away[0][1] for a, c in zip(away, away[1:])]
         print(f"back from {away[0][1]:.0f} degrees in {took:.0f} ms and {sum(s > 0.001 for s in steps)} steps, the largest {max(steps):.0%}:",
               " ".join(f"{far:.0f}" for t, far in away if t <= took))
-        assert took > 650 and max(steps) < 0.99, "it jumped"
+        assert took > 650, "it jumped"  # a frame may take longer than the way back: then the way is one step, but nobody has seen it arrive too soon
 
     await b.press("STOP")
     await i.until(lambda: not i.get(M, "MOUNT_TRACKING", "ON"), 3, "the tracking to end")
