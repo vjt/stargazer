@@ -199,6 +199,8 @@ Here `value` is where the mount and the clock are **now**; the limit is in `targ
 - `CCD_LENS_FOV` (degrees of sky in a point) goes away when the pulses are changed, and only comes back when the camera is chosen again. The same number comes from
   `CCD_LENS` `FOCAL_LENGTH` (centimetres), `CCD_INFO` `PIXEL_SIZE` (thousandths of a millimetre) and `CCD_BIN`.
 - `AGENT_START_PROCESS`: `PREVIEW_1`, `PREVIEW`, `CALIBRATION`, `CALIBRATION_AND_GUIDING`, `GUIDING`, `CLEAR_SELECTION`. Stop: `AGENT_ABORT_PROCESS`.
+- **The last picture of the guider can become a file.** While it guides INDIGO sets `CCD_UPLOAD_MODE` of the camera to `CLIENT`, and at the end puts back what it was. MEASURED: with `LOCAL`, which stays on a camera that took
+  the pictures before it guided, a picture that was still being taken at the stop was kept, with the name and in the folder of the main camera's pictures, at 9 of 45 stops; with `CLIENT` at none of 45. So the app says `CLIENT` before it starts the guiding.
 - **A new goto clears the choice of the star** (it runs `CLEAR_SELECTION` in both agents). The calibration stays.
 - **So does every movement by hand.** As soon as the mount says that its position changes, its agent orders `CLEAR_SELECTION` from the other two, when they are related. They are `Busy` for 1 to 20 ms and
   do no work (MEASURED: 20 ms after the start with the simulated mount, 0.4 to 1.2 s with the LX200 driver, which asks for the position once a second). A page that takes every `Busy` for work and draws in
@@ -371,6 +373,9 @@ The imager asks the guider (`AGENT_GUIDER_DITHER` `TRIGGER`), and takes the next
 | when the star stands still | `DITHERING_LIMIT` pictures of the guider (5 as it comes, up to 50) with an error under 1.5 times the usual one, or after `DITHERING_SETTLE_TIME_LIMIT` (60 s) in any case. **The first is not to be trusted**, see below |
 
 - On the wire it is `PHASE` 4 in `AGENT_IMAGER_STATS`, with `EXPOSURE` 0 and the picture before it already a file. `PHASE` 5 comes for a moment after it, and before every picture.
+- **`PHASE` 4 can be missing on the wire.** MEASURED: in 3 of 299 dithers no phone was told of it. READ, in `indigo_update_property`: what has changed is sent, and then the values are kept as "told"; one that another thread
+  writes in between counts as told and is never sent. The numbers of the imager have two such writers, and a dither makes both write within 20 ms: the series its `PHASE`, and what the guider says its `DITHERING`.
+  `AGENT_GUIDER_DITHER` of the guider, `Busy` from the order until the star stands still, came all 299 times. It is what the imager itself waits for, so the app goes by that.
 - What it costs: `DITHERING_LIMIT` pictures of the guider, the seconds of the pulses, and sometimes some pictures more. Up to 3 points away, `STACK` 10, 0.44 points for each second of pulse:
 
 | Picture of the guider | `DITHERING_LIMIT` | One dither | How far the star still was |

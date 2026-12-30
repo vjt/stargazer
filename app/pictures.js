@@ -21,7 +21,8 @@ export function pictures(app, devices, guide) {
     const taken = indigo.mirror.state('CCD_IMAGE_FILE', IMAGER) === 'Busy' ? frame - 1 : frame;  // Busy until the picture is a file
     const broken = !busy && taken < frames;  // by him or by itself: INDIGO tells the two apart only in words, and only to who is there
     return { busy, trial: busy && trial, running: busy && !trial, kind: kind(), frame, frames, taken, broken, left: stat('EXPOSURE'),
-             moves: busy && stat('PHASE') === 4, closing: value('AGENT_IMAGER_BREAKPOINT', 'PRE_DELAY'),
+             moves: busy && indigo.mirror.state('CCD_EXPOSURE', IMAGER) === 'Ok' && indigo.mirror.state('AGENT_GUIDER_DITHER', GUIDER) === 'Busy',  // the guider's own word: the imager's PHASE 4 can be lost on the way (docs/protocol.md)
+             closing: value('AGENT_IMAGER_BREAKPOINT', 'PRE_DELAY'),
              failed: broken && (devices.gone('camera') || indigo.said(IMAGER).includes('Batch failed')) };
   }
 

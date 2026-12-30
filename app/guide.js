@@ -53,6 +53,7 @@ export function guiding(app, devices) {
     const tell = (name, items) => indigo.change(name, items, GUIDER);
     app.ask(text.asking, () => {
       tell('AGENT_PROCESS_FEATURES', { ENABLE_LOGGING: true });
+      tell('CCD_UPLOAD_MODE', { CLIENT: true });  // one that was the main camera before keeps files: INDIGO goes back to that at the end, and its last picture lands among the others
       tell('CCD_PREVIEW', { ENABLED: true });
       tell('CCD_JPEG_SETTINGS', { QUALITY: 10 });
       if (value('AGENT_GUIDER_SETTINGS', 'STACK') < 5) tell('AGENT_GUIDER_SETTINGS', { STACK: 10 });  // 1, as it comes, switches the integral part off
