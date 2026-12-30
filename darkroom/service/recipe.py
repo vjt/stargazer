@@ -1,32 +1,40 @@
-"""From raw pictures to a finished one: what Siril is told, step by step. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
-One thing differs: seqsubsky -nodither. Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured);
-without it two runs are equal in every pixel, and the noise is between the two of before."""
+"""From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
+Three things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). The frames are
+made equally bright before they are added up (`together`). The colours grow stronger without a border (`develop`)."""
 import fnmatch
 import math
 import os
 import re
+import signal
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from PIL import Image, ImageCms
 
 import fits
 from decide import CAMERAS
 
 SIRIL, STARS = os.environ.get("SIRIL", "/opt/siril"), os.environ.get("CATALOGS", "/catalogs") + "/siril_cat_healpix8_astro.dat"
 CLIP, SKY = 0.75, 0.07  # how far under the sky black begins, in sigmas of its noise; how bright the sky comes out
+SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 MINE = (1, 0.611, 0.783)  # red, green, blue of the 6D under stars, the middle of the 17 sums whose stars agreed best
 
 
 class Failed(Exception):
-    pass
+    """The step that failed, a colon, and what the program said: the page has words for the step."""
+
+
+class Killed(Exception):
+    """Siril was killed from outside, by the kernel when there is no memory left: that says nothing about the pictures."""
 
 
 def held():
-    """Does somebody else need the whole machine? HOLD is a name with * in it: while such a file exists, nothing new begins.
+    """Who else needs the whole machine? HOLD is a name with * in it: while such files exist, nothing new begins. Returns their names.
     A folder that may not be read is an error (glob would say that nothing is there)."""
     folder, name = os.path.split(os.environ.get("HOLD", ""))
-    return bool(name) and bool(fnmatch.filter(os.listdir(folder), name))
+    return sorted(fnmatch.filter(os.listdir(folder), name)) if name else []
 
 
 def wait():
@@ -45,9 +53,13 @@ def siril(where, script, log=None):
     r = subprocess.run(["nice", SIRIL + "/AppRun", "siril-cli", "-o", "-i", where + "/siril.ini", "-d", where, "-s", where + "/s.ssf"], capture_output=True, text=True, errors="replace",
                        env=os.environ | {"HOME": where, "APPDIR": SIRIL})
     text = "\n".join(line for line in r.stdout.splitlines() if not line.startswith("progress"))
+    if r.returncode:
+        text += f"\n{r.stderr.strip()[-300:]}\nexit code {r.returncode}"
     if log:
         with open(log, "a") as f:
             f.write(text + "\n")
+    if r.returncode == -signal.SIGKILL:
+        raise Killed("killed")
     return r.returncode == 0, text
 
 
@@ -104,18 +116,107 @@ def add(w, out, sets, file, log):
     if seq == "one_":
         s += f"cd {w}/alone\nconvert one_ -out={process}\ncd {process}\n"  # only now: every `stack` before it writes down the sequences it sees, short as they are
     if len(seqs) > 1:
-        s += "merge " + " ".join(seqs) + " all\n"
-        seq = "all"
+        s += "merge " + " ".join(seqs) + " all_\n"
+        seq = "all_"
     strict = " -filter-wfwhm=2.5k -filter-round=2.5k" if sum(len(p["light"]) for p in sets) >= 8 else ""
-    register = (f"register {seq} -2pass\nseqapplyreg {seq}{strict} -framing=%s\n"
-                f"stack r_{seq} rej 3 3 -norm=addscale -output_norm -rgb_equal -weight={'noise' if len(seqs) > 1 else 'wfwhm'} -32b -out={out}\n")
+    register = f"cd {process}\nregister {seq} -2pass\nseqapplyreg {seq}{strict} -framing=%s\n"
     ok, text = siril(w, s + register % "min", log=log)
-    if not ok and os.path.exists(f"{process}/{seq}.seq"):  # the frames have no part of the sky in common
-        ok, text = siril(w, f"cd {process}\n" + register % "current", log=log)
+    if not ok and "The intersection of all images is null or negative" in text:  # Siril's words (applyreg.c). Whatever else went wrong is a failure, not another picture of the same files
+        ok, text = siril(w, register % "current", log=log)
     if not ok:
-        raise Failed(complaint(text))
-    used = re.findall(r"complete\. (\d+) images", text)
-    return int(used[-1]) if used else 0
+        raise Failed("add: " + complaint(text))
+    return together(w, f"{process}/r_{seq}", sets, out + ".fit", log)
+
+
+def spread(v):
+    """How far the values lie apart, as Siril measures it for -norm=addscale (IKSSlite in its statistics.c): the biweight midvariance of what is within 6 MAD. Within 0.2% of its own number."""
+    v = v[np.abs(v - np.median(v)) <= 6 * np.median(np.abs(v - np.median(v)))]
+    d = v - np.median(v)
+    u = (d / (9 * np.median(np.abs(d)))) ** 2
+    d, u = d[u < 1], u[u < 1]
+    return 0.991 * float(np.sqrt(len(v) * (d ** 2 * (1 - u) ** 4).sum(dtype="f8")) / abs(((1 - u) * (1 - 5 * u)).sum(dtype="f8")))
+
+
+def measured(path):
+    """Of an aligned frame: the sky of each colour, how far its values are spread, the noise of the green, how much light over the sky each block of 16 x 16 has got in the green (not a
+    number where the frame does not reach), and in which a star may be full: half as high as the highest point of all. Half is a guess on the safe side."""
+    a = fits.read(path)[1]
+    some = a[:, ::4, ::4][:, a[1, ::4, ::4] != 0]
+    sky = np.median(some, 1)
+    c = a[1]
+    apart = (c[:, 8:] - c[:, :-8])[(c[:, 8:] != 0) & (c[:, :-8] != 0)]  # not from the sky, as the spread: a large nebula is no noise
+    c = c[:c.shape[0] // 16 * 16, :c.shape[1] // 16 * 16].reshape(c.shape[0] // 16, 16, -1, 16)
+    top = c.max((1, 3)) - sky[1]
+    return sky, [spread(v) for v in some], float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
+
+
+def lights(blocks, full, guess):
+    """How much light each frame has got, against the mean of them all: in the brightest hundredth of that, every block votes for the ratio that it has, with as many votes as it has light.
+    So a nebula has more to say than the stars in front of it, and where there is none the stars say it. With a filter in front of the camera the two are not of one mind: then the nebula
+    is what the picture is made for. The guess is for frames that have nothing in common."""
+    mean = np.mean(blocks, 0)  # not a number where one of them does not reach
+    there = np.isfinite(mean) & ~np.any(full, 0)
+    if not there.any():
+        return guess
+    best = there & (mean >= np.quantile(mean[there], 0.99)) & (mean > 0)
+    votes, out = mean[best], []
+    for b in blocks:
+        ratio = b[best] / votes
+        order = np.argsort(ratio)
+        out.append(float(ratio[order][np.searchsorted(np.cumsum(votes[order]), votes.sum() / 2)]))
+    return out
+
+
+def together(w, aligned, sets, out, log):
+    """The sum of the aligned frames, made equally bright by the light that they have got, and with the weights that make a star stand out most from the noise. Siril can only make their
+    noise equal, and a brighter sky has more noise and often less light: then what is bright is at another height in every frame, and what is to be left out for being in one frame only is
+    taken out of the nebula, here from these frames and there from those: it was full of dots. Each exposure is added up for itself, because in the longer ones the stars are full; then the
+    mean of these sums has the same weights at every point.
+    What Siril has measured of a frame stands in the .seq file, and it does not measure again: so our numbers stand there instead (its imstats: number of points twice, mean, median, sigma,
+    avgdev, mad, sqrtbwmv, location, scale, min, max, highest value, noise)."""
+    with open(aligned + ".seq") as f:
+        text = f.read()
+    frames = [int(n) for n in re.findall(r"^I (\d+)", text, re.M)]  # the filters have taken some out, the others keep their numbers
+    width = [float(x) for x in re.findall(r"^R\d (\S+)", text, re.M)]  # of the stars
+    exposures = [(n, p.exposure * p.iso) for n, part in enumerate(sets) for p in part["light"]]
+    exposures = [exposures[n - 1] for n in frames]
+    paths = [f"{aligned}{n:05d}.fit" for n in frames]
+    with ThreadPoolExecutor(4) as pool:  # each holds a frame or two, 250 MB with 20 megapixels
+        sky, wide, noise, blocks, full = zip(*pool.map(measured, paths))
+    light = lights(blocks, full, [e for _, e in exposures])
+    colour = np.mean(wide, 0) / np.mean(wide, 0)[1]  # the three colours get the same spread, as from Siril's -rgb_equal: MINE is measured on such sums
+    with open(aligned + ".seq", "a") as f:
+        for k in range(len(frames)):
+            for c in range(3):
+                m, s = sky[k][c], light[k] * colour[c]
+                f.write(f"M{c}-{k} 1 1 {m} {m} {s} {s} {s} {s} {m} {s} 0 1 1 {colour[c] * noise[k] * width[k]}\n")
+    with open(log, "a") as f:
+        f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\nnoise: " + " ".join(f"{n / x:.2e}" for n, x in zip(noise, light)) + "\nwidth: " + " ".join(f"{x:.2f}" for x in width) + "\n")
+    seq, s, sums = os.path.basename(aligned), f"cd {os.path.dirname(aligned)}\n", []
+    for n in range(len(sets)):
+        here = [k for k, (m, _) in enumerate(exposures) if m == n]
+        weight = sum((light[k] / noise[k] / width[k]) ** 2 for k in here)
+        if len(here) > 1:
+            s += (f"unselect {seq} 1 {len(frames)}\nselect {seq} {here[0] + 1} {here[-1] + 1}\nsetref {seq} {here[0] + 1}\n"
+                  f"stack {seq} rej 3 3 -norm=addscale -output_norm -rgb_equal -weight=noise -filter-incl -32b -out={w}/set{n}\n")
+            sums.append((f"{w}/set{n}.fit", weight, 1))
+        elif here:
+            sums.append((paths[here[0]], weight, 1 / colour[:, None, None]))
+    ok, text = siril(w, s, log=log)
+    if not ok:
+        raise Failed("add: " + complaint(text))
+    if len(sums) == 1:
+        os.replace(sums[0][0], out)
+        return len(frames)
+    sky, _, _, blocks, full = zip(*(measured(path) for path, _, _ in sums))
+    total, weights = 0, 0
+    for (path, weight, by), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
+        head, a = fits.read(path)
+        there = weight * (a != 0).any(0)  # 0 is what no frame reaches
+        total, weights = total + (a - dark[:, None, None]) * by / x * there, weights + there
+    total = np.where(weights, total / np.maximum(weights, 1e-30), 0)
+    fits.write(out, np.where(weights, (total - total.min()) / (total.max() - total.min()), 0), head)
+    return len(frames)
 
 
 def balance(path, by):
@@ -143,9 +244,38 @@ def linear(w, total, at, camera, cut, log):
         with open(log, "a") as f:
             f.write(text)
     if not ok:
-        raise Failed(complaint(text))
+        raise Failed("sky: " + complaint(text))
     balance(out + ".fit", by)  # both ways the three colours must start from the same dark: pcc leaves them apart, and the stretch, one for all three, then makes the sky grey
     return notes
+
+
+def light(raw):
+    """What the camera wrote into the file: the black of red, green and blue, as Siril reads them, and by how much it makes each stronger for its own picture (the white balance)."""
+    said = subprocess.run(["exiftool", "-n", "-s3", "-PerChannelBlackLevel", "-WB_RGGBLevelsAsShot", raw], capture_output=True, text=True).stdout.split()
+    if len(said) != 8:
+        raise Failed("no white balance in it")
+    r, g, h, b, *by = map(float, said)
+    return [np.array(v, "f4")[:, None, None] for v in ([r / 65535, (g + h) / 2 / 65535, b / 65535], [by[0] / by[1], 1, by[3] / by[2]])]
+
+
+def before(w, raw, like, out, log):
+    """One raw frame as the camera would show it, laid over the finished picture: Siril finds the same stars in both, cuts it and turns it. The camera's own white balance, and nothing
+    else. Its numbers are brought to those of the finished one by one straight line, the same for all points and colours: then the same stretch fits, and the light of the sky, the dark
+    corners and the hot pixels stay as they were."""
+    os.makedirs(w + "/raw")
+    os.makedirs(w + "/pair")
+    os.symlink(raw, w + "/raw/raw.CR2")
+    os.symlink(like, w + "/pair/pair_00001.fit")
+    black, by = light(raw)
+    ok, text = siril(w, f"cd {w}/raw\nconvert pair_ -debayer -start=2 -out={w}/pair\ncd {w}/pair\nsetref pair_ 1\nregister pair_\n", log=log)
+    if not ok or not os.path.exists(w + "/pair/r_pair_00002.fit"):
+        raise Failed(complaint(text))
+    a, b = fits.read(w + "/pair/r_pair_00002.fit")[1], fits.read(like)[1]
+    there = a > 0  # what the frame does not reach is 0; the camera adds its black to every point
+    a = (a - black) * by
+    some = np.s_[:, ::4, ::4]
+    slope, sky = np.polyfit(b[some][there[some]].astype("f8"), a[some][there[some]].astype("f8"), 1)
+    fits.write16(out, np.where(there, np.clip((a - sky) / slope, 0, 1), 0))
 
 
 def stretch(path):
@@ -157,7 +287,19 @@ def stretch(path):
     return low, (SKY - 1) * x / ((2 * SKY - 1) * x - SKY)  # the middle that brings the sky to SKY
 
 
-def develop(w, clean, low, mid, out, log):
-    ok, text = siril(w, f"load {clean}\nmtf {low:.6f} {mid:.6f} 1.0\nsatu 1.0 1\nsavejpg {out} 95\n", log=log)
-    if not ok:
-        raise Failed(complaint(text))
+def develop(source, low, mid, out):
+    """The finished picture: the stretch (Siril's mtf), and stronger colours: hue and lightness stay, the saturation of HSL grows up to twice, and ends at 1. Siril's satu doubles it above
+    a lightness, the sky plus sigma, and leaves it below: where a nebula crosses that line, noise and all, its border is frayed. Here it grows from the sky up, half of it at the same line.
+    The page does the same while a slider moves (page/stretch.js)."""
+    a = np.clip((fits.read(source)[1][:, ::-1] - low) / (1 - low), 0, 1)
+    a = (mid - 1) * a / ((2 * mid - 1) * a - mid)
+    lit = a[1][a[1] > 0]
+    sky, sigma = np.median(lit), lit.std(dtype="f8")
+    most, least = a.max(0), a.min(0)
+    light = (most + least) / 2
+    over = np.maximum(light - sky, 0) ** 2
+    more = np.minimum(1 + over / (over + sigma ** 2), np.minimum(light, 1 - light) * 2 / np.maximum(most - least, 1e-9))
+    a = light + (a - light) * more
+    image = Image.fromarray(np.moveaxis(a * 255 + 0.5, 0, -1).astype("u1"))
+    image.save(out, quality=95, icc_profile=SRGB)
+    return image

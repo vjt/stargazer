@@ -1,5 +1,7 @@
 """The books: one SQLite file in the state folder. What a picture says of itself is written once, under the SHA-256 of its content;
 where it lies is another table, because people move files, and the same one may lie in two places."""
+import contextlib
+import datetime as dt
 import hashlib
 import json
 import os
@@ -12,7 +14,7 @@ CREATE TABLE IF NOT EXISTS files (      -- what the raw file says; never changes
   sha TEXT PRIMARY KEY, camera TEXT, exposure REAL, iso INTEGER, lens REAL, warm REAL, taken TEXT, points INTEGER, damaged TEXT);
 CREATE TABLE IF NOT EXISTS paths (      -- where it is now
   path TEXT PRIMARY KEY, size INTEGER, written INTEGER, changed INTEGER, sha TEXT);
-CREATE TABLE IF NOT EXISTS facts (      -- kind, place, object: what is said of it, and by whom (SOURCES)
+CREATE TABLE IF NOT EXISTS facts (      -- kind, place, object, night: what is said of it, and by whom (SOURCES)
   sha TEXT, what TEXT, source TEXT, value TEXT, PRIMARY KEY (sha, what, source));
 CREATE TABLE IF NOT EXISTS unplaced (   -- the stars did not tell the place; tried = with which neighbours and hints
   sha TEXT PRIMARY KEY, tried TEXT);
@@ -21,13 +23,15 @@ CREATE TABLE IF NOT EXISTS pictures (
   id INTEGER PRIMARY KEY, night TEXT, object TEXT, source TEXT, digest TEXT, recipe INTEGER, state TEXT, why TEXT, since REAL,
   made REAL, low REAL, mid REAL, told TEXT);
 CREATE TABLE IF NOT EXISTS parts (picture INTEGER, role TEXT, sha TEXT, PRIMARY KEY (picture, role, sha));
+CREATE TABLE IF NOT EXISTS said (        -- what the owner said of a picture: `stretch` [black, middle], `published`. It outlives a picture that is made again
+  picture INTEGER, what TEXT, value TEXT, since REAL, PRIMARY KEY (picture, what));
 CREATE TABLE IF NOT EXISTS delivered (path TEXT, sha TEXT, PRIMARY KEY (path, sha));
 CREATE TABLE IF NOT EXISTS desk (key TEXT PRIMARY KEY, value TEXT);
 """
 SOURCES = ("book", "folder", "look")  # who is believed first. "book": what the telescope wrote on the night; nobody writes it yet
 KINDS = ("light", "dark", "flat", "bias")
 RAW = (".cr2",)
-LAYOUT = re.compile(r"((?:.*/)?([^/]+)/\d{4}-\d\d-\d\d[^/]*)/.+")  # <object>/<night>/..., the night may have a word after the date
+LAYOUT = re.compile(r"((?:.*/)?([^/]+)/(\d{4}-\d\d-\d\d)[^/]*)/.+")  # <object>/<night>/..., the night may have a word after the date
 
 
 def books(folder):
@@ -99,7 +103,7 @@ def scan(db, archive, say=lambda *a: None):
 
 
 def folders(db):
-    """What the folders say, all again: they are where people change their mind. A content that lies under two kinds of folder gets no kind from them."""
+    """What the folders say, all again: they are where people change their mind. A content that lies under two kinds of folder gets no kind from them, and so on."""
     says = {}
     for path, sha in db.execute("SELECT path, sha FROM paths ORDER BY path"):
         inside, layout = os.path.basename(os.path.dirname(path)).lower(), LAYOUT.fullmatch(path)
@@ -107,6 +111,8 @@ def folders(db):
             says.setdefault((sha, "kind"), set()).add(inside)
         if layout:
             says.setdefault((sha, "object"), set()).add(layout[2])
+            with contextlib.suppress(ValueError):  # 2020-02-31
+                says.setdefault((sha, "night"), set()).add(dt.date.fromisoformat(layout[3]).isoformat())
     db.execute("BEGIN")
     db.execute("DELETE FROM facts WHERE source = 'folder'")
     for (sha, what), values in says.items():
@@ -115,10 +121,34 @@ def folders(db):
     db.execute("COMMIT")
 
 
-def state(db, picture, digest, new, why=None, **more):
-    """Only if the picture is still the one that was meant: its set may have changed under who worked on it, or its raw pictures may have gone. Only `waiting` brings it back from there."""
+def state(db, picture, digest, new, was=None, why=None, **more):
+    """Only if the picture is still the one that was meant, and in the state in which who worked on it found it (`was`): its set may have changed in the meantime, its raw pictures
+    may have gone, the owner may want it made again. One that he threw away leaves that state only by his order."""
     more |= {"state": new, "why": json.dumps(why) if why else None, "since": time.time()}
-    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ? AND (state IS NOT 'gone' OR ? = 'waiting')", (*more.values(), picture, digest, new)).rowcount == 1
+    return db.execute(f"UPDATE pictures SET {', '.join(k + ' = ?' for k in more)} WHERE id = ? AND digest = ? AND CASE WHEN ? IS NULL THEN state IS NOT 'thrown' ELSE state = ? END",
+                      (*more.values(), picture, digest, was, was)).rowcount == 1
+
+
+# What the owner can want of a picture. `why` of a thrown one is the state that it had; `out` in what is told of it: it is out of the archive too (work.py).
+ORDERS = {
+    "again": "UPDATE pictures SET state = 'waiting', why = NULL, since = :now WHERE id = :id AND state IN ('done', 'failed')",
+    "throw": "UPDATE pictures SET state = 'thrown', why = json_quote(state), since = :now, told = json_remove(coalesce(told, '{}'), '$.out') WHERE id = :id AND state != 'thrown'",
+    "back": "UPDATE pictures SET state = CASE WHEN why IN ('\"done\"', '\"gone\"') THEN json_extract(why, '$') ELSE 'waiting' END, why = NULL, since = :now WHERE id = :id AND state = 'thrown'",
+    "stretch": "INSERT OR REPLACE INTO said SELECT id, 'stretch', :value, :now FROM pictures WHERE id = :id AND state != 'thrown'",
+    "measured": "DELETE FROM said WHERE picture = :id AND what = 'stretch'",
+    "publish": "INSERT OR REPLACE INTO said SELECT id, 'published', 'true', :now FROM pictures WHERE id = :id AND made AND state != 'thrown'",
+    "unpublish": "DELETE FROM said WHERE picture = :id AND what = 'published'",
+}
+
+
+def order(db, picture, what, value=None):
+    """Only written down, all of it or nothing: the worker and the finisher do it, also after a machine that went off. False: with this picture it cannot be done."""
+    db.execute("BEGIN IMMEDIATE")
+    done = db.execute(ORDERS[what], {"id": picture, "now": time.time(), "value": json.dumps(value)}).rowcount == 1
+    if done and what in ("again", "back"):
+        press(db)
+    db.execute("COMMIT")
+    return done
 
 
 def press(db):

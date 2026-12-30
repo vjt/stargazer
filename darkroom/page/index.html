@@ -6,6 +6,16 @@
 <meta name="color-scheme" content="dark light">
 <link rel="stylesheet" href="style.css">
 <body>
-<header><h1>Darkroom</h1><button id="process" class="main"></button><p id="now" role="status"></p><p id="trouble" role="alert" hidden></p></header>
+<header><h1>Darkroom</h1><button id="process" class="main"></button><p id="now" role="status"></p><p id="trouble" role="alert" hidden></p><a id="bin" hidden></a></header>
 <main id="nights"></main>
+<section id="view" hidden>
+  <header><button id="close">‹</button><div><h2 id="name"></h2><p id="state" role="status"></p></div></header>
+  <div id="stage"><div id="sheet"><div id="after"></div><div id="before"></div><canvas id="whole" hidden></canvas><canvas id="near" hidden></canvas></div><p id="side" hidden></p></div>
+  <div id="sliders" hidden>
+    <label><span id="blackword"></span><output id="blackvalue"></output><input id="black" type="range" min="0" max="1" step="any"></label>
+    <label><span id="middleword"></span><output id="middlevalue"></output><input id="middle" type="range" min="0" max="1" step="any"></label>
+    <p id="whose"></p>
+  </div>
+  <div id="acts"></div>
+</section>
 <script type="module" src="page.js"></script>
