@@ -143,21 +143,26 @@ async def whole(i, b):
 
 
 async def stops(i, b):
+    # Its Busy lasts for some milliseconds at the beginning and at the end of a movement: which way it turns is said all the while.
+    turns = lambda: i.get(M, "MOUNT_MOTION_RA", "WEST") or i.get(M, "MOUNT_MOTION_RA", "EAST")
+    ra = lambda: i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA") * 15
     await begin(b, clouds=True)
     moved = []
-    i.listeners.append(lambda *a: moved.append(1) if i.state(M, "MOUNT_MOTION_RA") == "Busy" else None)
+    i.listeners.append(lambda *a: moved.append(1) if turns() else None)
     await b.press("Comincia", ".verdict")
     print(" ", await says(b, "Non riconosco", 60))
     assert not moved, "it moved without seeing the stars"
     await b.js("fake.clouds = false; 0")
     for end in ("STOP", "Chiudi"):
         await b.press("Comincia", ".verdict")
-        await says(b, "Gira: 1 di 3", 30)
-        await i.until(lambda: i.state(M, "MOUNT_MOTION_RA") == "Busy", 5, "the turning")
+        from_here = ra()
+        await i.until(turns, 30, "the turning")
         await b.press(end, "nav")
-        await i.until(lambda: i.state(M, "MOUNT_MOTION_RA") != "Busy", 2, f"{end} to end the turning")
+        await i.until(lambda: not turns(), 2, f"{end} to end the turning")
+        turned = abs((ra() - from_here + 180) % 360 - 180)
+        assert turned < 25, f"it had turned all of its 25 degrees before {end}: {turned:.1f}"
         await i.until(lambda: i.get(CAMERA, "CONNECTION", "DISCONNECTED"), 10, "the camera to be let go")
-        print("  ended by", end)
+        print(f"  ended by {end} after {turned:.1f} degrees")
 
 
 async def forget(i, b):
