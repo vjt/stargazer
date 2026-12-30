@@ -1,6 +1,7 @@
 // The axis of the mount to the pole, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount turns
 // by itself to one side and to the other, and from three pictures the page knows where the axis is in the camera. From then on one picture
 // is enough to say how far it is from the pole, again and again, while he turns the knobs. The calculation is in axis.js.
+// Who looks through the polar scope instead finds its light here, of a StarGO with our driver.
 import { GUIDER } from './indigo.js';
 import { axis, earth, pole, spot, wrong } from './axis.js';
 import { awake, button, h, put, view } from './parts.js';
@@ -10,6 +11,7 @@ const LENS = 25 / 0.00375;       // its focal length, in points of its sensor
 const SIDE = 25;                 // degrees to each side: enough for some seconds of arc, and little for the cables
 const EXPOSURES = [1, 2, 4];     // seconds, until the stars are there
 const GOOD = 1;                  // minute of arc
+const LIGHT = 'MOUNT_X_STARGO_POLAR_LIGHT';
 
 export function polar(app, hand) {
   const { indigo } = app;
@@ -158,7 +160,7 @@ export function polar(app, hand) {
     end, running: () => Boolean(run) && !run.why,
     page: {
       what: () => indigo.live,
-      build: () => h('div', { className: 'rows' }, h('div', { className: 'verdict' }), map, eye.canvas),
+      build: () => h('div', { className: 'rows' }, h('div', { className: 'verdict' }), map, eye.canvas, h('div', { className: 'sets' })),
       fill(box) {
         const words = box.querySelector('.verdict'), v = verdict();
         map.hidden = !run?.off;
@@ -166,6 +168,9 @@ export function polar(app, hand) {
         if (run?.off) target(map, run.off, app.saved.day);
         put(words, [v.title, v.second, v.lines, app.note(), v.acts?.map(a => a[0])], () => [h('h1', {}, v.title), v.second && h('h1', {}, v.second), ...(v.lines || []).filter(Boolean).map(l => h('p', {}, l)),
           app.note() && h('p', { className: 'loud' }, app.note()), h('div', {}, ...(v.acts || []).map(([label, act, main]) => button(label, act, main ? 'main' : '')))]);
+        const light = indigo.mirror.value(LIGHT, 'LIGHT');
+        put(box.querySelector('.sets'), [light], () => [light !== undefined && h('section', {}, h('h2', {}, text.pole.light),
+          h('div', { className: 'ten' }, ...Array.from({ length: 10 }, (_, n) => button(String(n), () => indigo.change(LIGHT, { LIGHT: n }), n === light ? 'chosen' : ''))), h('small', {}, text.pole.lightText))]);
       },
     },
   };

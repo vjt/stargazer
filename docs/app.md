@@ -213,6 +213,9 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 
 `app_pole.py` tries it with pictures made for where the simulated mount is.
 
+**The light of the polar scope** is on the same page, for who looks through it instead: ten buttons, 0 is off. Only a mount that offers it (`X_STARGO_POLAR_LIGHT`, ours) shows them. The StarGO does not say how bright it is, so the page shows the last number
+that was given through INDIGO, and what is changed with the keypad is not seen.
+
 **Who ended the last movement** is a line in the menu: the finger, the controller, STOP, a page that was put away, a line that was cut, and after how long. A movement that stops by itself can be asked why.
 
 **Tonight's best** is fifteen objects out of Messier's list, Caldwell's, the planets, the Moon and twenty double stars, in the order in which the night takes them away. Everything is weighed in magnitudes, so it can be summed (`night.js`):

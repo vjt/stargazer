@@ -237,6 +237,7 @@ export const text = {
     dark: n => `Non riconosco le stelle attorno al polo: ${n ? `vedo ${one(n, 'punto', 'punti')}` : 'non vedo niente'}. Il tappo? Nuvole? Il polo è davanti alla camera?`,
     covered: 'Dopo il giro non riconosco più le stelle. C’è qualcosa davanti?',
     halted: 'Il giro si è interrotto.', none: 'Il PoleMaster non c’è. Il cavo?', south: 'Per ora so farlo solo col polo nord.',
+    light: 'Luce del cannocchiale polare', lightText: '0 è spenta. Se la cambi dalla pulsantiera, qui non si vede.',
   },
 
   // the pictures
