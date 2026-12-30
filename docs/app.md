@@ -64,6 +64,11 @@ A game controller paired with the phone (the browser's Gamepad API, "standard" o
 the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. The first button (A, or the cross) says "it is in the middle" (below). A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
 Tried with a DualShock 4 on an iPhone (the cross and the shoulders) and with a made-up one. Two things of the iPhone, READ in WebKit and seen on it: it listens to the controller only for a page that keeps asking, and gives it only to a page that has been touched
 since one came back to it. The second cannot be asked for: the page says "Tocca qui".
+A third, READ there: a page that has not had the controller yet gets it when a button is pressed, not when the stick leans. And MEASURED once on the iPhone, cause not known: connected while the page was open, the controller was not seen until the page was closed and opened again. So connect it first. Whoever has used one before reads this under "Sposta" as long as the page sees none.
+
+**How fast the four speeds are** can be chosen on a mount that lets us (a StarGO with our driver, `X_STARGO_SPEEDS`): under the four buttons, slower and faster for the first three. The mount has only its fastest manual speed and whole parts of it (docs/findings.md), so these
+are the steps: on an M-Uno 132 times the stars, 66, 44, 33, down to 1. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
+The stick reaches the fastest speed only at its rim, where the hand feels that it is there; the others share the way up to it.
 
 **North and south of a StarGO.** Its motor turns the same way for the same arrow, so on one side of the meridian north goes to the south (`docs/findings.md`). Two hands want two things: next to the mount, or at the eyepiece, which turns with the tube, the same
 arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
@@ -228,7 +233,7 @@ that was given through INDIGO, and what is changed with the keypad is not seen. 
 - *Whether it is a wonder*. No catalogue says that M 42 is one and M 39 is not, and the sums alone put dull clusters at the top. People do: it is how often the article of each object is read in the English Wikipedia, the middle month of a year.
   Planets have articles that are read for other reasons: for them it is how large they look. A double star counts at most as much as Albireo, because nobody looks Rigel up for its companion.
 
-**What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one he looks through it, with the setup that he chose last. The camera says its own sensor, and its focal length is the one that INDIGO has.
+**What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one he looks through it, with the setup that he chose last. He may say otherwise: a setup with an eyepiece that he chooses while a camera is connected counts until he takes the camera again ("Passa alla camera"). "Usa questo" always answers: what is missing, or which camera is not there. The camera says its own sensor, and its focal length is the one that INDIGO has.
 The field of an eyepiece comes from its field stop when he knows it, else from the apparent field that is written on it. The equipment is one file on the telescope, `/gear.json`, which nginx reads and writes by itself (64 kB at most, only for our own page):
 every phone finds the same. The phone keeps a copy, for a telescope that is new.
 

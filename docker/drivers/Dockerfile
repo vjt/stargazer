@@ -15,6 +15,6 @@ RUN git init -q . \
 # A StarGO that has just been switched on does not know where it looks: now it says so, and can be told that it is at its home.
 # And its arrows turn the motor, not the sky: in the west of the meridian north goes to the south. Now one can choose.
 # And after a sync it reports for a moment where it was before, which was taken for a sync that failed.
-# And the light of its polar scope can be set.
+# And the light of its polar scope can be set, and the speeds of its arrows; and it no longer stops and starts for an order that changes nothing.
 COPY ccd_ptp.patch mount_lx200.patch /
 RUN git apply /ccd_ptp.patch /mount_lx200.patch

@@ -513,6 +513,7 @@ async def hand(i, b):
     print("STOP with a finger on an arrow:", await b.words())
 
     # a game controller: this browser has none, so it is told of one
+    assert "pad" not in (words := await b.js("document.querySelector('.verdict').innerText")), f"no controller, but: {words}"
     await b.js("""globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
         navigator.getGamepads = () => [null, globalThis.pad]; 0""")
     button = lambda n, on: b.js(f"pad.buttons[{n}].pressed = {json.dumps(on)}; 0")
@@ -532,7 +533,7 @@ async def hand(i, b):
     print("the cross of the pad moves all four ways, at the four speeds")
     stick = lambda x, y: b.js(f"pad.axes[0] = {x}; pad.axes[1] = {y}; 0")
     for x, y, speed, items in ((0.05, -0.1, None, []), (0, -0.3, "GUIDE", ["NORTH"]), (0, -0.5, "CENTERING", ["NORTH"]), (0, -1, "MAX", ["NORTH"]), (0.7, -0.7, "MAX", ["NORTH", "WEST"]),
-                               (1, 0.1, "MAX", ["WEST"]), (-0.7, 0, "FIND", ["EAST"]), (-0.3, 0.3, "CENTERING", ["EAST", "SOUTH"]), (0, 0, None, [])):
+                               (1, 0.1, "MAX", ["WEST"]), (-0.8, 0, "FIND", ["EAST"]), (-0.93, 0, "FIND", ["EAST"]), (-0.4, 0.4, "CENTERING", ["EAST", "SOUTH"]), (0, 0, None, [])):
         await stick(x, y)
         await i.until(lambda: sorted(moves()) == items and (not speed or i.get(M, "MOUNT_SLEW_RATE", speed)), 5, f"the stick at {x}, {y}: {items}, but {moves()}")
     print("the stick moves eight ways, faster the further it leans")
@@ -556,6 +557,7 @@ async def hand(i, b):
     await i.until(lambda: moves(), 5, "the pad to move")
     await b.js("pad = null; 0")
     print("the pad is lost: it ended after", round(await i.until(lambda: not moves(), 5, "the end") - time.monotonic(), 2), "s")
+    await b.until("document.querySelector('.verdict').innerText.includes('Il pad non lo vedo') && !document.querySelector('.verdict').innerText.includes('Col pad')", 5)
     await b.js("globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }; 0")
     await button(12, True)
     await i.until(lambda: moves(), 5, "the pad to move")
