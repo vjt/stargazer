@@ -251,7 +251,7 @@ What is left: we still run a program that we did not build. The step beyond is t
 - with the information for debuggers of both, `abidiff` finds no difference on arm64, and one on armhf: a field inside `pthread_cond_t` of the C library, of the same size;
 - the patch makes one byte of two structures an `unsigned char` that was a `bool`. It stays where it was, and only the library writes a 2 into it.
 
-It takes four minutes, once, on a Raspberry Pi 5.
+It takes four minutes, once, on a Raspberry Pi 5. On arm64 all the tests of the keeper, the brake and the page ran with it. NOT MEASURED: the one for armhf. It was compiled and compared, but this machine cannot run it, not even in an emulator (its pages of memory have 16 kB); `packaging/test.sh` does it in the CI.
 
 **On armhf the drivers must come from Debian 12 too.** READ: from Debian 13 on, `time_t` has 64 bits on armhf, and in INDIGO's package it has 32. A function of the library that gets a `time_t` finds its other arguments in the wrong place when a driver of Debian 13 calls it. Ours were compiled there until 31 December 2026. In the driver of the mount this was one call, `indigo_timetoisogm`,
 for a time that a StarGO does not have, and nobody saw anything of it.

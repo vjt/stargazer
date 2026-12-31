@@ -129,6 +129,8 @@ The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at
 
 ## Measured on 31 December 2026, on simulators
 
+All of it was run once more with our build of INDIGO's library, which no longer loses the last word about a property ([findings.md](findings.md), section 1). Before that the brake had to say such words again.
+
 In the first table no phone and no page is open. A simulated StarGO on a serial line, the units of the package under systemd, everything in a container (`scripts/alone.py`). When the motors stand is read from the simulated mount itself.
 
 | What | Result |
@@ -141,7 +143,7 @@ In the first table no phone and no page is open. A simulated StarGO on a serial 
 | the keeper hung while it follows | killed and there again after 8.7 to 10 s, following and pictures go on, an alert |
 | the keeper gone for good while it follows | the motors stand after 11.0 s, the pictures have ended |
 | the keeper killed in a goto | the motors stand after 3.1 to 3.5 s |
-| INDIGO killed under an arrow, in a goto, while it follows | the motors stand after 0.11 to 0.30 s; the alert is there after 2.6 to 3.4 s |
+| INDIGO killed under an arrow, in a goto, while it follows | the motors stand after 0.09 to 0.30 s; the alert is there after 2.6 to 3.4 s |
 | INDIGO hung in the same three | the motors stand after 7.8 to 9.8 s; the alert is there after 11 to 13 s |
 | the mount switched off and on | its speeds are given back before the first goto; an order before that is refused |
 

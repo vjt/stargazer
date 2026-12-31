@@ -374,8 +374,8 @@ The imager asks the guider (`AGENT_GUIDER_DITHER` `TRIGGER`), and takes the next
 | when the star stands still | `DITHERING_LIMIT` pictures of the guider (5 as it comes, up to 50) with an error under 1.5 times the usual one, or after `DITHERING_SETTLE_TIME_LIMIT` (60 s) in any case. **The first is not to be trusted**, see below |
 
 - On the wire it is `PHASE` 4 in `AGENT_IMAGER_STATS`, with `EXPOSURE` 0 and the picture before it already a file. `PHASE` 5 comes for a moment after it, and before every picture.
-- **`PHASE` 4 can be missing on the wire.** MEASURED: in 3 of 299 dithers no phone was told of it. READ, in `indigo_update_property`: what has changed is sent, and then the values are kept as "told"; one that another thread
-  writes in between counts as told and is never sent. The numbers of the imager have two such writers, and a dither makes both write within 20 ms: the series its `PHASE`, and what the guider says its `DITHERING`.
+- **`PHASE` 4 can be missing on the wire, with INDIGO's own library.** MEASURED: in 3 of 299 dithers no phone was told of it, and in 1 of 300 when it was tried again. In a faster setup (the guider's pictures of 0.2 s, 3 s at the most to stand still) it did not happen in 600. READ: the numbers of the imager have two writers, and a dither makes both write within 20 ms:
+  the series its `PHASE`, and what the guider says its `DITHERING`. What is written while the word before is told was lost (`findings.md`, section 1). With our library 0 of 600 in the setup of the 1 of 300. That is what one would expect of the cure, but such a rare fault can stay away by chance; the proof of the cure is in `findings.md`.
   `AGENT_GUIDER_DITHER` of the guider, `Busy` from the order until the star stands still, came all 299 times. It is what the imager itself waits for, so the app goes by that.
 - What it costs: `DITHERING_LIMIT` pictures of the guider, the seconds of the pulses, and sometimes some pictures more. Up to 3 points away, `STACK` 10, 0.44 points for each second of pulse:
 
