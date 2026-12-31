@@ -25,7 +25,7 @@ import time
 
 from PIL import Image
 
-from app_browser import NETWORK, SITE as ORIGIN, URL, Phone
+from app_browser import NAME, NETWORK, SITE as ORIGIN, URL, Phone
 from indigo import Indigo
 from mount import M, STARS, goto
 from setup import SITE, setup
@@ -272,7 +272,7 @@ async def state(b, word, seconds):
 
 def line(on):
     """Takes the browser's container off the network, as a phone that goes out of reach: nobody tells anybody."""
-    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, "stargazer-browser"], check=True)
+    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, NAME], check=True)
 
 
 async def travel(i, b):

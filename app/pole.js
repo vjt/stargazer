@@ -9,6 +9,7 @@ import { text } from './text.js';
 
 const LENS = 25 / 0.00375;       // its focal length, in points of its sensor
 const SIDE = 25;                 // degrees to each side: enough for some seconds of arc, and little for the cables
+const OFF = 1;                   // degrees that the declination is away from the pole while it turns
 const EXPOSURES = [1, 2, 4];     // seconds, until the stars are there
 const GOOD = 1;                  // minute of arc
 const LIGHT = 'MOUNT_X_STARGO_POLAR_LIGHT';
@@ -63,13 +64,20 @@ export function polar(app, hand) {
   // ---- the turning
 
   const ra = () => indigo.mirror.value('MOUNT_EQUATORIAL_COORDINATES', 'RA') * 15;
+  const away = () => 90 - Math.abs(indigo.mirror.value('MOUNT_EQUATORIAL_COORDINATES', 'DEC'));
   const between = (a, b) => ((a - b + 540) % 360 + 360) % 360 - 180;
 
+  // On the pole itself a StarGO says the same right ascension however far it turns, and nothing here would end that (MEASURED: 76 degrees, not one
+  // of them told). So the declination goes a little away first. The camera sits on the axis and does not feel it.
   async function turn(way, by) {
+    if (away() < OFF && !await until(() => away() >= OFF, () => hand.leave(), 20)) return false;
     const from = ra();
-    hand.turn(way);
-    await indigo.until(() => !hand.turns() || Math.abs(between(ra(), from)) >= by, 60);
-    const good = hand.turns() && Math.abs(between(ra(), from)) >= by;
+    return until(() => away() > 0 && Math.abs(between(ra(), from)) >= by, () => hand.turn(way), 60);
+  }
+  async function until(there, begin, seconds) {
+    begin();
+    await indigo.until(() => !hand.turns() || there(), seconds);
+    const good = hand.turns() && there();
     hand.rest();
     return await indigo.until(() => !app.mount().moving, 5) && good;
   }

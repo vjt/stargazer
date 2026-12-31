@@ -78,6 +78,18 @@ Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
 **How far from home.** "Sposta" says for each axis how many degrees it is away from home, the pole with the weights down, by the count of the mount: the right ascension grows to the west, the declination is negative while the tube is in the west of the pier. These are
 the numbers to say when somebody at the mount finds where something would touch; right ascension and declination change with the time and do not help there. On the pole itself the right ascension cannot be read from where it looks: a dash. They stand above the arrows, to be read with a finger on one.
 
+**Where it touches.** A tube, or the camera behind it, can hit the tripod, and where depends on the telescope, on what hangs on it and on the mount: nothing here calculates it. Whoever uses it leads the telescope with the arrows to where
+something almost touches, and presses "Qui quasi tocca". That is a mark: the degrees of both axes at that place, so it stays true at any hour and for any star. From then on the page does not go there.
+
+- *The limit* is one of the right ascension axis, for each side of home, and it depends on the declination: between two marks of a side it goes straight from one to the other, beyond the last one it stays (`app/reach.js`). One mark on a side
+  is a limit for all declinations. A side without marks has none. It stops some degrees before (2 at the start, 1 to 10, "Si ferma prima del segno").
+- *By hand* the arrow that leads deeper is off, and one that is held ends by itself; the others lead out. It ends earlier the faster it goes: what the mount runs on in 1.2 seconds.
+- *"Vai"* is not offered when the end, or a point of the way, is past the limit. *The park* is refused only when the way there is. *Following the sky* is told a quarter of an hour before, and at the limit the page stops it, with the guiding and
+  the pictures. Only an open page does that: a phone in the pocket does not.
+- *On the pole* a StarGO does not say where its right ascension is, so with marks "east" and "west" are off there until the declination has moved a little.
+- *One list*, kept on the telescope (`/gear.json`) for every phone. It is about what is mounted now: with another tube or camera the marks are taken off and made again. It is not a safety device: a motor that slips, or a home that was given at
+  the wrong place, makes the count wrong, and the marks with it.
+
 **A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
 it asks once, because a wrong answer sends every later goto to a wrong place.
@@ -213,7 +225,7 @@ why, nor whether each single picture is sharp. To know that for every picture so
 It says "fermalo tu", because the page cannot: a phone that sleeps sends nothing. The way of a slew past the Sun is not judged: it depends on the mount (which axis is faster, which side of the pier),
 and a line on the sky would be a guess. By day the card says to keep the cap on until the telescope has arrived.
 
-**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
+**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, goes one degree away from the pole in declination (on the pole a StarGO does not say how far it turns, and the turn would not end), turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
 which point of the camera stays still, and that is the axis. From then on one picture is enough: "Alza 12′, verso destra 5′", again and again while he turns the knobs, without another turn of the mount.
 The page talks to the camera itself, not to an agent, so the guider and the pictures keep theirs.
 
@@ -252,7 +264,7 @@ every phone finds the same. The phone keeps a copy, for a telescope that is new.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.
 
 **The refusals.** Below the lowest height that he set (15 degrees at the start), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses,
-not the way to it, and not where it will be in two hours.
+not the way to it, and not where it will be in two hours. The marks of "Where it touches" do judge the way.
 
 **Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no
 name, because something else than this page chose it, is called by its coordinates.

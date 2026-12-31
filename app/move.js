@@ -14,6 +14,7 @@ const SPEEDS = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 // are those numbers, each clearly slower than the one before. The first speed is then no longer the one of the guide, which stays as it is.
 const PARTS = [1, 2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 26, 33, 44, 66, 88, 132], OURS = [132, 33, 3];
 const TOPS = [9, 8, 6];  // and the last one: these are all that there are
+const RUN = 1.2;  // seconds that it goes on after it was past the limit: 2.8 degrees at 2.4 a second, measured on a StarGO
 const STILL = 0.8, AGAIN = 200;  // the brake waits for so many seconds, and is told so often (ms)
 // Of a controller with the "standard" order of the buttons (w3.org/TR/gamepad): the cross as the arrows stand on the page, and what is on the shoulders.
 const CROSS = { 12: 'north', 13: 'south', 14: 'east', 15: 'west' }, A = 0, B = 1, SHOULDERS = { 4: -1, 5: 1 };
@@ -63,9 +64,11 @@ export function moving(app, against) {
   // wants that, the eye on the map does not. Our driver of it does either; of another mount INDIGO says north and means it.
   const choice = () => 'SKY' in indigo.mirror.items(ARROWS), arrows = () => app.saved.arrows === 'SKY' ? 'SKY' : 'MOTOR';
   const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
-  const no = want => {
+  // Degrees that it needs to stand still, from a speed. A mount that does not say how fast it is counts as a fast one.
+  const ahead = at => (tuned() && at !== 'MAX' ? times(SPEEDS.indexOf(at)) : 600) * 15 / 3600 * RUN;
+  const no = (want, at = pace ?? speed()) => {
     const { [RA]: ra, [DEC]: dec } = want || {}, north = (dec === 'NORTH') - (dec === 'SOUTH');
-    return against(want && [(ra === 'WEST') - (ra === 'EAST'), turned() ? -north : north]);
+    return against(want && [(ra === 'WEST') - (ra === 'EAST'), turned() ? -north : north], ahead(at));
   };
   let held = {}, pace = null, beat = null;  // what moves: { property: item }
   let taken = new Set();                    // of these INDIGO has said that they move
@@ -76,7 +79,7 @@ export function moving(app, against) {
 
   // `by`: who ends it, when it wants nothing.
   function move(want, at = speed(), own = false, by = 'pad') {
-    if (no(want)) [want, by] = [{}, 'no'];
+    if (no(want, at)) [want, by] = [{}, 'no'];
     alone = own;
     ended(want, by);
     const ends = Object.keys(held).filter(name => !want[name]), moves = Object.keys(want), faster = at !== pace;
@@ -103,7 +106,7 @@ export function moving(app, against) {
 
   function ended(want, by) {
     if (!Object.keys(held).length && Object.keys(want).length) began = performance.now();
-    if (Object.keys(held).length && !Object.keys(want).length) last = { by, why: by === 'no' && no(), seconds: (performance.now() - began) / 1000 };
+    if (Object.keys(held).length && !Object.keys(want).length) last = { by, why: by === 'no' && (no() || no(held)), seconds: (performance.now() - began) / 1000 };
   }
 
   function rest() {
@@ -152,7 +155,7 @@ export function moving(app, against) {
     const want = way ? [WAYS[way], speed()] : lean(found?.axes), now = JSON.stringify(want);
     if (!want) spent = false;
     if (now !== told && !spent) {
-      if (want && told === 'null') app.say(no(want[0]));
+      if (want && told === 'null') app.say(no(...want));
       if (want || told !== 'null') move(...want || [{}]);
     }
     told = now;
@@ -167,7 +170,7 @@ export function moving(app, against) {
   return {
     drop, no, deaf: () => deaf, pad: () => pad,
     // The right ascension by itself, as fast as it can, until rest(): 'EAST' or 'WEST'. turns() is over as soon as anybody else ends it.
-    turn: way => move({ [RA]: way }, speeds().at(-1), true), rest: () => release('done'), last: () => last, turns: () => alone && Boolean(held[RA]),
+    turn: way => move({ [RA]: way }, speeds().at(-1), true), leave: () => move({ [DEC]: 'SOUTH' }, speeds().at(-2), true), rest: () => release('done'), last: () => last, turns: () => alone && Object.keys(held).length > 0,
     // At every news from INDIGO: it may have come too low, or too near the Sun.
     watch() {
       giveBack();
@@ -180,11 +183,12 @@ export function moving(app, against) {
     page: {
       what: () => indigo.live,
       // The arrows are made once: a button that is made again under a finger would not feel it go up.
-      build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }), h('div', { className: 'sets home' }))],
+      build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }), h('div', { className: 'sets home' }), h('div', { className: 'sets touch' }))],
       fill(box) {
-        const why = no(), ways = Object.values(WAYS).map(way => no(way)), [words, arrowPad, sets, home] = ['.verdict', '.pad', '.sets', '.home'].map(c => box.querySelector(c));
+        const why = no(), ways = Object.values(WAYS).map(way => no(way)), [words, arrowPad, sets, home, touch] = ['.verdict', '.pad', '.sets', '.home', '.touch'].map(c => box.querySelector(c));
         const axes = app.axes();
-        put(words, [why, ways.every(Boolean), app.note(), app.where(), axes && text.move.axes(axes), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()), axes && h('p', {}, text.move.axes(axes)), why && !ways.every(Boolean) && h('p', {}, text.move.wayOut),
+        const shut = ways.find(Boolean);
+        put(words, [why, shut, ways.every(Boolean), app.note(), app.where(), axes && text.move.axes(axes), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()), axes && h('p', {}, text.move.axes(axes)), why && !ways.every(Boolean) && h('p', {}, text.move.wayOut), !why && shut && h('p', { className: 'loud' }, shut),
           (pad || app.saved.pad) && h('p', {}, pad ? text.move.pad : text.move.noPad), app.padWords() && h('p', {}, app.padWords())]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, arrowPad.children[n]])) {
           e.disabled = Boolean(no(WAYS[way]));
@@ -200,6 +204,12 @@ export function moving(app, against) {
           h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
             () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === tracking ? 'chosen' : '')))),
           choice() && h('section', {}, h('h2', {}, text.move.arrows), h('div', {}, ...['MOTOR', 'SKY'].map(a => button(text.move[a], () => app.save({ arrows: a }), a === arrows() ? 'chosen' : '')))),
+        ]);
+        const { marks, before, mark, unmark, stopBefore, unsaved } = app.limits();
+        put(touch, [marks(), before(), Boolean(axes && axes.ra !== null), moving, unsaved()], () => [
+          h('section', {}, h('h2', {}, text.touch.title), h('p', {}, text.touch.how), h('div', {}, button(text.touch.here, () => mark(app.axes()), '', !axes || !axes.ra || moving)), unsaved() && h('p', { className: 'loud' }, unsaved()),
+            ...marks().map(m => h('div', { className: 'mark' }, h('span', {}, text.touch.mark(m)), button(text.touch.remove, () => unmark(m))))),
+          marks().length && h('section', {}, h('h2', {}, text.touch.before), h('div', {}, button('−', () => stopBefore(before() - 1)), h('b', {}, `${before()}°`), button('+', () => stopBefore(before() + 1)))),
         ]);
         put(home, [Boolean(here), parked, moving], () => here && h('section', {}, h('h2', {}, text.move.home), h('div', {}, button(text.move.parkHere, here, '', parked || moving))));
       },
