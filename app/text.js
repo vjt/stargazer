@@ -22,10 +22,10 @@ function lasts(seconds) {
 
 function span(seconds) {
   const s = Math.abs(seconds);
-  if (s < 90) return `${number(s)} secondi`;
-  if (s < 5400) return `${number(s / 60)} minuti`;
-  if (s < 129600) return `${number(s / 3600)} ore`;
-  return `${number(s / 86400)} giorni`;
+  if (s < 90) return one(Math.round(s), 'secondo', 'secondi');
+  if (s < 5400) return one(Math.round(s / 60), 'minuto', 'minuti');
+  if (s < 129600) return one(Math.round(s / 3600), 'ora', 'ore');
+  return one(Math.round(s / 86400), 'giorno', 'giorni');
 }
 
 // Hours or degrees as an atlas writes them, to the second or, for a title, to the minute.
