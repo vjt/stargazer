@@ -13,8 +13,9 @@ import statistics
 import subprocess
 
 from app_browser import NAME, Phone
+from app_walk import travel
 from indigo import Indigo
-from mount import M, far
+from mount import M
 from setup import setup
 
 
@@ -91,10 +92,9 @@ async def main():
         print("a finger drags:", await frames(b, 5, drag))
         print("memory of the engine after that:", round(await b.worker("stel.HEAPU8.length / 1048576")), "MB")
         await b.js("document.getElementById('center').click()")
-        await far(i)
-        await i.until(lambda: i.state(M, "AGENT_START_PROCESS") == "Busy", 5, "the slew")
+        await travel(i, b)
         await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 30, "the end")
-        await far(i)
+        await travel(i, b)
         print("the telescope moves:", await frames(b, 5))
         await i.until(lambda: i.state(M, "AGENT_START_PROCESS") != "Busy", 30, "the end")
         print("errors:", b.errors)

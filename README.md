@@ -14,7 +14,7 @@ The app speaks Italian.
 
 **[An evening with it, page by page](docs/tour.md)**: everything it does, in the order in which it is needed. All simulated.
 
-**It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: a program of ours beside it, the keeper, refuses that, for every client.
+**It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: a program of ours beside it, the keeper, refuses that, for every client, and stops the mount before the tube touches something. It runs on the telescope: no phone has to be there.
 
 - [docs/tour.md](docs/tour.md): what the app does, in pictures
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
@@ -129,6 +129,7 @@ do not hold the arrows of INDIGO's page on a real mount that way.
 Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run again at any time, one at a time. `INDIGO_URL` and `NETWORK` point them elsewhere.
 
 `app_*.py`, `keeper.py`, `brake.py` and `setup.py` run against all of it. The others find out what INDIGO does by itself, also where the keeper would not let it go: they want it alone, `docker compose -f compose.yaml -f compose.bare.yaml up -d`.
+`brake.py`, `keeper.py`, `clock.py` and `app_keeper.py` also look past the keeper: `docker compose -f compose.yaml -f compose.straight.yaml up -d`. `alone.py` wants more, see its head: a container with systemd, the units of the package and a simulated StarGO.
 
 | Script | What it proves |
 |---|---|
@@ -156,7 +157,9 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/pages_live.py` | the same for guider and imager while they work |
 | `scripts/fingers.py` | taps on INDIGO's own pages, and what the mount does |
 | `scripts/keeper.py` | the keeper: dangerous orders, the keeper killed or hung in the middle of a slew, two phones, a phone that vanishes, INDIGO started again |
-| `scripts/brake.py` | the brake alone: what nobody watches stops, and a STOP that comes twice |
+| `scripts/brake.py` | the brake alone, with the keeper stopped: what nobody watches stops, and a STOP that comes twice |
+| `scripts/alone.py` | no phone, no page: marks, arrows, way and park; the keeper and INDIGO killed and hung; the mount switched off and on |
+| `scripts/app_keeper.py` | our app with a finger: marks, what sinks, a way that is too low, two phones, the keeper dead and hung, the alert |
 | `scripts/clock.py` | the clock of the machine jumps by hours while the mount follows (with `compose.clock.yaml`) |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
@@ -167,7 +170,7 @@ Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run ag
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 
-The last eleven need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
+`pages.py`, `pages_live.py`, `fingers.py` and `app_*.py` need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
 `node --test tests/*.test.js` (node 20 or later, a second) proves the mirror against recorded frames of INDIGO, the refusals and the hour at which something sinks against known positions, the keeper's judgement of every order that the app gives, the Moon, the dark and the fields against JPL's Horizons,
 the past of the graph against a log of INDIGO, the movement of the stars on pictures made there, the rule of the dithering against all other ways to share the same time, what a raw file says of itself, the time of a flat,

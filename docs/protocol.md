@@ -98,7 +98,7 @@ It has reached the mount when `Mount Agent.MOUNT_GEOGRAPHIC_COORDINATES` has the
 There is no message for it here. INDIGO takes the time from the clock of the machine, and the simulated mount has no clock of its own.
 
 The package has a door of its own, next to INDIGO: `POST /clock` with the seconds since 1970 in the header `X-Time`. It answers 204 when the clock is set, 400 to something that is not a time, 409 when the machine
-already has its time from the network, 403 to another page. The app uses it when its phone and the machine are more than 2 seconds apart, and only before the mount is connected.
+already has its time from the network or a mount is connected (the script asks the keeper), 403 to another page. The app uses it when its phone and the machine are more than 2 seconds apart, and only before the mount is connected.
 
 READ, in the source of 3.0-12: a phone could give INDIGO's machine the time, but not as we run it.
 
@@ -166,7 +166,7 @@ For this there is `Brake.BRAKE.SECONDS`, ours: for how long the mount may still 
 
 ### An order through the keeper
 
-Before each order `Brake.KNOWS.STOPS` with `Brake.STOPS.COUNT`, so that an order from before a STOP does nothing after it. Straight on INDIGO, without the keeper, only before one for the mount. A refusal comes back as `Keeper.REFUSED`, state `Alert`, to this phone alone; `NO` is JSON, `why` in it a key of `text.refused`.
+Before each order `Brake.KNOWS.STOPS` with `Brake.STOPS.COUNT`, so that an order from before a STOP does nothing after it. A refusal comes back as `Keeper.REFUSED`, state `Alert`, to this phone alone; `NO` is JSON, `why` in it a key of `text.refused`.
 The rest of the device `Keeper` stands at the top of `keeper/keeper.js`.
 
 ### Limits

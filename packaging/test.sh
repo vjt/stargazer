@@ -22,9 +22,12 @@ install -d -o stargazer /var/lib/stargazer/indigo_image_cache /var/lib/stargazer
 cd /var/lib/stargazer
 HOME=/var/lib/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $command >/tmp/indigo.log 2>&1 &
 unit=/usr/lib/systemd/system/stargazer-keeper.service
-install -d -o stargazer /var/lib/stargazer/keeper
-env $(sed -n 's/^Environment=//p' $unit) STATE_DIRECTORY=/var/lib/stargazer/keeper setpriv --reuid stargazer --regid stargazer --clear-groups $(sed -n 's/^ExecStart=//p' $unit) >/tmp/keeper.log 2>&1 &
-keeper=$!
+install -d -o stargazer /var/lib/stargazer/keeper /run/stargazer
+keep() {
+    env $(sed -n 's/^Environment=//p' $unit) STATE_DIRECTORY=/var/lib/stargazer/keeper RUNTIME_DIRECTORY=/run/stargazer setpriv --reuid stargazer --regid stargazer --clear-groups $(sed -n 's/^ExecStart=//p' $unit) >>/tmp/keeper.log 2>&1 &
+    keeper=$!
+}
+keep
 /usr/lib/stargazer/web-setup
 nginx -c /usr/share/stargazer/nginx.conf
 
@@ -45,13 +48,14 @@ echo "WebSocket from another page: $(hello http://example.org)"
 hello http://localhost | grep -q ' 101 '
 hello http://example.org | grep -q ' 403 '
 
-# The keeper: is it there, does it stand between a phone and INDIGO, STOP past it, its book, and INDIGO alone when it is dead.
+# The keeper: is it there, does it stand between a phone and INDIGO, STOP past it, its book, and nothing but STOP when it is dead.
 code() { ask -o /dev/null -w '%{http_code}' "$@"; }
 cat > /tmp/said.mjs <<'JS'
 import { createRequire } from 'node:module';
 const { WebSocket } = createRequire(import.meta.url)('ws'), line = new WebSocket('ws://localhost/'), names = new Set();
 line.on('open', () => line.send(JSON.stringify({ getProperties: { version: 512, client: 'test' } })));
 line.on('message', data => { const [body] = Object.values(JSON.parse(data)); if (body?.device) names.add(body.device); });
+line.on('error', () => {});
 setTimeout(() => { console.log(['Keeper', 'Brake', 'Mount Agent'].filter(n => names.has(n)).join(' ')); process.exit(); }, 1500);
 JS
 mkdir -p /var/lib/stargazer/indigo_image_cache/book; echo path > /var/lib/stargazer/indigo_image_cache/book/2026-12-29.txt
@@ -62,9 +66,12 @@ echo "keeper: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp
 deletes="$(code -X DELETE http://localhost/files/none) $(code -X DELETE -H 'Origin: http://example.org' http://localhost/files/none) $(code -X DELETE http://localhost/none)"
 echo "DELETE of a file that is not there, from another page, elsewhere: $deletes"
 [ "$deletes" = "404 403 403" ]
-kill $keeper; sleep 1
+kill -9 $keeper; sleep 1
 echo "keeper dead: /keeper $(code http://localhost/keeper), a phone hears $(node /tmp/said.mjs), /stop $(code -X POST http://localhost/stop)"
-[ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)" = "502Brake Mount Agent200" ]
+[ "$(code http://localhost/keeper)$(node /tmp/said.mjs)$(code -X POST http://localhost/stop)" = 502200 ]
+keep; n=0; until [ "$(ask http://localhost:7625/mount)" = none ]; do n=$((n + 1)); [ $n -lt 20 ] || { echo "the keeper does not come back"; cat /tmp/keeper.log; exit 1; }; sleep 0.5; done
+echo "there again: /keeper $(code http://localhost/keeper), its /mount through the gate $(code http://localhost/mount), and $(grep -c '"who":"keeper"' /var/lib/stargazer/keeper/keeper.json) alert"
+[ "$(code http://localhost/mount)$(grep -c '"who":"keeper"' /var/lib/stargazer/keeper/keeper.json)" = 4041 ]
 
 # The equipment: one file, written by nginx for our own page and for nobody else, and still there after the next start.
 gear() { ask -o /dev/null -w '%{http_code}' "$@" http://localhost/gear.json; }
@@ -118,14 +125,15 @@ echo "off: asked $(press -I), another page $(press -X POST -H 'Origin: http://ex
 echo "off: pressed $(press -X POST -H 'Origin: http://localhost'), told: $(sleep 1; cat /tmp/told)"
 [ "$(cat /tmp/told)" = poweroff ]
 
-# The time of the phone. A machine whose clock a time server has set keeps it.
+# The time of the phone. A machine whose clock a time server has set keeps it. Without the keeper nobody knows whether a mount is connected.
 printf '#!/bin/sh\necho "date $@" >> /tmp/told\n' > /tmp/stub/date; printf '#!/bin/sh\ncat /tmp/ntp\n' > /tmp/stub/timedatectl; chmod +x /tmp/stub/*
 systemd-socket-activate -l /run/stargazer-clock.sock --accept --inetd -E PATH=/tmp/stub:$PATH /usr/lib/stargazer/clock >/tmp/clock.log 2>&1 &
 sleep 1; chown www-data /run/stargazer-clock.sock
 tell() { ask -o /dev/null -w '%{http_code} ' -X POST -H "Origin: $1" -H "X-Time: $2" http://localhost/clock; }
 echo no > /tmp/ntp; : > /tmp/told
 set -- "$(tell http://example.org 1798466400.123)" "$(tell http://localhost 1798466400.123)" "$(tell http://localhost '1798466400; reboot')" "$(tell http://localhost '')" "$(echo yes > /tmp/ntp; tell http://localhost 1798466400.123)"
-echo "clock: another page, good, bad, none, already set: $*, told: $(cat /tmp/told)"
-[ "$(echo $*)" = "403 204 400 400 409" ]; [ "$(cat /tmp/told)" = "date -s @1798466400.123" ]
+kill $keeper; sleep 1; set -- "$@" "$(echo no > /tmp/ntp; tell http://localhost 1798466400.123)"
+echo "clock: another page, good, bad, none, already set, no keeper: $*, told: $(cat /tmp/told)"
+[ "$(echo $*)" = "403 204 400 400 409 409" ]; [ "$(cat /tmp/told)" = "date -s @1798466400.123" ]
 test -s /usr/share/doc/stargazer/INDIGO-LICENSE.md
 IN

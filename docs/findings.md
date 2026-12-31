@@ -31,6 +31,9 @@ A simulator is not a mount: it has no inertia, no cable, no wind. Times to stop,
   connections and the links between the agents are gone: 379 properties before, 182 after.
 - MEASURED: one message to the Configuration Agent brings everything back in 1.5 s, if the choice was saved before (`config.py`). READ: INDIGO has no way to do it by itself.
 - MEASURED: when the worker process dies in the middle of a slew, the clients lose the connection within 0.1 s and INDIGO is back after 2.4 s, with no mount chosen (`crash.py`).
+- **A mount goes on without INDIGO.** MEASURED on the simulated StarGO, INDIGO killed: a goto goes to its end and then follows the stars, following goes on, an arrow turns the axis for as long as we looked. Nothing in INDIGO tells the mount to stop when its server ends. Ours does ([keeper.md](keeper.md)).
+- **INDIGO can lose the last word about a property.** When a driver changes a property while the word before is still told to one client after the other, `clear_previous_state()` in `indigo_bus.c` takes the new state for told, and the update that would say it finds nothing new. MEASURED: "off" twice for an axis of the
+  simulated mount, a few ms apart: 10 of 1489 times its agent went on saying `Busy` of a mount that stood still, for ever, and took no other order. Our brake compares the two once a second, and says again what was lost: 1.75 s at the most, 20 of 1284 times. NOT MEASURED: how often on a true mount.
   What a real mount does in that time was not seen. Our guess: it finishes the slew that it was told, and then tracks.
 - Memory, MEASURED: 60 to 70 MB after the start, 90 to 170 MB at work; nginx 4 to 7 MB. Processor: about 10% of one core while guiding.
 - **The memory grows during a sequence** (`long.py`): 87 MB at the start, 172 MB after 13 minutes, 148 pictures and 577 guide frames; 254 MB was the most we saw, after an hour of all the tests. We read INDIGO's memory to see why: nothing

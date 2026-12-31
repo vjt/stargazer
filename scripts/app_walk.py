@@ -160,7 +160,7 @@ async def way(i, b):
 async def park(i, b):
     def orders():
         sent = [json.loads(p["response"]["payloadData"]) for kind, p in b.wire if kind == "webSocketFrameSent"]
-        return [(o["name"], {x["name"]: x["value"] for x in o["items"]}) for message in sent for kind, o in message.items() if kind != "getProperties" and o["name"] != "KNOWS"]
+        return [(o["name"], {x["name"]: x["value"] for x in o["items"]}) for message in sent for kind, o in message.items() if kind != "getProperties" and o["name"] not in ("KNOWS", "ASK")]
 
     async def buttons():
         return await b.js("[...document.querySelectorAll('#acts button')].map(e => e.innerText)")
@@ -182,8 +182,8 @@ async def park(i, b):
     await b.press("Togli dal parcheggio", "#page")
     await b.press("Sì, è al polo", "#acts")
     await b.until("[...document.querySelectorAll('#acts button')].some(e => e.innerText === 'Vai')", 12)
-    await i.until(lambda: i.state(M, "MOUNT_HOME_SET") == "Ok" and len(orders()) == 3, 5, "the home")
-    assert orders() == [("MOUNT_PARK", {"UNPARKED": True}), ("MOUNT_TRACKING", {"OFF": True}), ("MOUNT_HOME_SET", {"CURRENT": True})], orders()
+    await i.until(lambda: i.state(M, "MOUNT_HOME_SET") == "Ok" and len(orders()) == 2, 5, "the home")
+    assert orders() == [("MOUNT_PARK", {"UNPARKED": True}), ("MOUNT_HOME_SET", {"CURRENT": True})], orders()
     assert i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok"
     assert not i.get(M, "MOUNT_TRACKING", "ON"), "it follows the stars, and nobody has asked for that"
     print("  no is no; after the yes the mount was told, in this order:", orders(), "and the star is still chosen:", await b.words())
@@ -276,6 +276,9 @@ def line(b, on):
 
 
 async def travel(i, b):
+    if i.get(M, "MOUNT_PARK", "PARKED"):
+        await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
+        await i.until(lambda: i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok", 10, "the way out of the park")
     await far(i)
     await i.until(lambda: i.state(M, "AGENT_START_PROCESS") == "Busy", 5, "the slew")
 

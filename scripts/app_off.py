@@ -2,8 +2,9 @@
 """The button that switches the machine on the telescope off, with a finger, against the simulators. They have no such door (/off), so
 the browser answers in its place, and the line is cut where the machine would go: nothing is switched off.
 
-It must not be there without the door; it asks; everything stands still before the order leaves; the page counts and then says that
-the current may be cut; "Annulla" and a refusal leave everything as it was."""
+It must not be there without the door; it asks; the page counts and then says that the current may be cut; "Annulla" leaves everything as it
+was; it says when the door does not answer, and when the mount still moves. That everything stands still first is the work of the telescope
+itself (packaging/files/usr/lib/stargazer/off, packaging/test.sh)."""
 import asyncio
 import json
 
@@ -52,8 +53,14 @@ async def main():
         await b.press("Spegni", "#page")
         await b.press("Spegni", "#card")
         await b.until("document.querySelector('#card').innerText.includes('Non si è spento')", 12)
-        assert i.state(M, "MOUNT_EQUATORIAL_COORDINATES") != "Busy" and not i.get(M, "MOUNT_TRACKING", "ON"), "the order left before everything stood still"
-        print("a door that does not answer: said, and everything stands still")
+        print("a door that does not answer: said")
+
+        await b.js("window.gives = 409")
+        await b.press("Altro")
+        await b.press("Spegni", "#page")
+        await b.press("Spegni", "#card")
+        await b.until("document.querySelector('#card').innerText.includes('si muove ancora')", 5)
+        print("a mount that still moves: said")
 
         await b.js("window.gives = 204")
         await b.press("Altro")
@@ -65,7 +72,7 @@ async def main():
         await title(b, "Spento", 30)
         await b.picture("app-73-off")
         print("counted, then:", await b.words())
-        assert await b.js("pressed.length") == 2
+        assert await b.js("pressed.length") == 3
         line(b, True)
         await b.until("document.querySelector('#card h1')?.innerText !== 'Spento'", 10)
         print("on again: the page goes on by itself")

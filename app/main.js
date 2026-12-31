@@ -299,6 +299,7 @@ const OFF = 20;  // seconds from its answer until the disks are closed: docs/app
 async function switchOff() {
   question = null;
   stopFailed = false;
+  note = '';
   asking = text.asking;  // the telescope gives STOP first, and answers when the mount stands still and the last picture is written
   draw();
   const answer = await fetch('/off', { method: 'POST' }).catch(() => null);
@@ -708,8 +709,9 @@ async function readClock(again) {
     if (after - before < 2000 && theirs) clock = (theirs + 500 - (before + after) / 2) / 1000;
   } catch { clock = null; }
   draw();
-  // A machine without a battery and without a network begins with an old time. It takes ours when no time server has set it and no mount is connected.
-  if (!again && Math.abs(clock) > 2 && await indigo.until(() => true, 10)) {
+  // A machine without a battery and without a network begins with an old time. It takes ours when no time server has set it and no mount is connected:
+  // it decides that itself, and is not asked in vain.
+  if (!again && Math.abs(clock) > 2 && await indigo.until(() => true, 10) && !mount().connected) {
     const answer = await fetch('/clock', { method: 'POST', headers: { 'X-Time': (Date.now() / 1000).toFixed(3) } }).catch(() => null);
     if (answer?.status === 204) readClock(true);
   }
