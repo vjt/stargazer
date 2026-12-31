@@ -28,6 +28,7 @@ async def main():
             await setup(p)
             await p.give("LIMITS", {"LOWEST": 15}, K)
             await p.give("MOUNT_PARK", {"UNPARKED": True})
+            await p.until(lambda: p.get(M, "MOUNT_PARK", "UNPARKED") and p.state(M, "MOUNT_PARK") == "Ok", 10, "the way out of the park")
             await p.arrive(1 if hours > 0 else 4, 45)  # it sinks, before the jump and after it
             assert follows(p)
             before, height = p.lst, p.height()
@@ -41,6 +42,7 @@ async def main():
             await p.until(lambda: not follows(p), 60, "the keeper")
             print(f"  the lowest height just under it: stopped after {time.monotonic() - began:.1f} s, {p.no('STOPPED')['why']}")
             assert p.no("STOPPED")["why"] == "low"
+            await asyncio.sleep(1)  # the agent is still ending it
             # The keeper dies, and the clock jumps back.
             await p.give("LIMITS", {"LOWEST": 15}, K)
             await p.arrive(1, 45)

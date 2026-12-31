@@ -126,3 +126,44 @@ It is not a lock against people: who reaches the gate commands. The keeper is th
 ## The messages
 
 The keeper adds a device, `Keeper`, to what INDIGO says; its properties stand at the top of `keeper/keeper.js`, those of the brake at the top of its source.
+
+## Measured on 31 December 2026, on simulators
+
+In the first table no phone and no page is open. A simulated StarGO on a serial line, the units of the package under systemd, everything in a container (`scripts/alone.py`). When the motors stand is read from the simulated mount itself.
+
+| What | Result |
+|---|---|
+| it follows a star into a mark, 2 degrees before it set | the motors stand 2.01 degrees before the mark, the pictures have ended |
+| an arrow held into a mark, 0.008, 0.021, 0.37 and 2.7 degrees a second | stand 2.02, 2.04, 2.66 and 6.28 degrees before it; the same way is refused then, the other one is not |
+| the same with a mount that needs half a second more to stand and tells its place every 0.6 or 1 s, at up to 2.7 and up to 3.7 degrees a second, begun 0.15 to 20.5 degrees before the limit: 40 times | never past the limit: it stands 0.005 to 4.98 degrees before it. Four of them were too near to begin: the arrow was off |
+| a goto whose end, or whose way, is past a mark; the park past a mark | refused, nothing is told to the mount |
+| the keeper killed while it follows | there again after 0.7 to 1.1 s, following and pictures go on, an alert |
+| the keeper hung while it follows | killed and there again after 8.7 to 10 s, following and pictures go on, an alert |
+| the keeper gone for good while it follows | the motors stand after 11.0 s, the pictures have ended |
+| the keeper killed in a goto | the motors stand after 3.1 to 3.5 s |
+| INDIGO killed under an arrow, in a goto, while it follows | the motors stand after 0.11 to 0.30 s; the alert is there after 2.6 to 3.4 s |
+| INDIGO hung in the same three | the motors stand after 7.8 to 9.8 s; the alert is there after 11 to 13 s |
+| the mount switched off and on | its speeds are given back before the first goto; an order before that is refused |
+
+INDIGO's own simulators, in docker (`scripts/keeper.py`, `brake.py`). The site of the tests is where it is midnight: they go to fixed places in the sky, and by day the Sun may stand near one.
+
+| What | Result |
+|---|---|
+| a goto under the lowest height; one whose way dips to 14.95 degrees, lowest 15; one to the Sun; one past it at 19.7 degrees | refused |
+| an arrow held towards the ground, lowest height 15 | stands at 19.97 degrees, one step of the simulator is 3.75 |
+| an arrow held towards the Sun | stands 23.6 degrees from it |
+| a star that sinks, no phone there, lowest height 30.209 | stands at 30.209, follows no more |
+| STOP, everything alive: WebSocket; POST; both | answer after 4 to 35 ms; 6 to 32; 6 to 40 |
+| STOP, keeper dead; keeper hung | POST answered after 3 to 12 ms; 5 ms |
+| STOP up to 6 ms after a goto or a parking, 160 times | never lost; the mount stands still after 0.11 s at the latest |
+| the keeper killed in a goto | the mount stands still after 3.0 s; a phone gets no line at once; the keeper is there again after 0.8 to 1.3 s |
+| the keeper hung in a goto | the mount stands still after 3.0 s; a phone gets no line after 2.0 s |
+| an order past everything while the keeper is dead | the mount moves for 0.02 s at the most |
+| an order given to a keeper that hangs and wakes up | nothing moves |
+| a phone that vanishes with a finger on an arrow; in a goto | stands still at once (the connection was closed); the goto goes on, watched |
+| two phones: the other one presses STOP; takes over with the first finger still down | ended after 11 to 36 ms; after 20 to 28 ms |
+| INDIGO started again | mount, cameras and their relations are back after 1.6 to 2.1 s |
+| the clock jumps by 3 hours forward, and back, while it follows (`scripts/clock.py`) | it stops at the lowest height by the new clock; with the keeper dead the brake ends it after 2.7 and 2.8 s |
+| the page, when the keeper dies; when it is back | says it after 0.4 to 1.9 s; after 2.2 s |
+
+**Not measured**: anything on a true mount, anything on the 32-bit board, a goto over the meridian (the logs hold none), a mount that is no StarGO on a serial line.
