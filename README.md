@@ -4,8 +4,19 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
+<table align="left"><tr><td width="270"><img src="docs/tour/choose.gif" width="244" alt="An object is chosen, and the telescope goes there"><br>Choose, "Vai", there</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-best-list.jpg" width="244" alt="The best of tonight"><br>What is worth looking at tonight</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-92-live.jpg" width="244" alt="The axis to the pole"><br>The axis to the pole</td></tr></table>
+<br clear="all">
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-34-guiding.jpg" width="244" alt="Guiding"><br>Autoguiding</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-darks-none.jpg" width="244" alt="Pictures"><br>Pictures, with their flats and darks</td></tr></table>
+<br clear="all">
+
+**[An evening with it, page by page](docs/tour.md)**: everything it does, in the order in which it is needed. All simulated.
+
 **It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: a program of ours beside it, the keeper, refuses that, for every client.
 
+- [docs/tour.md](docs/tour.md): what the app does, in pictures
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
 - [docs/keeper.md](docs/keeper.md): what refuses dangerous orders, stops the mount and remembers; what happens when it dies
 - [docs/book.md](docs/book.md): the book of the night, a line for each picture

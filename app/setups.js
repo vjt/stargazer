@@ -14,7 +14,7 @@ const KINDS = Object.keys(FIELDS), MAY_LACK = ['stop'];
 
 export function setups(app, gear) {
   const { indigo } = app;
-  let all = { tubes: [], eyepieces: [], lenses: [], cameras: [], setups: [], ...app.saved.gear }, own = Boolean(app.saved.gear);
+  let all = { tubes: [], eyepieces: [], lenses: [], cameras: [], setups: [], marks: [], ...app.saved.gear }, own = Boolean(app.saved.gear);
   let kind = 'tubes', open = null;   // the thing, or the setup, that has a page of its own now
   let failed = false, why = '';      // why this setup cannot be used, once he has asked
 
@@ -95,6 +95,12 @@ export function setups(app, gear) {
 
   return {
     now, watch, load,
+    // Where the tube or the camera touches (reach.js), as whoever uses the telescope has shown it. One list, for what is mounted now.
+    marks: () => all.marks, before: () => all.before ?? 2,
+    mark: ({ ra, dec }) => { all.marks = [...all.marks, { ra, dec }]; keep(); },
+    unmark: mark => { all.marks = all.marks.filter(m => m !== mark); keep(); },
+    stopBefore: degrees => { all.before = Math.min(10, Math.max(1, degrees)); keep(); },
+    unsaved: () => failed && text.gear.failed,
     dark: () => all.dark || 21,  // magnitudes per square second of arc straight up: the country, until he says otherwise
     pages: {
       gear: {

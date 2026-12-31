@@ -62,12 +62,12 @@ export function devices(app) {
       const list = names(slot).map(d => d.name).filter(n => !others.includes(n)).sort((a, b) => (b === last) - (a === last));
       return { what: [slot, list, last, app.asking()], build: () => [
         h('h1', {}, app.asking() || text.which[slot]), h('p', {}, list.length ? text.whichText[slot] : text.whichNone),
-        ...list.map(name => button(name, () => connect(slot, name), name === last ? 'main' : '', Boolean(app.asking()))),
+        ...list.map(name => button(app.nameOf(name), () => connect(slot, name), name === last ? 'main' : '', Boolean(app.asking()))),
       ] };
     },
     // The rows that change them, for the bottom of a page. INDIGO does not change a device that is at work.
     rows: (busy, ...slots) => slots.flatMap(slot => [
-      h('section', {}, h('h2', {}, text.device[slot]), used(slot), h('div', {}, button(text.change, () => leave(slot), '', busy))),
+      h('section', {}, h('h2', {}, text.device[slot]), used(slot) && app.nameOf(used(slot)), h('div', {}, button(text.change, () => leave(slot), '', busy))),
       slot !== 'pulses' && h('section', {}, h('h2', {}, text.focal[slot]), focal(slot) ? `${text.number(focal(slot))} mm` : text.unknown,
         h('div', {}, button(text.type, () => app.type(text.focal[slot], 'mm', focal(slot) || '', mm => setFocal(slot, mm))))),
     ]),

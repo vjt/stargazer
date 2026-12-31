@@ -59,7 +59,7 @@ An order during a movement is dropped by INDIGO, so "Vai" and "Parcheggia" first
 **By hand.** An arrow moves the telescope as long as a finger is on it. The finger that goes up, another page, a phone that is put away: each of them ends it, and if the mount does not say within a second that it stands
 still, the page sends the STOP of the movement. The end that the page cannot give, when the phone goes away, comes from a brake beside INDIGO (`drivers/aux_brake`): the page tells it every 0.2 s that the finger is still there, and 0.8 s after
 the last time it releases both axes. On the simulators, with the line cut under a finger, the movement ended after 0.6 to 0.7 s; before it was 6 to 7. Without the brake the app offers only the two slow speeds. The arrows are off when the telescope is
-parked, guides, takes pictures or goes somewhere. Too low, or too near the Sun, the keeper lets them lead away from there and no deeper; without the keeper they are off there, also with a finger on them. `app_walk.py hand` tries all of it.
+parked, guides, takes pictures or goes somewhere. Too low or too near the Sun only those are on that lead out of there, also under a finger that is already down. On the real mount at its fastest the page ended the movement within 10 ms of the first position under the limit, and the telescope still went 2.8 degrees further: the StarGO says where it is about once a second, and needs some way to stop. `app_walk.py hand` tries the rest of it.
 
 A game controller paired with the phone (the browser's Gamepad API, "standard" order of the buttons) does the same on every page, with the same limits. The cross presses the arrows, the shoulders change the speed; the left stick moves eight ways, faster
 the further it leans; the second button (B, or the circle) is STOP, and after a STOP the stick must be let go before it moves anything again. The first button (A, or the cross) says "it is in the middle" (below). A controller that goes away ends the movement. The phone stays awake meanwhile, because nobody touches it.
@@ -69,12 +69,27 @@ A third, READ there: a page that has not had the controller yet gets it when a b
 
 **How fast the four speeds are** can be chosen on a mount that lets us (a StarGO with our driver, `X_STARGO_SPEEDS`): under the four buttons, slower and faster for the first three. The mount has only whole parts of one speed (docs/findings.md), so these
 are the steps: on an M-Uno 265 times the stars, 132, 88, 66, 53, 44 and so on for the third, 132, 66, 44, 33 down to 1 for the first two. They start as 1, 4 and 88. Each of the four buttons says its own. The fourth has only the three
-values of the mount itself (`X_STARGO_TOP_SPEED`), and they are the speed of a goto too; the mount forgets it when it is switched off, so the page gives it again before the next movement. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
+values of the mount itself (`X_STARGO_TOP_SPEED`), and they are the speed of a goto too; the mount forgets all of this when it is switched off, so the page gives back what was chosen (the speeds, the fastest one, the way of the arrows) as soon as the mount is there and stands still. Before that, a goto right after the switch went at the greatest speed whatever had been chosen. The first speed is then no longer the one that the guiding uses, which stays as it is. The page gives the mount these numbers before each movement, because the mount cannot be asked which it has.
 The stick reaches the fastest speed only at its rim, where the hand feels that it is there; the others share the way up to it.
 
 **North and south of a StarGO.** Its motor turns the same way for the same arrow, so on one side of the meridian north goes to the south (`docs/findings.md`). Two hands want two things: next to the mount, or at the eyepiece, which turns with the tube, the same
 arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
 Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
+
+**How far from home.** "Sposta" says for each axis how many degrees it is away from home, the pole with the weights down, by the count of the mount: the right ascension grows to the west, the declination is negative while the tube is in the west of the pier. These are
+the numbers to say when somebody at the mount finds where something would touch; right ascension and declination change with the time and do not help there. On the pole itself the right ascension cannot be read from where it looks: a dash. They stand above the arrows, to be read with a finger on one.
+
+**Where it touches.** A tube, or the camera behind it, can hit the tripod, and where depends on the telescope, on what hangs on it and on the mount: nothing here calculates it. Whoever uses it leads the telescope with the arrows to where
+something almost touches, and presses "Qui quasi tocca". That is a mark: the degrees of both axes at that place, so it stays true at any hour and for any star. From then on the page does not go there.
+
+- *The limit* is one of the right ascension axis, for each side of home, and it depends on the declination: between two marks of a side it goes straight from one to the other, beyond the last one it stays (`app/reach.js`). One mark on a side
+  is a limit for all declinations. A side without marks has none. It stops some degrees before (2 at the start, 1 to 10, "Si ferma prima del segno").
+- *By hand* the arrow that leads deeper is off, and one that is held ends by itself; the others lead out. It ends earlier the faster it goes: what the mount runs on in 1.2 seconds.
+- *"Vai"* is not offered when the end, or a point of the way, is past the limit. *The park* is refused only when the way there is. *Following the sky* is told a quarter of an hour before, and at the limit the page stops it, with the guiding and
+  the pictures. Only an open page does that: a phone in the pocket does not.
+- *On the pole* a StarGO does not say where its right ascension is, so with marks "east" and "west" are off there until the declination has moved a little.
+- *One list*, kept on the telescope (`/gear.json`) for every phone. It is about what is mounted now: with another tube or camera the marks are taken off and made again. It is not a safety device: a motor that slips, or a home that was given at
+  the wrong place, makes the count wrong, and the marks with it.
 
 **A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
@@ -85,6 +100,11 @@ learned. While the mount moves, is parked, guides or takes pictures it only says
 **The park.** Into it and out of it the app asks once, always. Out of it the mount is told that it stands at its home (`MOUNT_HOME_SET`: the pole, with the weights down), so it counts again from there,
 whatever it believed before, and it stands still (the simulated mount begins to follow the stars as soon as it is out); that is why the question is about where the telescope is, and not "are you sure". Parked, the card has no "Vai": the agent leaves the park by itself before a goto, and nobody would have been
 asked. On the way to the park there are no degrees left to read: a StarGO does not say where it parks, and its target is still the last star. `app_walk.py park` tries it. A StarGO that has just been switched on says that it is parked *and* does not know where it looks (MEASURED). Then the second counts: the app asks "Dove guarda?". The home takes it out of the park by itself (MEASURED); before a star, and before "Salta", the app orders the way out, and nothing follows the stars until he asks.
+
+**"Parcheggia qui"**, under "Sposta", is for the one who has led the mount home by hand, to its marks. It asks once, tells the mount that this is home, and parks it there without a movement. It parks at no other place on purpose: out of the park the mount is told that it
+stands at home, and from anywhere else it would count wrong.
+
+**The name of the mount.** INDIGO calls a device after its driver, and the driver "Mount LX200" is for a dozen brands. Once connected the mount says its model (`MOUNT_INFO`), and from then on the page calls it by that, also before the next connection: every StarGO is "Avalon StarGO".
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
@@ -206,7 +226,7 @@ why, nor whether each single picture is sharp. To know that for every picture so
 It says "fermalo tu", because the page cannot: a phone that sleeps sends nothing. The way of a slew past the Sun is not judged: it depends on the mount (which axis is faster, which side of the pier),
 and a line on the sky would be a guess. By day the card says to keep the cap on until the telescope has arrived.
 
-**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
+**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, goes one degree away from the pole in declination (on the pole a StarGO does not say how far it turns, and the turn would not end), turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
 which point of the camera stays still, and that is the axis. From then on one picture is enough: "Alza 12′, verso destra 5′", again and again while he turns the knobs, without another turn of the mount.
 The page talks to the camera itself, not to an agent, so the guider and the pictures keep theirs.
 
@@ -244,7 +264,7 @@ every phone finds the same. The phone keeps a copy, for a telescope that is new.
 **The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.
 
-**The refusals.** Below the lowest height that he set (15 degrees at the start; one for all phones), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses, and the way to it, not where it will be in two hours.
+**The refusals.** Below the lowest height that he set (15 degrees at the start; one for all phones), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses, and the way to it, not where it will be in two hours. The marks of "Where it touches" are judged by the page alone.
 The page says it before he presses, the keeper judges it again when he does. When only the way is wrong the card names a famous object that he can go to first, and from which the goal can be reached: a button that chooses it, and moves nothing.
 A mount that the keeper stopped says why, in the line of the alarms, until something may move again. After a parking that ended half way it says that the telescope stands in between, and what to do: a lower lowest height and the parking again, or the arrows.
 

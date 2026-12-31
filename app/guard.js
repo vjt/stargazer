@@ -133,3 +133,13 @@ export function via(from, to, side, places, site, date, lowest) {
   return places.map(place => [far(from, place) + far(place, to), place]).sort((a, b) => a[0] - b[0])
     .find(([, place]) => !way(from, place, side, site, date, lowest) && !way(place, to, NEEDS(axes(place, site, date)[0]), site, date, lowest))?.[1] || null;
 }
+
+// By hand: null when the telescope may go on from `place` the way that it turns, west and north, each -1, 0 or 1. Everywhere that is allowed,
+// and in a forbidden place only on the way out.
+export function onward(place, [west, north], site, date, lowest) {
+  const no = refusal(place, site, date, lowest);
+  if (!no || no.why === 'target' || no.why === 'site') return no;
+  const { ra, dec } = today(place, date), d = dec + north * STEP, over = Math.abs(d) > 90;  // over the pole it comes down on the other side
+  const next = { ra: (ra - west * STEP / 15 + (over ? 12 : 0) + 24) % 24, dec: over ? Math.sign(d) * 180 - d : d };
+  return forbidden(seen(next, site, date), lowest, seen({ ra, dec }, site, date));
+}

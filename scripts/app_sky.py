@@ -12,7 +12,7 @@ import asyncio
 import statistics
 import subprocess
 
-from app_browser import Phone
+from app_browser import NAME, Phone
 from indigo import Indigo
 from mount import M, far
 from setup import setup
