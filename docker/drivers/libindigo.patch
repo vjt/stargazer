@@ -1,0 +1,210 @@
+--- a/indigo_libs/indigo_bus.c
++++ b/indigo_libs/indigo_bus.c
+@@ -770,31 +770,69 @@
+ 	}
+ }
+ 
+-static void clear_previous_state(indigo_property *property) {
++#define TELLING 2  // of do_update, which is true for the next update
++
++// The owner of a property writes to it without client_mutex, also while an update is told to one client after the other. So what counts as told is taken
++// before telling: what is written later differs from it, and is new for the next update. Taken after telling, it would count as told, and nobody has heard it.
++static void take_state(indigo_property *property) {
++	indigo_property_state state = property->state;
++	bool tell = property->do_update || state != property->previous_state;
++	property->previous_state = state;
+ 	for (int i = 0; i < property->count; i++) {
+ 		indigo_item *item = property->items + i;
++		bool changed = item->do_update, chosen = false;
+ 		switch (property->type) {
+-			case INDIGO_TEXT_VECTOR:
+-				strcpy(item->text.previous_value, item->text.value);
++			case INDIGO_TEXT_VECTOR: {
++				char value[INDIGO_VALUE_SIZE];
++				INDIGO_COPY_VALUE(value, item->text.value);
++				changed = changed || strcmp(value, item->text.previous_value);
++				INDIGO_COPY_VALUE(item->text.previous_value, value);
+ 				break;
+-			case INDIGO_NUMBER_VECTOR:
+-				item->number.previous_value = item->number.value;
+-				item->number.previous_target = item->number.target;
+-				item->do_update = true;
++			}
++			case INDIGO_NUMBER_VECTOR: {
++				double value = item->number.value, target = item->number.target;
++				changed = changed || value != item->number.previous_value || target != item->number.previous_target;
++				item->number.previous_value = value;
++				item->number.previous_target = target;
+ 				break;
+-			case INDIGO_SWITCH_VECTOR:
+-				item->sw.previous_value = item->sw.value;
++			}
++			case INDIGO_SWITCH_VECTOR: {
++				bool value = item->sw.value;
++				changed = changed || value != item->sw.previous_value;
++				chosen = value && property->rule != INDIGO_ANY_OF_MANY_RULE;
++				item->sw.previous_value = value;
+ 				break;
+-			case INDIGO_LIGHT_VECTOR:
+-				item->light.previous_value = item->light.value;
++			}
++			case INDIGO_LIGHT_VECTOR: {
++				indigo_property_state value = item->light.value;
++				changed = changed || value != item->light.previous_value;
++				item->light.previous_value = value;
+ 				break;
++			}
+ 			default:
++				changed = true;
+ 				break;
+ 		}
+-		item->do_update = false;
++		if (changed || chosen) {
++			item->do_update = TELLING;
++		}
++		tell = tell || changed;
++	}
++	if (tell) {
++		property->do_update = TELLING;
++	}
++}
++
++// What was asked for in the meantime (true) stays for the next update.
++static void clear_telling(indigo_property *property) {
++	for (int i = 0; i < property->count; i++) {
++		if (property->items[i].do_update == TELLING) {
++			property->items[i].do_update = false;
++		}
++	}
++	if (property->do_update == TELLING) {
++		property->do_update = false;
+ 	}
+-	property->previous_state = property->state;
+-	property->do_update = false;
+ }
+ 
+ #if !defined(INDIGO_CLIENT)
+@@ -1179,6 +1217,7 @@
+ 			}
+ 			pthread_mutex_unlock(&blob_mutex);
+ 		}
++		take_state(property);
+ 		for (int i = 0; i < MAX_CLIENTS; i++) {
+ 			indigo_client *client = clients[i];
+ 			if (client != NULL && client->define_property != NULL) {
+@@ -1188,7 +1227,7 @@
+ 				}
+ 			}
+ 		}
+-		clear_previous_state(property);
++		clear_telling(property);
+ 		pthread_mutex_unlock(&client_mutex);
+ 	}
+ 	return INDIGO_OK;
+@@ -1226,50 +1265,13 @@
+ 		pthread_mutex_lock(&client_mutex);
+ 		char message[INDIGO_VALUE_SIZE];
+ 		int count = property->count;
+-		property->do_update = property->do_update || property->state != property->previous_state || format != NULL;
+ 		if (property->perm == INDIGO_WO_PERM) {
+ 			property->count = 0;
+-		} else {
+-			for (int i = 0; i < count; i++) {
+-				indigo_item *item = property->items + i;
+-				if (item->do_update) {
+-					property->do_update = true;
+-					continue;
+-				}
+-				switch (property->type) {
+-					case INDIGO_TEXT_VECTOR:
+-						if (strcmp(item->text.value, item->text.previous_value)) {
+-							item->do_update = true;
+-							property->do_update = true;
+-						}
+-						break;
+-					case INDIGO_NUMBER_VECTOR:
+-						if (item->number.value != item->number.previous_value || item->number.target != item->number.previous_target) {
+-							item->do_update = true;
+-							property->do_update = true;
+-						}
+-						break;
+-					case INDIGO_SWITCH_VECTOR:
+-						if (item->sw.value != item->sw.previous_value) {
+-							item->do_update = true;
+-							property->do_update = true;
+-						} else if (property->rule != INDIGO_ANY_OF_MANY_RULE && item->sw.value) {
+-							item->do_update = true;
+-						}
+-						break;
+-					case INDIGO_LIGHT_VECTOR:
+-						if (item->light.value != item->light.previous_value) {
+-							item->do_update = true;
+-							property->do_update = true;
+-						}
+-						break;
+-					default:
+-						item->do_update = true;
+-						property->do_update = true;
+-						break;
+-				}
+-			}
+ 		}
++		if (format != NULL) {
++			property->do_update = true;
++		}
++		take_state(property);
+ 		INDIGO_TRACE(indigo_trace_property("Update", NULL, property, false, true));
+ 		if (format != NULL) {
+ 			va_list args;
+@@ -1332,7 +1334,7 @@
+ 				}
+ 			}
+ 		}
+-		clear_previous_state(property);
++		clear_telling(property);
+ 		property->count = count;
+ 		pthread_mutex_unlock(&client_mutex);
+ 	}
+@@ -2327,11 +2329,7 @@
+ void indigo_set_text_item_value(indigo_item *item, const char *value) {
+ 	// value may alias item->text.long_value, so read it completely before releasing the old buffer
+ 	char *old_long_value = item->text.long_value;
+-	if (old_long_value) {
+-		item->do_update = strcmp(old_long_value, value);
+-	} else {
+-		item->do_update = strcmp(item->text.value, value);
+-	}
++	bool changed = strcmp(old_long_value ? old_long_value : item->text.value, value);
+ 	long length = (long)strlen(value);
+ 	char *long_value = NULL;
+ 	if (length >= INDIGO_VALUE_SIZE) {
+@@ -2343,6 +2341,9 @@
+ 	item->text.length = length + 1;
+ 	item->text.long_value = long_value;
+ 	indigo_safe_free(old_long_value);
++	if (changed) {
++		item->do_update = true; // last: an update that finds it must find the text too
++	}
+ }
+ 
+ indigo_result indigo_change_text_property_with_token(indigo_client *client, const char *device, indigo_token token, const char *name, int count, const char **items, const char **values) {
+--- a/indigo_libs/indigo/indigo_bus.h
++++ b/indigo_libs/indigo/indigo_bus.h
+@@ -240,7 +240,7 @@
+ 	char name[INDIGO_NAME_SIZE];        ///< property wide unique item name
+ 	char label[INDIGO_VALUE_SIZE];      ///< item description in human readable form
+ 	char hints[INDIGO_VALUE_SIZE];			///< item GUI hints
+-	bool do_update;											///< send update over protocol adapter
++	unsigned char do_update;						///< send update over protocol adapter: 1 (true) with the next one, 2 with the one that is being told
+ 	union {
+ 		/** Text property item specific fields.
+ 		 */
+@@ -305,7 +305,7 @@
+ 	short version;                      ///< property version INDIGO_VERSION_NONE, INDIGO_VERSION_LEGACY or INDIGO_VERSION_2_0
+ 	bool hidden;                        ///< property is hidden/unused by  driver (for optional properties)
+ 	bool defined;												///< property is defined
+-	bool do_update;											///< send update over protocol adapter
++	unsigned char do_update;						///< send update over protocol adapter: 1 (true) with the next one, 2 with the one that is being told
+ 	int allocated_count;                ///< number of allocated property items
+ 	int count;                          ///< number of used property items
+ 	indigo_item items[];                ///< property items

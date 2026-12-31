@@ -28,14 +28,14 @@ RUN set -eu; \
     ldconfig; \
     ! ldd /usr/bin/indigo_server | grep 'not found'
 
-# The brake of the movements by hand is ours: the package compiles the same file (packaging/build.sh).
-FROM indigo AS brake
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+# The brake of the movements by hand is ours, and INDIGO's library has a patch: the same two as in the package (packaging/build.sh).
+FROM stargazer-drivers AS ours
+COPY --from=indigo /usr/include/indigo /usr/include/indigo
 COPY drivers/aux_brake /brake
-RUN gcc -std=gnu11 -O2 -s -fPIC -shared -w -DINDIGO_LINUX -I/usr/include/indigo /brake/*.c -o /indigo_aux_brake.so -lindigo -Wl,--allow-shlib-undefined
+RUN aarch64-linux-gnu-gcc -std=gnu11 -O2 -s -fPIC -shared -w -DINDIGO_LINUX -I/usr/include/indigo /brake/*.c -o /indigo_aux_brake.so -L/library/aarch64-linux-gnu -lindigo -Wl,--allow-shlib-undefined
 
 FROM indigo
-COPY --from=brake /indigo_aux_brake.so /usr/lib/
+COPY --from=ours /indigo_aux_brake.so /library/aarch64-linux-gnu/libindigo.so /usr/lib/
 RUN useradd --uid 10001 --create-home --home-dir /home/indigo --shell /usr/sbin/nologin indigo
 USER 10001:10001
 ENV HOME=/home/indigo

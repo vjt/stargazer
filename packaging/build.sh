@@ -12,8 +12,8 @@ armhf) SHA256=485f6903fd5bf3706fb1d1968a2ea43d2f94677f8c8362348bfd05548a72f231 T
 arm64) SHA256=9e1aa75a05ffe27646e97b3501450d162f1143b7451fdd5640a7b89d7c996d71 TRIPLET=aarch64-linux-gnu ;;
 *) echo "no INDIGO known for $ARCH" >&2; exit 2 ;;
 esac
-# The server, its two libraries, the agents, the simulators, and the drivers of real devices that were read before (docs/findings.md).
-FILES="bin/indigo_server lib/libindigo.so lib/libindigocat.so
+# The server, its catalogue, the agents, the simulators, and the drivers of real devices that were read before (docs/findings.md).
+FILES="bin/indigo_server lib/libindigocat.so
     lib/indigo_agent_mount.so lib/indigo_agent_guider.so lib/indigo_agent_imager.so lib/indigo_agent_scripting.so lib/indigo_agent_config.so
     lib/indigo_mount_simulator.so lib/indigo_ccd_simulator.so"
 # What two QHY cameras are given by udev each time they are plugged in: without it they are not cameras yet.
@@ -34,9 +34,10 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 root=$work/root; mkdir -p "$root/usr/share/stargazer" "$root/usr/lib/stargazer/indigo/bin" "$root/usr/lib/stargazer/indigo/lib"
 dpkg-deb -x "$deb" "$work/indigo"
 for f in $FILES; do cp "$work/indigo/usr/$f" "$root/usr/lib/stargazer/indigo/$f"; done
-# Compiled here, against the INDIGO of that package: its drivers of the Canon and of the StarGO with a patch (docker/drivers), and ours.
+# Compiled here, from the source of that package: its library, its drivers of the Canon and of the StarGO, each with a patch (docker/drivers); and our own drivers.
 docker build -q -t stargazer-drivers docker/drivers >/dev/null
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/drivers:/drivers/ours:ro" -v "$work/indigo/usr:/indigo:ro" -v "$root/usr/lib/stargazer/indigo/lib:/out" stargazer-drivers sh -euc '
+    cp /library/'$TRIPLET'/libindigo.so /out/
     for d in indigo_drivers/* ours/*; do
         case $d in ours/*) warnings="-Wall -Wno-unknown-pragmas -Werror" ;; *) warnings=-w ;; esac
         '$TRIPLET'-gcc -std=gnu11 -O2 -s -fPIC -shared $warnings -DINDIGO_LINUX -I/indigo/include -I/indigo/include/indigo \

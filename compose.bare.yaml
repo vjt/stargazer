@@ -4,7 +4,9 @@
 services:
   indigo:
     command: !override [--disable-bonjour, --enable-info, indigo_mount_simulator, indigo_ccd_simulator, indigo_agent_mount, indigo_agent_guider, indigo_agent_imager, indigo_agent_scripting, indigo_agent_config]
-  keeper:
-    profiles: [never]
-  gate:
-    depends_on: !override [indigo]
+  keeper:  # a door that judges nothing: what the gate would ask the keeper goes to INDIGO
+    image: nginx:stable@sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    tmpfs: ["/tmp:size=1m,mode=1777,noexec,nosuid,nodev"]
+    volumes: !override ["./docker/gate/straight.conf:/etc/nginx/nginx.conf:ro"]

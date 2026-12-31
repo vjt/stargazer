@@ -296,38 +296,12 @@ static void look(indigo_property *property, bool gone) {
 	pthread_mutex_unlock(&mutex);
 }
 
-// INDIGO can lose the last word about a property: when a driver changes it while the word before is still told to one client after the other,
-// clear_previous_state() in indigo_bus.c takes the new state for told. Then the agent says Busy of a mount that stands still, for ever, and nobody lets
-// it move (docs/findings.md). So once a second, with the time of the stars, what the mount is and what its agent says are compared, and what was lost
-// is said again. INDIGO holds its lock while it calls this.
-static void compare(indigo_device *device, indigo_property *property, bool gone) {
-	static struct { const char *name; indigo_device *device; indigo_property *is; indigo_property_state said; } words[] = {
-		{ MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME }, { MOUNT_MOTION_RA_PROPERTY_NAME }, { MOUNT_MOTION_DEC_PROPERTY_NAME }, { MOUNT_PARK_PROPERTY_NAME }, { MOUNT_TRACKING_PROPERTY_NAME } };
-	bool agent = !strcmp(property->device, MOUNT), tick = !gone && !agent && is(property, MOUNT_LST_TIME_PROPERTY_NAME);
-	for (int i = 0; i < 5; i++) {
-		if (tick && words[i].device == device && words[i].is->state != words[i].said) {
-			words[i].is->do_update = true;
-			indigo_update_property(device, words[i].is, NULL);
-		} else if (gone && !*property->name) {
-			if (words[i].device == device) words[i].device = NULL;
-		} else if (is(property, words[i].name)) {
-			if (agent) words[i].said = property->state;
-			else {
-				words[i].device = gone ? NULL : device;
-				words[i].is = property;
-			}
-		}
-	}
-}
-
 static indigo_result client_said(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
-	compare(device, property, false);
 	look(property, false);
 	return INDIGO_OK;
 }
 
 static indigo_result client_gone(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
-	compare(device, property, true);
 	look(property, true);
 	return INDIGO_OK;
 }

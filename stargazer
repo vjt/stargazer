@@ -18,6 +18,7 @@ sky() {
 
 case "${1:-}" in
 start)
+    docker build -q -t stargazer-drivers docker/drivers >/dev/null   # some minutes, the first time
     docker build -q -t "stargazer-indigo:$VERSION" -f docker/indigo/Dockerfile . >/dev/null
     docker build -q -t stargazer-keeper docker/keeper >/dev/null
     [ -d app/sky ] || sky

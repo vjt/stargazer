@@ -38,7 +38,7 @@ The app speaks Italian.
 <http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
 (`docker volume rm stargazer_indigo-home` to forget them).
 
-The first `start` also builds the sky of the app (550 MB to download, then less than a minute) into `app/sky`, which is not in git.
+The first `start` also compiles INDIGO's library with our patch (four minutes), and builds the sky of the app (550 MB to download, then less than a minute) into `app/sky`, which is not in git.
 
 The app is at <http://127.0.0.1:17624/app/>. INDIGO's own pages stay where they are. The GPS of a phone only works over https.
 
@@ -144,6 +144,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/dither.py` | what a dither costs, a series without a guider, the end after the picture that is being taken |
 | `scripts/away.py` | the phone goes away in the middle and comes back |
 | `scripts/frozen.py` | a phone that stops reading |
+| `scripts/last_word.py` | does INDIGO lose the last word about a property? |
 | `scripts/lost.sh` | a phone that vanishes with the finger on an arrow |
 | `scripts/two.py` | two phones at once |
 | `scripts/limits.py` | what INDIGO refuses |
