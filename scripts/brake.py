@@ -63,7 +63,7 @@ async def rest(i, star):
     """At a star, and still: nobody watches it, nobody has to."""
     await arrive(i, star)
     await i.change(M, "MOUNT_TRACKING", {"OFF": True})
-    await i.until(lambda: not follows(i), 2, "the tracking to end")
+    await i.until(lambda: not follows(i) and i.state(M, "MOUNT_TRACKING") == "Ok", 2, "the tracking to end")  # INDIGO drops the next order while it is Busy
     await watch(i, 0)
 
 
@@ -137,9 +137,11 @@ async def stray(i, track, star, other):
     """It begins to follow the stars by itself, as some do when they are switched on: nobody has asked, and it is no STOP."""
     await rest(i, star)
     n = count(i)
+    on = []  # it is on for some milliseconds: both words can be there before anybody looks
+    i.listeners.append(lambda *_: on.append(follows(i)))
     began = await i.change(M, "MOUNT_TRACKING", {"ON": True})
-    await i.until(lambda: follows(i), 2, "the tracking")
-    await i.until(lambda: not follows(i), 3, "the brake")
+    await i.until(lambda: True in on and not follows(i), 3, "it to follow, and the brake to end that")
+    i.listeners.pop()
     print(f"  it followed for {time.monotonic() - began:.2f} s, STOPs {count(i) - n}")
     assert count(i) == n
 

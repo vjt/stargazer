@@ -166,4 +166,6 @@ INDIGO's own simulators, in docker (`scripts/keeper.py`, `brake.py`). The site o
 | the clock jumps by 3 hours forward, and back, while it follows (`scripts/clock.py`) | it stops at the lowest height by the new clock; with the keeper dead the brake ends it after 2.7 and 2.8 s |
 | the page, when the keeper dies; when it is back | says it after 0.4 to 1.9 s; after 2.2 s |
 
-**Not measured**: anything on a true mount, anything on the 32-bit board, a goto over the meridian (the logs hold none), a mount that is no StarGO on a serial line.
+On the telescope itself, the 32-bit board under its own systemd, the package is installed and both units run: no restart, `/keeper` answers 204, the ports of INDIGO and of the keeper are closed from outside, no system call was refused, and the keeper takes 12 MB. The mount was parked and not connected, and nothing was ordered.
+
+**Not measured**: the keeper with a true mount, a goto over the meridian (the logs hold none), a mount that is no StarGO on a serial line.

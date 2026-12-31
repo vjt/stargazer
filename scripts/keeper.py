@@ -216,11 +216,11 @@ async def gone(p, track, how, back):
     docker(how, "keeper")
     died = time.monotonic()
     i, seen = await eyes()
-    await i.until(lambda: not busy(i), 8, "the brake")
+    await i.until(lambda: not busy(i) and not follows(i), 8, "the brake")  # two orders, one after the other
     stood = time.monotonic() - t
     await i.until(lambda: i.get(B, "STOP", "WHY") == "unwatched", 1, "why")
     print(f"  {how} took {died - t:.2f} s; the goto ended {stood:.2f} s after the order to {how}: {i.get(B, 'STOP', 'WHY')}, dec {i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC'):.1f} of 10, follows {follows(i)}")
-    assert stood < 4.5 and not follows(i)
+    assert stood < 4.5
     # A phone gets no line, and STOP all the same.
     code, late = await shut()
     sent, n = time.monotonic(), count(i)

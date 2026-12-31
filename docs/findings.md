@@ -34,9 +34,13 @@ A simulator is not a mount: it has no inertia, no cable, no wind. Times to stop,
 - **A mount goes on without INDIGO.** MEASURED on the simulated StarGO, INDIGO killed: a goto goes to its end and then follows the stars, following goes on, an arrow turns the axis for as long as we looked. Nothing in INDIGO tells the mount to stop when its server ends. Ours does ([keeper.md](keeper.md)).
 - **The first guiding after a goto can fail at once**, "Calibration failed" 5 ms after its start. The guider allows the mount's agent to abort it (`ABORT_RELATED_PROCESS.GUIDER`), and takes that back only after it has said that it has ended. A goto or a park in those milliseconds makes the mount's agent clear the star
   and abort the guider; when the abort comes while the star is cleared it stays `Busy`, and the next process takes it for its own. MEASURED on the simulators: 3 of 4 times that a script parked the mount right after the end of a calibration, and none of 3 when it waited for that switch first. So our page waits for it before it sends the mount away.
-- **INDIGO can lose the last word about a property.** When a driver changes a property while the word before is still told to one client after the other, `clear_previous_state()` in `indigo_bus.c` takes the new state for told, and the update that would say it finds nothing new. MEASURED: "off" twice for an axis of the
-  simulated mount, a few ms apart: 10 of 1489 times its agent went on saying `Busy` of a mount that stood still, for ever, and took no other order. Our brake compares the two once a second, and says again what was lost: 1.75 s at the most, 20 of 1284 times. NOT MEASURED: how often on a true mount.
-  What a real mount does in that time was not seen. Our guess: it finishes the slew that it was told, and then tracks.
+- **INDIGO can lose the last word about a property. Ours does not.** The cause, READ in `indigo_bus.c`: `indigo_update_property` looks for what differs from the word before, tells the clients one after the other, and only afterwards keeps the values as told (`clear_previous_state()`).
+  A driver writes to its property without INDIGO's lock. So what it writes while the clients are being told counts as told, and the update that would say it finds nothing new. MEASURED (`last_word.py`): "off" twice for an axis of the simulated mount, up to 8 ms apart: in 21 of 1489 pairs, and with eight more clients
+  that listen in 33 of 883, the mount's agent went on saying `Busy` of a mount that stood still, for ever, and took no other order. NOT MEASURED: how often on a true mount.
+  The same with a check that writes in the middle of the telling (`docker/drivers/last_word.c`): INDIGO's library loses it each time, for texts, numbers, switches, lights and states alike.
+  The cure is in the library (`docker/drivers/libindigo.patch`): what counts as told is taken **before** telling, the state as well as the values, so that what is written in between differs from it and goes out with the next update. And an item that a driver marks for the next update keeps its mark while the one before is told. MEASURED with it:
+  0 of 6611 pairs, 0 of 2454 with the eight, and the check hears all five; the library is not built when it does not. Before, our brake compared the two once a second and said again what was lost; that is gone.
+  What the cure does not cover: one message can still hold a value from before and one from after (the next update puts it right); a long text that a driver replaces while it is told can be read after it was freed; and a driver that changes something and never calls for an update is not heard, as before.
 - Memory, MEASURED: 60 to 70 MB after the start, 90 to 170 MB at work; nginx 4 to 7 MB. Processor: about 10% of one core while guiding.
 - **The memory grows during a sequence** (`long.py`): 87 MB at the start, 172 MB after 13 minutes, 148 pictures and 577 guide frames; 254 MB was the most we saw, after an hour of all the tests. We read INDIGO's memory to see why: nothing
   is kept that should not be (63 MB in use), the rest is holes between the pieces. Six minutes of guiding alone did not add anything. A real night has fewer pictures (240 of 120 s in 8 hours) but
@@ -239,8 +243,18 @@ on every network with no option to restrict it, announces itself, and has no con
 5. The Scripting Agent is not loaded: it lets whoever reaches the port run scripts inside INDIGO. (It is loaded here. The orders in `protocol.md` do not go through it, but we did not repeat the tests without it.)
 6. A new version is a decision: fetch, compare, run these scripts against the simulators, then sign.
 
-What is left: we still run a program that we did not build. The step beyond is to build it from the source at a fixed commit, which moves the trust from their package to their source. It is work
-(the 32-bit ARM build is long), and some camera drivers contain closed libraries of the makers in any case (READ).
+What is left: we still run a program that we did not build. The step beyond is to build it from the source at a fixed commit, which moves the trust from their package to their source. Some camera drivers contain closed libraries of the makers in any case (READ).
+
+**The library is built here already** (`docker/drivers`), at the commit of the package, because it needs a patch (section 1, the last word). The server and the agents are still theirs. Can it be changed alone? MEASURED, against the library in the package, for both processors:
+
+- the same 1708 symbols can be seen from outside, and it needs the same libraries; the compiler is the same (gcc 12.2, Debian 12);
+- with the information for debuggers of both, `abidiff` finds no difference on arm64, and one on armhf: a field inside `pthread_cond_t` of the C library, of the same size;
+- the patch makes one byte of two structures an `unsigned char` that was a `bool`. It stays where it was, and only the library writes a 2 into it.
+
+It takes four minutes, once, on a Raspberry Pi 5.
+
+**On armhf the drivers must come from Debian 12 too.** READ: from Debian 13 on, `time_t` has 64 bits on armhf, and in INDIGO's package it has 32. A function of the library that gets a `time_t` finds its other arguments in the wrong place when a driver of Debian 13 calls it. Ours were compiled there until 31 December 2026. In the driver of the mount this was one call, `indigo_timetoisogm`,
+for a time that a StarGO does not have, and nobody saw anything of it.
 
 ## The drivers of the real devices, read before use
 
