@@ -4,10 +4,13 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
-| | | | | |
-|---|---|---|---|---|
-| ![An object is chosen, and the telescope goes there](docs/tour/choose.gif) | ![The best of tonight](docs/screenshots/app-best-list.jpg) | ![The axis to the pole](docs/screenshots/app-92-live.jpg) | ![Guiding](docs/screenshots/app-34-guiding.jpg) | ![Pictures](docs/screenshots/app-darks-none.jpg) |
-| Choose, "Vai", there | What is worth looking at tonight | The axis to the pole | Autoguiding | Pictures, with their flats and darks |
+<table align="left"><tr><td width="270"><img src="docs/tour/choose.gif" width="244" alt="An object is chosen, and the telescope goes there"><br>Choose, "Vai", there</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-best-list.jpg" width="244" alt="The best of tonight"><br>What is worth looking at tonight</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-92-live.jpg" width="244" alt="The axis to the pole"><br>The axis to the pole</td></tr></table>
+<br clear="all">
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-34-guiding.jpg" width="244" alt="Guiding"><br>Autoguiding</td></tr></table>
+<table align="left"><tr><td width="270"><img src="docs/screenshots/app-darks-none.jpg" width="244" alt="Pictures"><br>Pictures, with their flats and darks</td></tr></table>
+<br clear="all">
 
 **[An evening with it, page by page](docs/tour.md)**: everything it does, in the order in which it is needed. All simulated.
 
