@@ -9,7 +9,7 @@ import sys
 import time
 
 from guide import G, pick_star
-from indigo import Indigo
+from indigo import Indigo, told
 from mount import STARS, slew_to
 from sequence import I, start_sequence
 from setup import setup
@@ -17,7 +17,7 @@ from setup import setup
 
 def memory():
     """Resident memory of INDIGO's worker in MB, read from this host."""
-    for line in subprocess.check_output(["docker", "top", "stargazer-indigo-1", "-eo", "pid,rss,comm"], text=True).splitlines():
+    for line in subprocess.check_output(["docker", "top", told("PROJECT") + "-indigo-1", "-eo", "pid,rss,comm"], text=True).splitlines():
         if "indigo_worker" in line:
             return int(line.split()[1]) / 1024
 

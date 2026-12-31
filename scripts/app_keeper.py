@@ -2,7 +2,7 @@
 """Our app and the keeper, with a finger on a phone-sized browser. Needs docker: it kills the keeper and starts it again, at the end INDIGO too.
 It looks at the mount past the keeper: compose.straight.yaml.
 
-usage: PROJECT=stargazer app_keeper.py [PART ...]     (all of them if none is given)
+usage: app_keeper.py [PART ...]     (all of them if none is given)
 
   two    another phone commands: the page says so, may only look and stop, takes over, and loses it again with a finger on an arrow
   way    a goto whose way is too low: the card names a place to choose first, and from there it goes

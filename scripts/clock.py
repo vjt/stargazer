@@ -2,7 +2,7 @@
 """The clock of the telescope jumps by hours while the mount follows a star: it still stops at the right moment, and the brake alone too.
 
 The clock is a false one, for INDIGO and for the keeper (compose.clock.yaml says how to start them). It looks past the keeper: compose.straight.yaml.
-usage: PROJECT=stargazer clock.py
+usage: clock.py
 """
 import asyncio
 import subprocess

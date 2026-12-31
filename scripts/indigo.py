@@ -6,12 +6,18 @@ def* adds a property, set* changes it, deleteProperty removes it.
 import asyncio
 import json
 import os
+import sys
 import time
 
 import aiohttp
 
-URL = os.environ.get("INDIGO_URL", "ws://127.0.0.1:17624/")
 
+def told(name):
+    """Which telescope: from the environment, and without a default. A script that was started without it must not find one by itself and command it."""
+    return os.environ.get(name) or sys.exit(f"{name} is not set: which telescope? See README.md, \"The scripts\".")
+
+
+URL = told("INDIGO_URL")
 
 PHONE = "scripts"
 

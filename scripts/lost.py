@@ -14,7 +14,7 @@ async def main():
         moving = lambda: i.get(M, "MOUNT_MOTION_DEC", "NORTH")
         await i.until(moving, 10, "the finger on the key")
         await asyncio.sleep(1)
-        subprocess.run(["docker", "network", "disconnect", sys.argv[1], "stargazer-lost-phone"], check=True)
+        subprocess.run(["docker", "network", "disconnect", *sys.argv[1:]], check=True)
         cut, at = time.monotonic(), dec()
         print(f"unplugged at DEC {at:.2f}, moving {moving()}")
         try:

@@ -2,7 +2,7 @@
 #
 #   docker build -t stargazer-second-indigo -f docker/indigo/Dockerfile . && docker build -t stargazer-keeper docker/keeper
 #   docker compose -p stargazer-step2 -f compose.yaml -f compose.second.yaml up -d
-#   export NETWORK=stargazer-step2_closed INDIGO_URL=ws://127.0.0.1:17724/     # for the scripts
+#   export PROJECT=stargazer-step2 INDIGO_URL=ws://127.0.0.1:17724/     # for the scripts
 #   docker compose -p stargazer-step2 -f compose.yaml -f compose.second.yaml down -v
 services:
   indigo:

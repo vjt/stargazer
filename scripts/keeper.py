@@ -2,12 +2,11 @@
 """The keeper on the simulated mount: what can hurt the telescope, one case after the other, with times. Needs docker: it kills and
 freezes the keeper and starts INDIGO again. Where it looks past the keeper it needs compose.straight.yaml.
 
-usage: PROJECT=stargazer keeper.py [CASE ...]
+usage: keeper.py [CASE ...]
 """
 import asyncio
 import json
 import math
-import os
 import subprocess
 import sys
 import time
@@ -15,13 +14,13 @@ import time
 import aiohttp
 
 from brake import B, M, RUN, busy, count, follows, post, still
-from indigo import URL, Indigo, Timeout
+from indigo import URL, Indigo, Timeout, told
 from mount import Track, altitude
 from setup import SITE, setup
 
 K = "Keeper"
-STRAIGHT = os.environ.get("STRAIGHT", "ws://127.0.0.1:17625/")
-BOX = os.environ.get("PROJECT", "stargazer") + "-{}-1"
+STRAIGHT = told("STRAIGHT")
+BOX = told("PROJECT") + "-{}-1"
 
 
 def docker(*args):

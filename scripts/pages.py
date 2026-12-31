@@ -17,7 +17,7 @@ OUT = os.path.join(HERE, "docs", "screenshots")
 SITE = "http://gate:8080"
 PAGES = ("mng", "ctrl", "mount", "guider", "imager", "astrometry", "script", "planner", "scheduler")
 WIDTH, HEIGHT = 390, 844
-COMMAND = ["docker", "run", "-i", "--rm", "--name", "stargazer-browser", "--network", "stargazer_closed", "--cap-drop", "ALL",
+COMMAND = ["docker", "run", "-i", "--rm", "--name", "stargazer-browser", "--network", f"{os.environ.get('PROJECT')}_closed", "--cap-drop", "ALL",
            "--security-opt", "no-new-privileges", "--read-only", "--tmpfs", "/tmp:size=256m", "--tmpfs", "/home/browser:size=64m,uid=10002",
            "--memory", "1g", "--cpus", "2", "--shm-size", "256m", "stargazer-browser", "sh", "-c",
            # no sandbox of its own: it would need capabilities; the container is the sandbox, and it only sees our own server

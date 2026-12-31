@@ -5,12 +5,12 @@ import json
 import os
 
 import pages
-from indigo import PHONE
+from indigo import PHONE, told
 
 SITE = "http://stargazer.localhost:8080"  # the gate, under a name that a browser trusts as it would https: the GPS asks for it
 URL = SITE + "/app/"
 OUT = pages.OUT
-NETWORK = os.environ.get("NETWORK", "stargazer_closed")
+NETWORK = told("PROJECT") + "_closed"
 NAME = "browser-" + NETWORK  # one for each stack: two tests on two of them do not stop each other
 
 

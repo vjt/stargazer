@@ -126,7 +126,9 @@ do not hold the arrows of INDIGO's page on a real mount that way.
 
 ## The scripts
 
-Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run again at any time, one at a time. `INDIGO_URL` and `NETWORK` point them elsewhere.
+Python 3 with `aiohttp`; nothing of INDIGO runs on the host. Each one can run again at any time, one at a time.
+
+Each one must be told which telescope it commands, and refuses to run otherwise: `export INDIGO_URL=ws://127.0.0.1:17624/ PROJECT=stargazer` for what `./stargazer start` has started. `PROJECT` is the docker project, whose containers some of them stop. Those that look past the keeper want `STRAIGHT=ws://127.0.0.1:17625/` too.
 
 `app_*.py`, `keeper.py`, `brake.py` and `setup.py` run against all of it. The others find out what INDIGO does by itself, also where the keeper would not let it go: they want it alone, `docker compose -f compose.yaml -f compose.bare.yaml up -d`.
 `brake.py`, `keeper.py`, `clock.py` and `app_keeper.py` also look past the keeper: `docker compose -f compose.yaml -f compose.straight.yaml up -d`. `alone.py` wants more, see its head: a container with systemd, the units of the package and a simulated StarGO.

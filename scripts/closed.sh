@@ -3,12 +3,15 @@
 # The same probe runs from the gate, which has a way out: it shows that the
 # targets are alive and that a refusal comes from the network, not the probe.
 set -u
+# Which telescope: there is no default (README.md, "The scripts").
+: "${INDIGO_URL:?is not set}" "${PROJECT:?is not set}"
+export COMPOSE_PROJECT_NAME="$PROJECT"
 cd "$(dirname "$0")/.."
 
 router=$(ip -4 route show default | awk '{print $3; exit}')
 lan=$(ip -4 route get "$router" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 outside=$(getent ahostsv4 github.com | awk '{print $1; exit}')
-bridge=$(docker network inspect stargazer_closed --format '{{(index .IPAM.Config 0).Gateway}}')
+bridge=$(docker network inspect "${PROJECT}_closed" --format '{{(index .IPAM.Config 0).Gateway}}')
 
 probe() { # service host port
 	docker compose exec -T "$1" timeout 4 bash -c "exec 3<>/dev/tcp/$2/$3" 2>/dev/null && echo reached || echo "no way"
@@ -29,6 +32,6 @@ echo
 echo "routes inside indigo:"
 docker compose exec -T indigo cat /proc/net/route | awk '{print "  " $1, $2, $3, $8}'
 echo "addresses of this host on the closed bridge (none expected):"
-ip -4 -br address show "br-$(docker network inspect stargazer_closed --format '{{printf "%.12s" .Id}}')" | awk '{print "  " $1, $2, $3}'
+ip -4 -br address show "br-$(docker network inspect "${PROJECT}_closed" --format '{{printf "%.12s" .Id}}')" | awk '{print "  " $1, $2, $3}'
 echo "ipv6 addresses inside indigo:"
 docker compose exec -T indigo cat /proc/net/if_inet6 | awk '{print "  " $6, $1}'

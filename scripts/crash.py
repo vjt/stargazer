@@ -4,7 +4,7 @@ import asyncio
 import subprocess
 import time
 
-from indigo import Indigo
+from indigo import Indigo, told
 from mount import M, STARS, goto, slew_to
 from setup import setup
 
@@ -19,7 +19,7 @@ async def main():
     await slew_to(i, *STARS["Capella"])
     await goto(i, STARS["Capella"][0], -20.0)
     await asyncio.sleep(1)
-    print(subprocess.run(["docker", "compose", "exec", "-T", "indigo", "sh", "-c", KILL], capture_output=True, text=True).stdout.strip())
+    print(subprocess.run(["docker", "exec", told("PROJECT") + "-indigo-1", "sh", "-c", KILL], capture_output=True, text=True).stdout.strip())
     start = time.monotonic()
     while not i.reader.done():
         await asyncio.sleep(0.01)
