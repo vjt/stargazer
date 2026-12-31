@@ -459,11 +459,11 @@ export class Keeper {
 
   // What the brake has done by itself, while we were not here or a moment before us. The same STOP may be told twice.
   #braked(before) {
-    const stops = this.stops, why = this.mirror.value('STOP', 'WHY', BRAKE), what = (this.mirror.value('STOP', 'WHAT', BRAKE) || '').trim();
+    const stops = this.stops, why = this.mirror.value('STOP', 'WHY', BRAKE), what = this.mirror.value('STOP', 'WHAT', BRAKE) || '';
     const { connected, moving, tracking, parked } = mount(this.mirror), stands = connected && !moving && !tracking && !parked;
     if (this.#counted === stops) return {};
     this.#counted = stops;
-    if (why !== 'unwatched') return {};
+    if (why !== 'unwatched') return before && this.#open && this.#open.stops !== stops ? { book: this.#settles(what) } : {};  // after it somebody has pressed STOP too
     if (!this.#stopped && (stands || !before)) this.#stopped = JSON.stringify({ why, what: what.split(' ')[0] });
     return { book: before && this.#open?.stops === stops ? [] : this.#settles(what) };
   }

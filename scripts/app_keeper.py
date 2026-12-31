@@ -42,6 +42,11 @@ async def up_there(i, b, ra=None, dec=60.0):
     """Out of the park, high in the sky, with nothing chosen."""
     await i.change(K, "COMMAND", {"TAKE": True})  # a phone keeps it when it goes, also the one of a test before this
     await i.change(K, "LIMITS", {"LOWEST": 15.0})
+    await i.change(K, "LIMITS", {"BEFORE": 2.0})
+    for alert in json.loads(i.get(K, "ALERTS", "LIST")):
+        await i.change(K, "READ", {"ID": alert["id"]})
+    for m in json.loads(i.get(K, "MARKS", "LIST")):  # of a case that failed
+        await i.change(K, "UNMARK", {"RA": float(m["ra"]), "DEC": float(m["dec"])})
     await calm(i)
     await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
     await i.until(lambda: i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok", 5, "the way out of the park")
@@ -58,7 +63,7 @@ async def tell(i, ra, dec):
 
 
 async def finger(b, way, down=True):
-    x, y = await b.js(f"(() => {{ const r = document.querySelector('.pad .{way}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+    x, y = await b.js(f"(() => {{ const e = document.querySelector('.pad .{way}'); e.scrollIntoView({{block: 'nearest', behavior: 'instant'}}); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
     await b.call("Input.dispatchTouchEvent", type="touchStart" if down else "touchEnd", touchPoints=[{"x": x, "y": y}] if down else [])
 
 
@@ -185,17 +190,19 @@ async def marks(i, b):
         await b.press("+", ".touch")
         await b.until("document.querySelector('#page').innerText.includes('3°')", 3)
         print("  it stops so many degrees before it, for the other phone too:", p.get(K, "LIMITS", "BEFORE"))
-        # Away from it, then back with a finger that does not let go.
-        await tell(i, i.get(M, "MOUNT_LST_TIME", "TIME") - 1, 60.0)
+        # A mark is a limit of the right ascension. Some hours to the west of it, then back to the east with a finger that does not let go.
+        west = lambda: ((i.get(M, "MOUNT_LST_TIME", "TIME") - i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA") + 12) % 24 - 12) * 15
+        mark = west()
+        await tell(i, i.get(M, "MOUNT_LST_TIME", "TIME") - 4, 45.0)
         await b.press("4", "#page .sets")
-        await finger(b, "south")
-        await i.until(lambda: i.get(M, "MOUNT_MOTION_DEC", "SOUTH"), 2, "the arrow")
-        await i.until(lambda: not i.get(M, "MOUNT_MOTION_DEC", "SOUTH"), 20, "the end before the mark")
+        await finger(b, "east")
+        await i.until(lambda: i.get(M, "MOUNT_MOTION_RA", "EAST"), 2, "the arrow")
+        await i.until(lambda: not i.get(M, "MOUNT_MOTION_RA", "EAST"), 30, "the end before the mark")
         await asyncio.sleep(1)
-        at = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
-        print(f"  the finger still on the arrow, it stands at {at:.1f} degrees, the mark is at 45:", await b.words())
-        assert at > 48
-        await finger(b, "south", False)
+        print(f"  the finger still on the arrow, it stands {west() - mark:.1f} degrees before the mark:", await b.js(ALARM))
+        assert west() - mark > 3 and "toccava" in await b.js(ALARM)
+        await finger(b, "east", False)
+        assert await b.js("document.querySelector('.pad .east').disabled && !document.querySelector('.pad .west').disabled"), "the wrong arrows are off"
         await b.picture("app-keeper-touch")
         await b.press("Togli", ".touch")
         await b.until(f"{listed}.length === 0", 3)

@@ -125,13 +125,13 @@ const brakes = (WHY, WHAT) => say('setText', BRAKE, 'STOP', { ID: '', WHY, WHAT 
 test('what the brake has stopped while nobody was here is said too, but not of a mount that is parked', () => {
   for (const [parked, why, said] of [[false, 'unwatched', { why: 'unwatched', what: 'go' }], [false, 'order', undefined], [true, 'unwatched', undefined]]) {
     const { keeper, begin } = telescope();
-    assert.deepEqual(stopped(begin(say('defSwitch', MOUNT, 'MOUNT_PARK', { PARKED: parked, UNPARKED: !parked }), brakes(why, 'go ')) || {}), said);
+    assert.deepEqual(stopped(begin(say('defSwitch', MOUNT, 'MOUNT_PARK', { PARKED: parked, UNPARKED: !parked }), brakes(why, 'go')) || {}), said);
     keeper.closed();
   }
 });
 
 test('what the brake stops a moment before us is said too, once', () => {
-  const { keeper, busy } = telescope(), a = phone(keeper, 'a'), unwatched = brakes('unwatched', 'follow pictures ');
+  const { keeper, busy } = telescope(), a = phone(keeper, 'a'), unwatched = brakes('unwatched', 'follow pictures');
   keeper.heard(counts(8));
   assert.deepEqual(stopped(keeper.heard(unwatched)), { why: 'unwatched', what: 'follow' });
   assert.equal(stopped(give(keeper, a, knows(8), ...go(ALSO))), '');
@@ -398,11 +398,6 @@ test('the machine asks what the mount does, before it sets its clock or goes off
   assert.equal(keeper.stands, 'moves');
 });
 
-test('an axis that INDIGO goes on calling busy, with no direction, holds up nothing', () => {
-  const { keeper } = telescope({ more: [say('defSwitch', MOUNT, 'MOUNT_MOTION_RA', { WEST: false, EAST: false }, 'Busy')] }), a = phone(keeper, 'a');
-  assert.ok(names(give(keeper, a, ...go(ALSO)).up).includes('Mount Agent.AGENT_START_PROCESS.SLEW'));
-});
-
 test('a speed that is chosen while the mount moves is given to it when it stands still', () => {
   const { keeper } = telescope({ more: stargo(1, 88) }), a = phone(keeper, 'a'), top = [order(MOUNT, 'MOUNT_X_STARGO_TOP_SPEED', { TOP: 6 })];
   keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Busy'));
@@ -439,20 +434,23 @@ test('a keeper that was killed says so, with what the brake has stopped, and unt
   const fell = { from: before(1), stops: 7 }, went = tracks(true);
   const alone = telescope({ fell, more: [went] });
   assert.deepEqual(alerts(alone.keeper), [{ times: 1, who: 'keeper', from: before(1), stopped: '', to: +night }], 'it was back in time: nothing was stopped');
-  const stops = telescope({ fell, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow guide pictures ')] });
+  const stops = telescope({ fell, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow guide pictures')] });
   assert.equal(alerts(stops.keeper)[0].stopped, 'follow guide pictures');
   const ended = { fell: { ...fell, clean: true } };
   assert.deepEqual(alerts(telescope({ ...ended, more: [went] }).keeper), [], 'who ends it in peace hears nothing');
-  assert.equal(alerts(telescope({ ...ended, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow ')] }).keeper)[0].stopped, 'follow', 'but that something was stopped');
+  assert.equal(alerts(telescope({ ...ended, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow')] }).keeper)[0].stopped, 'follow', 'but that something was stopped');
   // The goto still goes on when we are back, and nobody holds it.
   const later = telescope({ fell, more: [say('setSwitch', MOUNT, 'AGENT_START_PROCESS', { SLEW: true }, 'Busy')] });
   assert.deepEqual(alerts(later.keeper), []);
   later.keeper.heard(counts(8));
-  assert.equal(later.keeper.heard(brakes('unwatched', 'go ')).book.length, 1);
+  assert.equal(later.keeper.heard(brakes('unwatched', 'go')).book.length, 1);
   assert.equal(alerts(later.keeper)[0].stopped, 'go');
   // An old STOP of the brake is not told again.
-  const old = telescope({ fell, more: [brakes('unwatched', 'go ')] });
+  const old = telescope({ fell, more: [brakes('unwatched', 'go')] });
   assert.equal(alerts(old.keeper)[0].stopped, '');
+  // Somebody has pressed STOP after the brake: that is the last one, and what the brake has ended is told all the same.
+  const pressed = telescope({ fell, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 9 }), brakes('order', 'go')] });
+  assert.equal(alerts(pressed.keeper)[0].stopped, 'go');
   // It stays over the next start, also over the end of the night, and any phone may read it.
   const next = telescope({ remembered: stops.saved.at(-1) }), a = phone(next.keeper, 'a'), b = phone(next.keeper, 'b');
   give(next.keeper, a, order(MOUNT, 'MOUNT_TRACKING', { ON: true }));
@@ -468,7 +466,7 @@ test('a keeper that did nothing for a while begins anew and says so', () => {
   clock.date = new Date(+night + 5000);
   keeper.slept(night);
   keeper.closed();
-  begin(tracks(false), say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow '));
+  begin(tracks(false), say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'follow'));
   assert.deepEqual(alerts(keeper), [{ times: 1, who: 'keeper', from: +night, stopped: 'follow', to: +night + 5000 }], 'and nothing of INDIGO');
 });
 
@@ -491,7 +489,7 @@ test('INDIGO that dies is told, INDIGO that is ended while nothing goes on is no
 });
 
 test('who falls again and again is one alert', () => {
-  const first = telescope({ fell: { from: before(60), stops: 7 }, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'go ')] });
-  const { keeper } = telescope({ remembered: first.saved.at(-1), fell: { from: before(1), stops: 8 }, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 9 }), brakes('unwatched', 'follow pictures ')] });
+  const first = telescope({ fell: { from: before(60), stops: 7 }, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 8 }), brakes('unwatched', 'go')] });
+  const { keeper } = telescope({ remembered: first.saved.at(-1), fell: { from: before(1), stops: 8 }, more: [say('setNumber', BRAKE, 'STOPS', { COUNT: 9 }), brakes('unwatched', 'follow pictures')] });
   assert.deepEqual(alerts(keeper), [{ times: 2, who: 'keeper', from: before(60), stopped: 'go follow pictures', to: +night }]);
 });

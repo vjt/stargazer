@@ -68,7 +68,11 @@ static bool guides, exposes;                // the other two agents
 static bool let_go, unwatched, idles, begins;  // something moves that nobody holds, that nobody watches; it follows and nobody asked; it had been stopped
 static int count;                          // STOPs since INDIGO has started
 static bool known = true;                  // somebody has given an order since the last one, and knew of it
-static char last[ID_SIZE], why[ID_SIZE], what[ID_SIZE];
+static char last[ID_SIZE], why[ID_SIZE];
+// What a STOP can end, in bits, and what was ended since somebody last watched: whoever comes back wants to know all of it, not only the last STOP.
+static const char *const WORKS[] = { "go", "park", "hand", "follow", "guide", "pictures" };
+static unsigned ended;
+static bool seen;                          // somebody has watched since the last STOP
 static bool say;                           // the last STOP is not told yet
 static char done[32][ID_SIZE];             // the names of the last ones. A name that is forgotten stops the mount once more
 static int next;
@@ -121,9 +125,10 @@ static int stop(const char *id, const char *reason) {
 		if (*id) strcpy(done[next++ % 32], id);
 	}
 	bool late = again && known;
-	char does[ID_SIZE];
-	snprintf(does, sizeof(does), "%s%s%s%s%s%s", slews || homes ? "go " : "", returns || parks ? "park " : "", turns ? "hand " : "", follows && !parked ? "follow " : "", guides ? "guide " : "", exposes ? "pictures " : "");
 	if (!late) {
+		if (seen) ended = 0;
+		seen = false;
+		ended |= (slews || homes) | (returns || parks) << 1 | turns << 2 | (follows && !parked) << 3 | guides << 4 | exposes << 5;
 		known = false;
 		held = watched = 0;
 		let_go = unwatched = idles = begins = false;
@@ -136,7 +141,6 @@ static int stop(const char *id, const char *reason) {
 	if (!late) {
 		strcpy(last, id);
 		strcpy(why, reason);
-		strcpy(what, does);
 	}
 	say = true;  // also a late one: who gave it waits for an answer
 	pthread_cond_signal(&news);
@@ -179,6 +183,8 @@ static void *guard(void *unused) {
 			if (tell) {
 				indigo_set_text_item_value(stop_->items, last);
 				indigo_set_text_item_value(stop_->items + 1, why);
+				char what[ID_SIZE] = "";
+				for (int i = 0; i < 6; i++) if (ended & 1u << i) strcat(strcat(what, *what ? " " : ""), WORKS[i]);
 				indigo_set_text_item_value(stop_->items + 2, what);
 				stops->items[0].number.value = count;
 			}
@@ -290,12 +296,38 @@ static void look(indigo_property *property, bool gone) {
 	pthread_mutex_unlock(&mutex);
 }
 
+// INDIGO can lose the last word about a property: when a driver changes it while the word before is still told to one client after the other,
+// clear_previous_state() in indigo_bus.c takes the new state for told. Then the agent says Busy of a mount that stands still, for ever, and nobody lets
+// it move (docs/findings.md). So once a second, with the time of the stars, what the mount is and what its agent says are compared, and what was lost
+// is said again. INDIGO holds its lock while it calls this.
+static void compare(indigo_device *device, indigo_property *property, bool gone) {
+	static struct { const char *name; indigo_device *device; indigo_property *is; indigo_property_state said; } words[] = {
+		{ MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME }, { MOUNT_MOTION_RA_PROPERTY_NAME }, { MOUNT_MOTION_DEC_PROPERTY_NAME }, { MOUNT_PARK_PROPERTY_NAME }, { MOUNT_TRACKING_PROPERTY_NAME } };
+	bool agent = !strcmp(property->device, MOUNT), tick = !gone && !agent && is(property, MOUNT_LST_TIME_PROPERTY_NAME);
+	for (int i = 0; i < 5; i++) {
+		if (tick && words[i].device == device && words[i].is->state != words[i].said) {
+			words[i].is->do_update = true;
+			indigo_update_property(device, words[i].is, NULL);
+		} else if (gone && !*property->name) {
+			if (words[i].device == device) words[i].device = NULL;
+		} else if (is(property, words[i].name)) {
+			if (agent) words[i].said = property->state;
+			else {
+				words[i].device = gone ? NULL : device;
+				words[i].is = property;
+			}
+		}
+	}
+}
+
 static indigo_result client_said(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	compare(device, property, false);
 	look(property, false);
 	return INDIGO_OK;
 }
 
 static indigo_result client_gone(indigo_client *client, indigo_device *device, indigo_property *property, const char *message) {
+	compare(device, property, true);
 	look(property, true);
 	return INDIGO_OK;
 }
@@ -341,7 +373,7 @@ static indigo_result brake_attach(indigo_device *device) {
 	indigo_init_number_item(stops->items, "COUNT", "Since INDIGO has started", 0, 1e9, 0, count);
 	indigo_init_text_item(stop_->items, "ID", "Its name", "");
 	indigo_init_text_item(stop_->items + 1, "WHY", "Why", "");
-	indigo_init_text_item(stop_->items + 2, "WHAT", "What it has ended", "");
+	indigo_init_text_item(stop_->items + 2, "WHAT", "What was ended since somebody last watched", "");
 	return brake_enumerate(device, NULL, NULL);
 }
 
@@ -362,6 +394,7 @@ static indigo_result brake_change(indigo_device *device, indigo_client *client, 
 		pthread_mutex_lock(&mutex);
 		if (up_to_date(watch->items[1].number.value)) {
 			watched = lasts(watch->items[0].number.value);
+			seen = seen || watched;
 			if (!watched && (turns || alone())) unwatched = true;
 			pthread_cond_signal(&news);
 		}
