@@ -364,7 +364,7 @@ async def refuse(i, b):
         print(f"{name}:", said)
         assert why in said and await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
     await b.picture("app-15-refused")
-    low = [n for n, h in await up(b) if h < 45][0]
+    low = [n for n, h in await up(b) if h < 45 and n != "Giove"][0]  # which is one of the examples in the field, and always there
     await b.press("Altro")
     for _ in range(6):
         await b.press("+", "#page")

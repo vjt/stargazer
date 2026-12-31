@@ -180,10 +180,11 @@ export function moving(app, against) {
     page: {
       what: () => indigo.live,
       // The arrows are made once: a button that is made again under a finger would not feel it go up.
-      build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }))],
+      build: () => [app.tabs('move'), h('div', { className: 'rows' }, h('div', { className: 'verdict' }), h('div', { className: 'pad' }, ...Object.keys(WAYS).map(arrow)), h('div', { className: 'sets' }), h('div', { className: 'sets home' }))],
       fill(box) {
-        const why = no(), ways = Object.values(WAYS).map(way => no(way)), [words, arrowPad, sets] = ['.verdict', '.pad', '.sets'].map(c => box.querySelector(c));
-        put(words, [why, ways.every(Boolean), app.note(), app.where(), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()), why && !ways.every(Boolean) && h('p', {}, text.move.wayOut),
+        const why = no(), ways = Object.values(WAYS).map(way => no(way)), [words, arrowPad, sets, home] = ['.verdict', '.pad', '.sets', '.home'].map(c => box.querySelector(c));
+        const axes = app.axes();
+        put(words, [why, ways.every(Boolean), app.note(), app.where(), axes && text.move.axes(axes), pad, app.saved.pad, app.padWords()], () => [h('h1', {}, why || app.note() || text.move.hold), h('p', {}, app.where()), axes && h('p', {}, text.move.axes(axes)), why && !ways.every(Boolean) && h('p', {}, text.move.wayOut),
           (pad || app.saved.pad) && h('p', {}, pad ? text.move.pad : text.move.noPad), app.padWords() && h('p', {}, app.padWords())]);
         for (const [way, e] of Object.keys(WAYS).map((way, n) => [way, arrowPad.children[n]])) {
           e.disabled = Boolean(no(WAYS[way]));
@@ -191,15 +192,16 @@ export function moving(app, against) {
           if (e.textContent !== name) e.textContent = name;
           e.classList.toggle('held', Object.entries(WAYS[way]).every(([name, item]) => held[name] === item));
         }
-        const n = SPEEDS.indexOf(speed()), own = tuned();
-        put(sets, [n, speeds(), own && [0, 1, 2, 3].map(fast), app.mount().tracking, choice() && arrows()], () => [
+        const n = SPEEDS.indexOf(speed()), own = tuned(), { parked, moving, tracking } = app.mount(), here = app.parkHere();
+        put(sets, [n, speeds(), own && [0, 1, 2, 3].map(fast), tracking, choice() && arrows()], () => [
           h('section', {}, h('h2', {}, own ? text.move.inStars : text.move.speed), h('div', { className: own ? 'pair' : '' }, ...speeds().map((s, i) => h('button', { onclick: () => app.save({ speed: s }), className: i === n ? 'chosen' : '' }, i + 1, own && h('small', {}, fast(i))))),
             own && h('div', {}, button('−', change(n, 1), '', !change(n, 1)), h('b', {}, fast(n)), button('+', change(n, -1), '', !change(n, -1))),
             own && n === 3 && h('p', { className: 'key' }, text.move.gotos)),
           h('section', {}, h('h2', {}, text.move.follow), h('div', {}, ...[true, false].map(on => button(on ? text.move.yes : text.move.no,
-            () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === app.mount().tracking ? 'chosen' : '')))),
+            () => indigo.change('MOUNT_TRACKING', { [on ? 'ON' : 'OFF']: true }), on === tracking ? 'chosen' : '')))),
           choice() && h('section', {}, h('h2', {}, text.move.arrows), h('div', {}, ...['MOTOR', 'SKY'].map(a => button(text.move[a], () => app.save({ arrows: a }), a === arrows() ? 'chosen' : '')))),
         ]);
+        put(home, [Boolean(here), parked, moving], () => here && h('section', {}, h('h2', {}, text.move.home), h('div', {}, button(text.move.parkHere, here, '', parked || moving))));
       },
     },
   };

@@ -75,6 +75,9 @@ The stick reaches the fastest speed only at its rim, where the hand feels that i
 arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
 Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
 
+**How far from home.** "Sposta" says for each axis how many degrees it is away from home, the pole with the weights down, by the count of the mount: the right ascension grows to the west, the declination is negative while the tube is in the west of the pier. These are
+the numbers to say when somebody at the mount finds where something would touch; right ascension and declination change with the time and do not help there. On the pole itself the right ascension cannot be read from where it looks: a dash. They stand above the arrows, to be read with a finger on one.
+
 **A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
 it asks once, because a wrong answer sends every later goto to a wrong place.
@@ -84,6 +87,11 @@ learned. While the mount moves, is parked, guides or takes pictures it only says
 **The park.** Into it and out of it the app asks once, always. Out of it the mount is told that it stands at its home (`MOUNT_HOME_SET`: the pole, with the weights down), so it counts again from there,
 whatever it believed before, and it stands still (the simulated mount begins to follow the stars as soon as it is out); that is why the question is about where the telescope is, and not "are you sure". Parked, the card has no "Vai": the agent leaves the park by itself before a goto, and nobody would have been
 asked. On the way to the park there are no degrees left to read: a StarGO does not say where it parks, and its target is still the last star. `app_walk.py park` tries it. A StarGO that has just been switched on says that it is parked *and* does not know where it looks (MEASURED). Then the second counts: the app asks "Dove guarda?". The home takes it out of the park by itself (MEASURED); before a star, and before "Salta", the app orders the way out, and nothing follows the stars until he asks.
+
+**"Parcheggia qui"**, under "Sposta", is for the one who has led the mount home by hand, to its marks. It asks once, tells the mount that this is home, and parks it there without a movement. It parks at no other place on purpose: out of the park the mount is told that it
+stands at home, and from anywhere else it would count wrong.
+
+**The name of the mount.** INDIGO calls a device after its driver, and the driver "Mount LX200" is for a dozen brands. Once connected the mount says its model (`MOUNT_INFO`), and from then on the page calls it by that, also before the next connection: every StarGO is "Avalon StarGO".
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").

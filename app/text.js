@@ -213,6 +213,7 @@ export const text = {
     tops: { 6: 'piano', 8: 'media', 9: '600×', 12: 'ultra' }, gotos: 'Questa vale anche per i «Vai».',
     speed: 'Velocità, da pianissimo a tutta', inStars: 'Velocità, in volte quella delle stelle', times: x => `${number(x, x < 10 ? 1 : 0)}×`, now: (n, all) => `Velocità ${n} di ${all}`,
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
+    home: 'È a casa, sulle tacche?', axes: ({ ra, dec }) => `Da casa: AR ${ra === null ? '–' : number(ra, 1) + '°'} · Dec ${number(dec, 1)}°`, parkHere: 'Parcheggia qui',
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
     last: 'Ultimo movimento',
@@ -365,6 +366,7 @@ export const text = {
   // the other page
   park: 'Parcheggia', unpark: 'Togli dal parcheggio',
   parkSure: { title: 'Lo parcheggio?', text: 'Si muove da solo. Guarda i cavi.', yes: 'Sì, parcheggia', no: 'Resta qui' },
+  hereSure: { title: 'Tacche pari, pesi in basso, tubo al polo?', text: 'Da qui la montatura ricomincia a contare, e qui resta parcheggiata. Se non è vero, poi punta tutto storto.', yes: 'Sì, parcheggia qui', no: 'Non ancora' },
   unparkSure: { title: 'È al polo, coi pesi in basso?', text: 'Da lì ricomincia a contare. Se non è vero, poi punta tutto storto.', yes: 'Sì, è al polo', no: 'Lascialo lì' },
   mount: 'Montatura', site: 'Posizione', lowest: 'Altezza minima', clock: 'Orologio', lastStop: 'Ultimo STOP', light: 'Schermo', about: 'Da dove viene',
   siteIs: ({ lat, lon }) => `${number(Math.abs(lat), 2)}° ${lat < 0 ? 'S' : 'N'}, ${number(Math.abs(lon), 2)}° ${lon < 0 ? 'O' : 'E'}`,

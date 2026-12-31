@@ -16,5 +16,6 @@ RUN git init -q . \
 # And its arrows turn the motor, not the sky: in the west of the meridian north goes to the south. Now one can choose.
 # And after a sync it reports for a moment where it was before, which was taken for a sync that failed.
 # And the light of its polar scope can be set, and the speeds of its arrows; and it no longer stops and starts for an order that changes nothing.
+# And while it moves its position is read more often.
 COPY ccd_ptp.patch mount_lx200.patch /
 RUN git apply /ccd_ptp.patch /mount_lx200.patch

@@ -1,7 +1,7 @@
 // The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
 import { Indigo } from './indigo.js';
-import { onward, refusal, distance, horizon, sinks, sun, today } from './guard.js';
+import { onward, refusal, distance, horizon, sidereal, sinks, sun, today } from './guard.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
 import { calibration } from './calibration.js';
@@ -59,6 +59,24 @@ let sky = null, skyState = text.loadingSky, following = true, planets = [];
 
 const m = () => indigo.mirror;
 const spot = (items, field) => items.RA && items.DEC ? { ra: items.RA[field], dec: items.DEC[field] } : null;
+
+// INDIGO calls a device after its driver, and one driver is for many mounts. The mount says its own name once it is connected: from then on that one.
+function nameOf(name) {
+  const model = m().value('MOUNT_INFO', 'MODEL'), list = m().items('FILTER_MOUNT_LIST');
+  if (list[name]?.value && model && model !== 'Unknown' && saved.models?.[name] !== model) save({ models: { ...saved.models, [name]: model } });
+  const driver = Object.keys(saved.models || {}).find(d => name.startsWith(d));  // the guider of a mount has its name and a word more
+  return driver ? saved.models[driver] : name;
+}
+
+// How many degrees each axis is away from home, where the weights are down and the telescope looks at the pole, by the count of the mount: { ra, dec }.
+// The right ascension is 0 with the weights down and grows to the west; the declination is negative with the tube in the west of the pier. On the pole
+// itself no right ascension can be read from where it looks: null.
+function axes() {
+  const { RA: ra, DEC: dec } = m().items('MOUNT_EQUATORIAL_COORDINATES'), side = m().items('MOUNT_SIDE_OF_PIER'), here = site(), east = side.EAST?.value;
+  if (!mount().known || !side.EAST || !here || !ra || !dec) return null;
+  const hour = (sidereal(here.lon, new Date()) - ra.value + 36) % 24 - 12, away = 90 - dec.value;
+  return { ra: away < 0.01 ? null : (((east ? hour - 6 : hour + 6) * 15 + 540) % 360) - 180, dec: east ? away : -away };
+}
 
 function mount() {
   const list = Object.entries(m().items('FILTER_MOUNT_LIST')).filter(([name]) => name !== 'NONE');
@@ -242,6 +260,19 @@ async function unpark(sure) {
   if (m().state('MOUNT_HOME_SET')) await home();
 }
 
+// He has led it by hand to where the evening begins, and there it is parked: from here the mount counts again. That is the only place for a park,
+// because out of the park the mount is told that it stands at the pole with the weights down.
+async function parkHere(sure) {
+  open(null);
+  const may = () => mount().connected && !mount().parked && !mount().moving;
+  if (!sure) {
+    question = { act: () => parkHere(true), sure: text.hereSure, still: may };
+    return draw();
+  }
+  question = null;
+  if (may() && await free() && await home() && await still()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parked, 10, text.failed.park);
+}
+
 // Everything stands still, then the machine on the telescope switches itself off. Pictures and guiding that do not end in time do not keep
 // it on; a mount that still moves does, because afterwards nobody could stop it.
 const OFF = 20;  // seconds from its answer until the disks are closed: docs/app.md
@@ -276,7 +307,8 @@ function offCard(now) {
 // ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
 
 const app = {
-  indigo, mount, site, saved, save, ask, draw, here, padWords,
+  indigo, mount, site, saved, save, ask, draw, here, padWords, nameOf, axes,
+  parkHere: () => m().state('MOUNT_HOME_SET') && (() => parkHere()),
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
   goalName: () => goalName(mount().goal),
@@ -373,7 +405,7 @@ function card(now) {
   if (!now.connected) {
     const { mounts } = now, one = mounts.length === 1;
     return { title: text.noMount, lines: [!mounts.length ? text.noneText : one ? text.connectText : text.chooseText, mounts.length && text.hereNow(site())],
-             acts: [...mounts.map(({ name }) => [one ? asking || text.connect : name, () => connect(name), one]), ...(mounts.length ? [[text.gps, askGps]] : [])] };
+             acts: [...mounts.map(({ name }) => [one ? asking || text.connect : nameOf(name), () => connect(name), one]), ...(mounts.length ? [[text.gps, askGps]] : [])] };
   }
   if (question?.yes && photos.now().running) {
     const { yes, act } = question, { frame, frames } = photos.now();
@@ -618,8 +650,8 @@ const pages = {
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         h('section', {}, h('div', {}, button(text.best.open, () => open('best')), button(text.gear.open, () => open('gear')))),
-        row(text.mount, connected ? mounts.find(x => x.chosen).name : text.noMount,
-          ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(x.name, () => { open(null); connect(x.name); })) : [])),
+        row(text.mount, connected ? nameOf(mounts.find(x => x.chosen).name) : text.noMount,
+          ...(connected && mounts.length > 1 ? mounts.filter(x => !x.chosen).map(x => button(nameOf(x.name), () => { open(null); connect(x.name); })) : [])),
         row(text.site, here ? text.siteIs(here) : text.siteNone, button(text.gps, () => { open(null); askGps(); }), button(text.type, () => open('site'))),
         row(text.lowest, `${text.number(saved.lowest)}°`, button('−', lowest(-5)), button('+', lowest(5))),
         row(text.clock, text.clockIs(clock)),
