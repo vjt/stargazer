@@ -5,11 +5,21 @@ After=network.target systemd-modules-load.service
 
 [Service]
 EnvironmentFile=/etc/stargazer/indigo.conf
-ExecStart=/usr/lib/stargazer/indigo/bin/indigo_server --disable-bonjour --enable-info $DRIVERS indigo_aux_brake indigo_agent_mount indigo_agent_guider indigo_agent_imager indigo_agent_scripting indigo_agent_config
+# One process: left alone it starts a second one that does the work, and nobody but itself sees that one die.
+ExecStart=/usr/lib/stargazer/indigo/bin/indigo_server --do-not-fork --disable-bonjour --enable-info $DRIVERS indigo_aux_brake indigo_agent_mount indigo_agent_guider indigo_agent_imager indigo_agent_scripting indigo_agent_config
 # The app counts the seconds until the current may be cut: nobody makes the machine wait.
 TimeoutStopSec=5
 Restart=always
 RestartSec=2
+# Our brake inside it says that it is there, and then that it lives. When it does not, INDIGO is ended, and the mount told to stand still:
+# without INDIGO nobody else does it.
+Type=notify
+WatchdogSec=10
+WatchdogSignal=SIGKILL
+ExecStopPost=/usr/lib/stargazer/stand
+# Notes between the brake, `stand` and the keeper.
+RuntimeDirectory=stargazer
+RuntimeDirectoryPreserve=yes
 
 # Its settings, the pictures and the guiding logs. INDIGO makes the folder of the pictures with the first one: a log that
 # comes before it is lost.

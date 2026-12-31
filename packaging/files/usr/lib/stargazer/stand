@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs each time that INDIGO has ended, whatever ended it, and before it begins again (ExecStopPost of stargazer-indigo.service): so nobody else
+# writes on the line of the mount. A mount goes on without INDIGO: to the end of its goto, along with the stars, and an arrow turns it for ever.
+# `line` is from our brake: the port, its speed, the kind of mount. `stood` is for the keeper: how INDIGO ended, and what is known of the mount.
+cd "$RUNTIME_DIRECTORY" || exit
+[ -f line ] || exit 0
+read -r port speed kind < line; rm line
+echo "$SERVICE_RESULT unknown" > stood
+[ -c "$port" ] || exit 0
+stty -F "$port" clocal  # or the next line waits for a modem
+exec 3<>"$port"
+stty raw -echo clocal min 0 time 2 "$speed" <&3  # an answer is over after 0.2 s of silence
+until [ "$answer" = 'm00#' ]; do
+    printf '#:Q#' >&3
+    [ "$kind" = STARGO ] || exit 0       # it stands still, or follows the stars: no other mount was asked
+    printf ':X120#:X34#' >&3             # following off. What do the motors do?
+    answer=$(dd bs=1 <&3 2>/dev/null)
+done
+echo "$SERVICE_RESULT stands" > stood

@@ -40,3 +40,11 @@ test('one line for each picture, with the place of its beginning', async () => {
     ]);
   } finally { rmSync(folder, { recursive: true }); }
 });
+
+test('one line for each time that somebody was not there, in the night in which it began', async () => {
+  const folder = mkdtempSync(tmpdir() + '/book-');
+  try {
+    await new Book(folder, () => {}).alert({ who: 'keeper', from: +new Date('2026-12-30T01:10:05.300Z'), to: +new Date('2026-12-30T01:10:06.100Z'), stopped: 'follow pictures' });
+    assert.deepEqual(readFileSync(folder + '/book/2026-12-29.txt', 'utf8').split('\n')[1].split('\t'), ['', '2026-12-30T01:10:05Z', '1', 'alert', 'keeper follow pictures', '', '', '', '']);
+  } finally { rmSync(folder, { recursive: true }); }
+});

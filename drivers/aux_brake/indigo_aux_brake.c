@@ -144,7 +144,7 @@ static int stop(const char *id, const char *reason) {
 	return all;
 }
 
-// What systemd waits for (WatchdogSec): sd_notify(3), which is one word on a socket.
+// What systemd waits for (Type=notify, WatchdogSec): sd_notify(3), which is some words on a socket.
 static void say_alive(void) {
 	const char *path = getenv("NOTIFY_SOCKET");
 	struct sockaddr_un to = { .sun_family = AF_UNIX };
@@ -153,7 +153,7 @@ static void say_alive(void) {
 	if (*path == '@') *to.sun_path = 0;
 	int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 	if (s < 0) return;
-	if (sendto(s, "WATCHDOG=1", 10, MSG_NOSIGNAL, (struct sockaddr *)&to, offsetof(struct sockaddr_un, sun_path) + strlen(path)) < 0) INDIGO_ERROR(indigo_error("%s: systemd does not hear that INDIGO lives", DEVICE));
+	if (sendto(s, "READY=1\nWATCHDOG=1", 18, MSG_NOSIGNAL, (struct sockaddr *)&to, offsetof(struct sockaddr_un, sun_path) + strlen(path)) < 0) INDIGO_ERROR(indigo_error("%s: systemd does not hear that INDIGO lives", DEVICE));
 	close(s);
 }
 

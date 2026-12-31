@@ -5,6 +5,7 @@ import { Watch } from '../keeper/watch.js';
 import { horizon, looks, sidereal, sinks, sun, today } from '../app/guard.js';
 
 const site = { lat: 45, lon: 10 }, night = new Date('2026-12-28T00:00:00Z'), noon = new Date('2026-03-20T11:27:30Z');
+const limits = (date, more) => ({ site, date, lowest: 15, marks: [], before: 2, ...more });
 const later = (date, seconds) => new Date(+date + seconds * 1000);
 const back = (h, dec, date) => {
   const ra = (sidereal(site.lon, date) - h / 15 + 48) % 24, there = today({ ra, dec }, date);
@@ -15,7 +16,7 @@ const height = (at, date) => horizon(today(at, date), site, date).altitude;
 // A run of the mount: positions in hour angle and declination, a second each. What stopped it, and where.
 function run(watch, path, date, how = { moving: true }, lowest = 15) {
   for (const [n, [h, dec]] of path.entries()) {
-    const when = later(date, n), at = back(h, dec, when), no = watch.look({ at, moving: false, tracking: false, ...how }, site, when, lowest);
+    const when = later(date, n), at = back(h, dec, when), no = watch.look({ at, moving: false, tracking: false, ...how }, limits(when, { lowest }));
     if (no) return { ...no, n, at, when };
   }
   return null;
@@ -45,35 +46,86 @@ test('a goto that ends just above the lowest height is not stopped for the step 
   const goal = [0, -29.5], path = line([0, 20], goal, 20), when = later(night, 20);
   assert.ok(height(back(...goal, when), when) > 15 && height(back(...goal, when), when) < 16);
   assert.equal(run(new Watch(), path, night).why, 'low', 'by hand it might go on');
-  assert.equal(run(new Watch(), path, night, { moving: true, target: back(...goal, night) }), null);
+  assert.equal(run(new Watch(), path, night, { moving: true, goal: { at: back(...goal, night) } }), null);
 });
 
 test('what follows the stars is left where it sinks, and may rise from below', () => {
   const watch = new Watch(), star = { ra: 5.588, dec: -5.39 }, end = sinks(star, site, night, 15), follow = { at: star, moving: false, tracking: true };
-  assert.equal(watch.look(follow, site, later(end, -60), 15), null);
-  assert.equal(watch.look(follow, site, later(end, 5), 15).why, 'low');
+  assert.equal(watch.look(follow, limits(later(end, -60))), null);
+  assert.equal(watch.look(follow, limits(later(end, 5))).why, 'low');
   // the same star in the evening, in the east
   const rise = new Date(+end - 86164000 + 3600000);
   let up = rise;
   while (height(star, up) > 14 || height(star, later(up, 60)) < height(star, up)) up = later(up, 600);
   assert.ok(height(star, up) < 15);
-  assert.equal(new Watch().look(follow, site, up, 15), null, 'it rises');
+  assert.equal(new Watch().look(follow, limits(up)), null, 'it rises');
 });
 
-test('how long it may still follow', () => {
-  const watch = new Watch(), star = { ra: 5.588, dec: -5.39 }, end = sinks(star, site, night, 15);
-  assert.ok(Math.abs(watch.lasts(star, site, night, 15) - (end - night) / 1000) < 1);
-  assert.equal(watch.lasts({ ra: 2.53, dec: 89.26 }, site, night, 15), 0, 'never');
-  // The clock of the machine jumps by hours: the next position tells another end.
-  for (const hours of [-3, 2]) {
-    const wrong = later(night, hours * 3600);
-    assert.ok(Math.abs(watch.lasts(star, site, wrong, 15) - (end - wrong) / 1000) < 60, `${hours} hours`);
+test('until when it may still follow, and what ends it', () => {
+  const star = { ra: 5.588, dec: -5.39 }, end = sinks(star, site, night, 15), until = (date, more, at = star) => new Watch().until({ at }, limits(date, more));
+  assert.ok(Math.abs(until(night).when - end) < 1000);
+  assert.equal(until(night).why, 'low');
+  assert.equal(until(night, {}, { ra: 2.53, dec: 89.26 }), null, 'never');
+  // The clock of the machine jumps by hours: the next position tells the same end.
+  for (const hours of [-3, 2]) assert.ok(Math.abs(until(later(night, hours * 3600)).when - end) < 60000, `${hours} hours`);
+  // a mark that comes before the horizon: the axis is 20 degrees west of home, the mark at 60, and it stops 2 before
+  const { when, why } = new Watch().until({ at: star, axes: { ra: 20, dec: 95 } }, limits(night, { marks: [{ ra: 60, dec: 95 }] }));
+  assert.equal(why, 'touches');
+  assert.ok(Math.abs(when - night - 38 / 15.041 * 3600000) < 1000);
+});
+
+// ---- the marks: the axes go somewhere, one position each second
+
+const MARKS = [{ ra: -89.5, dec: 30 }, { ra: 88.7, dec: -39.7 }];
+function turns(watch, path, how = { moving: true }, marks = MARKS) {
+  for (const [n, [ra, dec]] of path.entries()) {
+    const no = watch.look({ at: { ra: 5.588, dec: 60 }, axes: { ra, dec }, moving: false, tracking: false, ...how }, limits(night, { marks }));
+    if (no) return { ...no, n, ra, dec };
   }
+  return null;
+}
+
+test('by hand it ends in front of a mark, the earlier the faster it goes', () => {
+  for (const step of [0.05, 0.55, 2.5]) {
+    const no = turns(new Watch(), line([86 - 10 * step, -40], [86 + 30 * step, -40], 40));
+    assert.equal(no.why, 'touches');
+    // Two more steps like this one, and it stands still not later than where it must stop: 86.7.
+    assert.ok(no.ra + step <= 86.7 + 0.02 && no.ra + 2 * step > 86.6, `${step}: ${no.ra}`);
+  }
+  assert.equal(turns(new Watch(), line([80, -40], [0, -40], 40)), null, 'the other way');
+});
+
+test('on a mark it may leave, and go no deeper', () => {
+  const at = [88.7, -39.7], rest = () => { const watch = new Watch(); turns(watch, [at], {}); return watch; };
+  assert.equal(turns(rest(), line(at, [60, -39.7], 30)), null, 'back');
+  assert.equal(turns(rest(), line(at, [88.7, -20], 30)), null, 'the other axis, with the same limit');
+  const no = turns(rest(), line(at, [95, -39.7], 30));
+  assert.ok(no.why === 'touches' && no.n <= 1, 'deeper: at once');
+  assert.equal(turns(rest(), [...line(at, [80, -39.7], 9), ...line([80, -39.7], at, 9)]).why, 'touches', 'it may not come back');
+});
+
+test('the last digit of a position is no movement', () => {
+  const digit = 1 / 240, path = Array.from({ length: 60 }, (_, n) => [88.7 + (n % 3 - 1) * digit, -39.7 + n * 0.1]);
+  assert.equal(turns(new Watch(), path), null);
+});
+
+test('a goto that ends in front of a mark is not stopped for the step that it does not make', () => {
+  const end = { ra: 86, dec: -40 }, path = line([20, -40], [86, -40], 30);
+  assert.equal(turns(new Watch(), path).why, 'touches', 'by hand it might go on');
+  assert.equal(turns(new Watch(), path, { moving: true, goal: { at: { ra: 5.588, dec: 60 }, axes: end } }), null);
+});
+
+test('what follows the sky is stopped at the mark in the west, and not at the one in the east', () => {
+  const follow = { tracking: true };
+  assert.equal(turns(new Watch(), [[86.6, -40]], follow), null);
+  assert.equal(turns(new Watch(), [[86.71, -40]], follow).why, 'touches');
+  assert.equal(turns(new Watch(), [[-89, 30]], follow), null, 'the sky leads it away from there');
+  assert.equal(turns(new Watch(), [[null, 0]], follow), null, 'on the pole nobody knows');
 });
 
 test('from a forbidden place it may leave, and go no deeper', () => {
   const at = (h, dec) => [h, dec], low = [70, -10];
-  const rest = watch => { watch.look({ at: back(...low, night), moving: false, tracking: false }, site, night, 15); return watch; };
+  const rest = watch => { watch.look({ at: back(...low, night), moving: false, tracking: false }, limits(night)); return watch; };
   assert.ok(height(back(...low, night), night) < 15);
   assert.equal(run(rest(new Watch()), line(low, at(30, 10), 20), night), null, 'up');
   const no = run(rest(new Watch()), line(low, at(110, -10), 20), night);
@@ -87,10 +139,23 @@ test('slowly out of a forbidden place, with positions in whole seconds as an LX2
   const watch = new Watch(), whole = at => ({ ra: Math.round(at.ra * 3600) / 3600, dec: Math.round(at.dec * 3600) / 3600 });
   for (let n = 0; n < 300; n++) {
     const when = later(night, n), at = whole(back(70 - Math.max(0, n - 5) * 0.002, -10, when));  // 7 seconds of arc a second
-    assert.equal(watch.look({ at, moving: n > 5, tracking: false }, site, when, 15), null, `position ${n}`);
+    assert.equal(watch.look({ at, moving: n > 5, tracking: false }, limits(when)), null, `position ${n}`);
   }
 });
 
+test('by hand: what the arrow may do before it moves', () => {
+  const place = (h, dec, a) => ({ at: back(h, dec, night), axes: a }), by = (p, way, degrees, more) => new Watch().by_hand(p, way, degrees, limits(night, more))?.why;
+  assert.equal(by(place(0, -20), [0, -1], 1), undefined, 'at 25 degrees up');
+  assert.equal(by(place(0, -20), [0, -1], 11), 'low');
+  assert.equal(by(place(0, -40), [0, -1], 0.01), 'low', 'under it already: no deeper');
+  assert.equal(by(place(0, -40), [0, 1], 0.01), undefined, 'and up');
+  const marks = { marks: MARKS };
+  assert.equal(by(place(0, 60, { ra: 84, dec: -40 }), [1, 0], 5, marks), 'touches');
+  assert.equal(by(place(0, 60, { ra: 84, dec: -40 }), [1, 0], 1, marks), undefined, 'a slow one may');
+  assert.equal(by(place(0, 60, { ra: null, dec: 0 }), [1, 0], 1, marks), 'pole');
+  assert.equal(by(place(0, 60, { ra: null, dec: 0 }), [0, 1], 1, marks), undefined);
+});
+
 test('nothing is judged when nothing moves', () => {
-  assert.equal(new Watch().look({ at: back(0, -60, night), moving: false, tracking: false }, site, night, 15), null);
+  assert.equal(new Watch().look({ at: back(0, -60, night), moving: false, tracking: false }, limits(night)), null);
 });

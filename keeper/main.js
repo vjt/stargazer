@@ -6,37 +6,40 @@
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { BRAKE, GUIDER, IMAGER, MOUNT } from '../app/indigo.js';
 import { Book } from './book.js';
-import { Keeper } from './keeper.js';
+import { Keeper, MOVES } from './keeper.js';
+import { Kept } from './kept.js';
 
 const { WebSocket, WebSocketServer } = createRequire(import.meta.url)('ws');  // Debian's: an import would look for it beside this file
-const { INDIGO_URL = 'ws://127.0.0.1:7624/', HOST = '127.0.0.1', PORT = 7625, STATE_DIRECTORY = '.', PICTURES, WATCHDOG_USEC } = process.env;
+const { INDIGO_URL = 'ws://127.0.0.1:7624/', HOST = '127.0.0.1', PORT = 7625, STATE_DIRECTORY = '.', RUNTIME_DIRECTORY, GEAR, PICTURES, WATCHDOG_USEC, RESTART_SEC } = process.env;
 const log = (...words) => console.log(...words);
 
-// ---- what stays. The devices are loaded again only when INDIGO alone has started again: when the machine has, its clock and the place
-// come first, and they come from a phone.
+// ---- somebody was not there. Two notes on the memory disk, which a start of the machine clears: `keeper`, ours, written twice a second, with the
+// number of STOPs in it, and "ended" when we were told to end; `stood`, what /usr/lib/stargazer/stand has done when INDIGO had ended.
 
-const FILE = `${STATE_DIRECTORY}/keeper.json`, boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
-function read() {
-  try {
-    const { lowest, devices, boot: then } = JSON.parse(readFileSync(FILE, 'utf8'));
-    return { lowest, devices: then === boot ? devices : {} };
-  } catch (error) {
-    if (error.code !== 'ENOENT') log('what was kept cannot be read:', error.message);
-    return {};
-  }
+const note = name => `${RUNTIME_DIRECTORY}/${name}`;
+function noted(name) {
+  try { return RUNTIME_DIRECTORY ? { text: readFileSync(note(name), 'utf8').trim(), from: statSync(note(name)).mtimeMs } : null; } catch { return null; }
 }
-function save(what) {
-  try {
-    mkdirSync(STATE_DIRECTORY, { recursive: true });
-    writeFileSync(FILE + '.new', JSON.stringify({ ...what, boot }));
-    renameSync(FILE + '.new', FILE);
-  } catch (error) { log('it cannot be kept:', error.message); }  // a full disk stops nobody
+const us = noted('keeper'), fell = us && { from: us.from, stops: parseInt(us.text), clean: us.text.endsWith('ended') };
+const write = text => { if (RUNTIME_DIRECTORY) try { writeFileSync(note('keeper'), text); } catch (error) { log('no note:', error.message); } };
+const lives = () => write(`${keeper.stops ?? ''}`);
+process.on('SIGTERM', () => { write(`${keeper.stops ?? ''} ended`); process.exit(0); });
+function left() {
+  const it = noted('stood');
+  if (it) rmSync(note('stood'));
+  return it && { from: it.from, clean: it.text.startsWith('success'), stands: it.text.endsWith('stands') };
 }
 
-const keeper = new Keeper(read(), save), book = PICTURES && new Book(PICTURES, log);
+// What follows the stars goes on without us for as long as systemd needs to see that we hang, to begin again, and we to be there: from one word of
+// the mount to the next a second, WatchdogSec, RestartSec, and what our own start has taken this time.
+let ready = null;  // seconds from our start until we saw INDIGO
+const lease = () => WATCHDOG_USEC ? 1 + WATCHDOG_USEC / 1e6 + Number(RESTART_SEC) + (ready ?? process.uptime()) : MOVES;
+
+const kept = new Kept(STATE_DIRECTORY, GEAR, readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(), log);
+const keeper = new Keeper(kept.read(), what => kept.save(what), { fell, left, lease }), book = PICTURES && new Book(PICTURES, log);
 const phones = new Map();  // WebSocket: its client
 
 // ---- INDIGO, for ourselves
@@ -47,22 +50,28 @@ function open() {
   eyes = new WebSocket(INDIGO_URL, { perMessageDeflate: false });
   eyes.on('open', () => { keeper.opened(); [MOUNT, GUIDER, IMAGER, BRAKE].forEach(device => eyes.send(ask(device))); eyes.send(ask('Server', 'INFO')); });
   eyes.on('message', data => {
+    if (!awake()) return;
     const message = JSON.parse(data);
     if (message.message !== undefined) return;
     carry(keeper.heard(message), eyes);
+    if (keeper.live) ready ??= process.uptime();
     book?.heard(message, keeper.mirror);
   });
   eyes.on('error', () => {});  // close comes too
-  eyes.on('close', () => { keeper.closed(); setTimeout(open, 500); });
+  eyes.on('close', () => { carry(keeper.closed(), eyes); setTimeout(open, 500); });
 }
 open();
 
 const tell = (phone, message) => phone.send(JSON.stringify(message));
-function carry({ up = [], back = [], all = [], commands }, line, phone) {
+function carry({ up = [], back = [], all = [], commands, book: alerts = [] }, line, phone) {
   for (const o of up) if (line.readyState === WebSocket.OPEN) line.send(o);
   for (const m of back) tell(phone, m);
   for (const p of phones.keys()) for (const m of all) tell(p, m);
   if (commands) for (const [p, client] of phones) tell(p, keeper.news(client));
+  for (const alert of alerts) {
+    log(`the ${alert.who} was gone for ${((alert.to - alert.from) / 1000).toFixed(1)} s. Stopped: ${alert.stopped || 'nothing'}`);
+    book?.alert(alert);
+  }
 }
 
 // ---- the phones
@@ -76,10 +85,14 @@ function awake() {
   beat = now;
   if (late < GIVEN_UP) return true;
   log(`nothing was done for ${Math.round(late)} ms: every connection begins anew`);
-  for (const phone of phones.keys()) phone.terminate();
+  keeper.slept(Date.now() - late);
+  for (const line of [eyes, ...phones.keys()]) line.terminate();
   return false;
 }
-setInterval(() => { if (awake()) for (const phone of phones.keys()) phone.ping(); }, GIVEN_UP / 4);
+setInterval(() => {
+  if (awake()) for (const phone of phones.keys()) phone.ping();
+  lives();
+}, GIVEN_UP / 4);
 
 const server = createServer((request, answer) => { answer.writeHead(request.url === '/keeper' ? 204 : 404); answer.end(); });
 new WebSocketServer({ server }).on('connection', phone => {

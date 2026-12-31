@@ -1,10 +1,10 @@
-// The book of the night: one line for each picture that lies on the disk, with what only the telescope knows (docs/book.md).
+// The book of the night: one line for each picture that lies on the disk, with what only the telescope knows, and one for each time that the
+// keeper or INDIGO was not there (docs/book.md).
 // The pictures themselves are never touched.
 import { appendFile, mkdir, open, stat } from 'node:fs/promises';
 import { IMAGER } from '../app/indigo.js';
 import { mount } from '../app/mount.js';
 import { read } from '../app/raw.js';
-
 
 const FIELDS = ['path', 'start', 'seconds', 'kind', 'object', 'ra', 'dec', 'celsius', 'focal'];
 const whole = date => date.toISOString().replace(/\.\d+/, '');
@@ -44,7 +44,17 @@ export class Book {
     // Before the first word is waited for: the next picture may begin meanwhile.
     const line = { path, start: whole(start), seconds, kind, object: path.match(/^([^/]+)\/\d{4}-\d\d-\d\d\/light\//)?.[1], ra: at && (at.ra * 15).toFixed(5), dec: at?.dec.toFixed(5), focal: mm ? Math.round(mm) : '' };
     line.celsius = Math.round(await celsius(file) ?? value('CCD_TEMPERATURE', 'TEMPERATURE'));
-    const night = path.match(/\d{4}-\d\d-\d\d/)?.[0] || evening(start), book = `${this.#folder}book/${night}.txt`;
+    await this.#line(path.match(/\d{4}-\d\d-\d\d/)?.[0] || evening(start), line);
+  }
+
+  // Who was gone, `from` and `to` when, and what was stopped: see Keeper.
+  alert({ who, from, to, stopped }) {
+    return this.#line(evening(new Date(from)), { path: '', start: whole(new Date(from)), seconds: Math.ceil((to - from) / 1000), kind: 'alert', object: [who, ...stopped.split(' ')].filter(Boolean).join(' ') })
+      .catch(error => this.#log('the book:', error.message));
+  }
+
+  async #line(night, line) {
+    const book = `${this.#folder}book/${night}.txt`;
     await mkdir(this.#folder + 'book', { recursive: true });
     const first = await stat(book).then(() => '', () => FIELDS.join('\t') + '\n');
     await appendFile(book, first + FIELDS.map(f => Number.isNaN(line[f]) ? '' : line[f] ?? '').join('\t') + '\n');
