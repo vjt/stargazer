@@ -21,7 +21,8 @@ CAMERA = "CCD Bahtinov Mask Simulator"  # one that neither guides nor takes the 
 # Before the page's own scripts: what INDIGO's camera shows is changed on its way to the thread that reads it.
 SKY = """(() => {
   delete HTMLCanvasElement.prototype.transferControlToOffscreen;  // no sky behind the page: drawn without a graphics chip it takes all the time that there is
-  const sky = globalThis.fake = { up: 12, right: 5, clouds: false, turned: [], ra: null, lon: null };
+  const sky = globalThis.fake = { up: 12, right: 5, clouds: false, turned: [], ra: null, lon: null, readers: 0 };
+  globalThis.Worker = class extends Worker { constructor(url, how) { super(url, how); if (String(url).includes('picture-worker')) sky.readers++; } };
   const ws = new WebSocket(location.origin.replace('http', 'ws') + '/');
   ws.onopen = () => ws.send(JSON.stringify({ getProperties: { version: 512, client: 'sky', device: 'Mount Agent' } }));
   ws.onmessage = ({ data }) => { const [, b] = Object.entries(JSON.parse(data))[0];
@@ -73,10 +74,12 @@ async def begin(b, **how):
     await b.call("Page.addScriptToEvaluateOnNewDocument", source=kept + SKY)
     await b.call("Page.navigate", url=URL)
     await b.until("document.readyState === 'complete' && globalThis.fake?.lon && document.querySelector('#menu').innerText", 20)
-    for _ in range(50):  # the page starts its reader of pictures a moment after it is drawn
-        if b.readers:
+    for _ in range(50):  # the page has several readers of pictures, and the browser tells of each a moment later: one that is missed here reads what the camera really shows
+        if b.readers and len(b.readers) == await b.js("fake.readers"):
             break
         await asyncio.sleep(0.1)
+    else:
+        raise TimeoutError(f"{len(b.readers)} readers of pictures")
     for reader in b.readers:
         await b.worker(READER, reader)
     for name, value in how.items():
