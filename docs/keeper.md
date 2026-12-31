@@ -29,14 +29,14 @@ A goto is judged before it leaves:
 3. **The start.** A telescope that stands in a forbidden place may leave it, never go deeper.
 4. **What goes on.** Not while the mount moves, is parked, or does not know where it looks; not while guiding or pictures work.
 
-**While it moves**, whoever ordered it, the keeper looks at every position and at where the mount can be two positions later: one until the keeper looks again, one until the mount stands. Something wrong: STOP, never park.
+**While it moves**, whoever ordered it, the keeper looks at every position and at where the mount can still get: one step more, until the keeper looks again, and what it runs until it stands. MEASURED on a true StarGO at 3.7 degrees a second: 4.1 degrees at most, and less when it is slower. Something wrong: STOP, never park.
 So by hand at full speed the telescope stands still some degrees before the limit.
 
-**By hand** the keeper says for each arrow and each speed whether it is on (`HAND`), before a finger is there. An arrow is off when it leads into the ground, to the Sun or to a mark in less than two positions of a mount that moves at that speed. The way out is always on.
+**By hand** the keeper says for each arrow and each speed whether it is on (`HAND`), before a finger is there. An arrow is off when it leads into the ground, to the Sun or to a mark before a mount that moves at that speed stands again: 2.1 s of it. The way out is always on.
 
 **What it follows** is stopped at the lowest height or before a mark, whichever comes first, and guiding and pictures end with it. The page shows the hour (`UNTIL`).
 
-**Parking** is judged by the marks only: home is where both axes are 0, so that way is known. How high it leads is not, because a StarGO does not say where it parks. It is watched like all the rest, and can end half way: under the lowest height, and also a little above it, because the keeper looks two steps ahead.
+**Parking** is judged by the marks only: home is where both axes are 0, so that way is known. How high it leads is not, because a StarGO does not say where it parks. It is watched like all the rest, and can end half way: under the lowest height, and also a little above it, because the keeper looks ahead.
 
 A telescope that stands still is not moved, also when the Sun comes to it.
 

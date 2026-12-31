@@ -113,7 +113,7 @@ async def low(p, track):
     await p.hold("DEC", "SOUTH", 60)
     await asyncio.sleep(1.5)
     print(f"  the arrow to the south, held: {p.no('STOPPED')['why']}, stands at {p.height():.2f} degrees")
-    assert 15 <= p.height() < 22.5 and not follows(p)  # a step of the simulator is 3.75 degrees, and two are looked ahead
+    assert 15 <= p.height() < 26.7 and not follows(p)  # a step of the simulator is 3.75 degrees: it stands two of them and 4.1 degrees before 15 at the earliest
 
 
 async def sink(p, track):

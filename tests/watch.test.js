@@ -74,23 +74,24 @@ test('until when it may still follow, and what ends it', () => {
   assert.ok(Math.abs(when - night - 38 / 15.041 * 3600000) < 1000);
 });
 
-// ---- the marks: the axes go somewhere, one position each second
+// ---- the marks: the axes go somewhere, one position each second, or `every` so many
 
 const MARKS = [{ ra: -89.5, dec: 30 }, { ra: 88.7, dec: -39.7 }];
-function turns(watch, path, how = { moving: true }, marks = MARKS) {
+function turns(watch, path, { every = 1, ...how } = { moving: true }, marks = MARKS) {
   for (const [n, [ra, dec]] of path.entries()) {
-    const no = watch.look({ at: { ra: 5.588, dec: 60 }, axes: { ra, dec }, moving: false, tracking: false, ...how }, limits(night, { marks }));
+    const no = watch.look({ at: { ra: 5.588, dec: 60 }, axes: { ra, dec }, moving: false, tracking: false, ...how }, limits(later(night, n * every), { marks }));
     if (no) return { ...no, n, ra, dec };
   }
   return null;
 }
 
 test('by hand it ends in front of a mark, the earlier the faster it goes', () => {
-  for (const step of [0.05, 0.55, 2.5]) {
-    const no = turns(new Watch(), line([86 - 10 * step, -40], [86 + 30 * step, -40], 40));
+  for (const speed of [0.05, 0.55, 2.5, 3.7]) for (const every of [0.2, 0.5, 0.9]) for (const begins of [0, 0.3, 0.7]) {
+    const step = speed * every, from = 86.7 - 1.2 * speed - (9 + begins) * step, no = turns(new Watch(), line([from, -40], [from + 60 * step, -40], 60), { every, moving: true });
     assert.equal(no.why, 'touches');
-    // Two more steps like this one, and it stands still not later than where it must stop: 86.7.
-    assert.ok(no.ra + step <= 86.7 + 0.02 && no.ra + 2 * step > 86.6, `${step}: ${no.ra}`);
+    // It ran on for 4.1 degrees at 3.7 a second, measured: so it stands still where it must stop, 86.7, or a step earlier. One digit of a position is no speed.
+    const stands = no.ra + speed * 4.1 / 3.7, digit = 4.1 / 3.7 / 240 / every;
+    assert.ok(stands <= 86.7 + digit && stands + 2 * step + digit > 86.7, `${speed}, a position every ${every} s: ${no.ra}`);
   }
   assert.equal(turns(new Watch(), line([80, -40], [0, -40], 40)), null, 'the other way');
 });
@@ -112,7 +113,7 @@ test('the last digit of a position is no movement', () => {
 test('a slow movement does not go through a mark, however often the positions come', () => {
   const sky = 15.041 / 3600;
   for (const step of [sky / 5, sky / 2, sky, 0.01]) for (const say of [ra => ra, ra => Math.floor(ra * 240) / 240]) {
-    const path = Array.from({ length: Math.ceil(1.5 / step) }, (_, n) => [say(86 + n * step), -40]), no = turns(new Watch(), path);
+    const path = Array.from({ length: Math.ceil(1.5 / step) }, (_, n) => [say(86 + n * step), -40]), no = turns(new Watch(), path);  // 0.2 to 2.4 times the stars
     assert.ok(no?.why === 'touches' && Math.abs(no.ra - 86.7) < 0.03, `${step}: ${no?.ra}`);
     // The sky does it too, while a goto hangs or a finger is on the other axis.
     assert.equal(turns(new Watch(), path, { moving: true, tracking: true, goal: { at: { ra: 5.588, dec: 60 }, axes: { ra: 20, dec: -40 } } })?.ra, no.ra);
@@ -122,9 +123,9 @@ test('a slow movement does not go through a mark, however often the positions co
 test('a goto out of the limit is not stopped for the sky, which it follows until the motors begin', () => {
   const sky = 15.041 / 3600, how = { moving: true, tracking: true, goal: { at: { ra: 5.588, dec: 60 }, axes: { ra: 60, dec: -40 } } };
   for (const from of [86.65, 86.69, 86.7, 86.71]) for (const every of [0.2, 0.5, 1, 1.5, 3]) {
-    const watch = new Watch(), rests = Array.from({ length: 3 / every }, (_, n) => [from + (n + 1) * every * sky, -40]);
+    const watch = new Watch(), rests = Array.from({ length: 3 / every }, (_, n) => [from + n * every * sky, -40]);
     turns(watch, [[from, -40]], {});
-    assert.equal(turns(watch, [...rests, ...line([from, -40], [60, -40], 30)], how), null, `${from}, a position every ${every} s`);
+    assert.equal(turns(watch, [...rests, ...line([from, -40], [60, -40], 30)], { every, ...how }), null, `${from}, a position every ${every} s`);
   }
 });
 

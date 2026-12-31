@@ -23,7 +23,7 @@ import { BRAKE, GUIDER, IMAGER, KEEPER, MOUNT, Mirror, order } from '../app/indi
 import { mount, site } from '../app/mount.js';
 import { refusal, sidereal, via, way } from '../app/guard.js';
 import { axes, crosses, goal } from '../app/reach.js';
-import { AHEAD, MOVES, Watch } from './watch.js';
+import { MOVES, STANDS, Watch } from './watch.js';
 
 // The orders that the app gives. null: whatever item.
 const LISTS = { FILTER_CCD_LIST: null, FILTER_RELATED_AGENT_LIST: null }, ABORT = { AGENT_ABORT_PROCESS: null };
@@ -57,7 +57,8 @@ const CHOICES = { [MOUNT]: ['FILTER_MOUNT_LIST', 'FILTER_RELATED_AGENT_LIST'], [
 const TOP = 'MOUNT_X_STARGO_TOP_SPEED', TUNED = 'MOUNT_X_STARGO_SPEEDS', ARROWS = 'MOUNT_X_STARGO_ARROWS';
 const PACES = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 const STARS = 15.041 / 3600;  // degrees a second
-const FASTEST = 600;          // by hand at the greatest speed, in times the stars; so counts also a mount that does not say how fast it is
+const FASTEST = 885;          // by hand, in times the stars, on a mount that does not say how fast it is
+const TOPS = { 6: 600, 8: 600, 9: 600 };  // and with the top speed 9 of a StarGO; what 6 and 8 make was not measured, and is not more
 const SILENCE = 1.02;         // seconds between two positions of a StarGO that moves, at most. Both MEASURED on the mount (docs/findings.md)
 const WAYS = { NORTH: [0, 1], SOUTH: [0, -1], EAST: [-1, 0], WEST: [1, 0] };
 
@@ -264,7 +265,7 @@ export class Keeper {
     if (!limits.site) return { why: 'site' };
     if (limits.marks.length && !axes) return { why: 'side' };
     const [west, north] = ways.map(way => WAYS[way]).reduce(([w, n], [x, y]) => [w + x, n + y], [0, 0]);
-    return this.#watch.by_hand({ at: now.at, axes }, [west, this.#turned() ? -north : north], this.#fast(pace) * SILENCE * AHEAD, limits);
+    return this.#watch.by_hand({ at: now.at, axes }, [west, this.#turned() ? -north : north], this.#fast(pace) * (SILENCE + STANDS), limits);
   }
 
   // A StarGO turns its motor always the same way for the same arrow, so with the tube in the east of the pier its north goes south.
@@ -272,7 +273,7 @@ export class Keeper {
 
   // Of a mount that lets us choose them: the first two speeds are parts of one, the third of another one.
   #times(n) { return this.mirror.items(TUNED)[n < 2 ? 'CENTERING' : 'FIND']?.max / this.#kept.speeds[n]; }
-  #fast(pace) { return (pace === 'MAX' ? FASTEST : this.#times(PACES.indexOf(pace)) || FASTEST) * STARS; }
+  #fast(pace) { return (pace !== 'MAX' && this.#times(PACES.indexOf(pace)) || TOPS[this.mirror.value(TOP, 'TOP')] || FASTEST) * STARS; }
 
   // What he has chosen and the mount does not have: it forgets it when it is switched off, and a goto uses the greatest speed.
   #forgot() {

@@ -6,15 +6,15 @@ import { fold, looks, refusal, sinks } from '../app/guard.js';
 import { crosses, lasts, past, touches, turning } from '../app/reach.js';
 
 const READOUT = 1 / 240;  // degrees: an LX200 mount tells its right ascension in whole seconds of time
-// How far the mount can still go when a position is good, in steps from one position to the next: one until we look again, and one until it
-// stands after a STOP. MEASURED at full speed by hand: a StarGO went on for 1.0 to 4.1 degrees after the last position before the finger
-// went up, with 3.3 degrees between two positions; the simulated mount stops with its next step.
-export const AHEAD = 2;
+// How far the mount can still go when a position is good: one step more, until we look again, and what it needs to stand after a STOP. MEASURED by hand
+// at 3.7 degrees a second (docs/findings.md): a StarGO went on for 4.1 degrees at most after the last position before the finger went up.
+const RUNS = 4.1;
+export const STANDS = RUNS / 3.7;  // seconds
 // The brake lets a movement go on for so many seconds after each position. The longest time between two of them was 2.0 s on a StarGO,
 // where a goto begins (docs/findings.md).
 export const MOVES = 3;
-// Degrees that are no way into a mark: the last digit, and the sky, which a mount follows until the motors of a goto begin. In the place, and AHEAD times in the step.
-const REST = (AHEAD + 1) * (READOUT + MOVES * 15.041 / 3600);
+// Degrees that are no way into a mark: the last digit, and the sky, which a mount follows until the motors of a goto begin. Both in the place and in the step.
+const REST = 2 * READOUT + (2 * MOVES + STANDS) * 15.041 / 3600;
 const apart = (a, b) => ((a - b + 36) % 24 - 12) * 15;  // two right ascensions, in degrees
 
 export class Watch {
@@ -23,10 +23,10 @@ export class Watch {
   #least = null;  // of the marks: where this movement began, or the least deep place since
 
   // One place, of now: { at, axes, moving, tracking, goal }. The reason why it must stop, as refusal() and touches() say it, or null.
-  // Judged is also the place that it can reach before it stands: AHEAD steps further on, or the goal, a place too, when that is nearer.
+  // Judged is also the place that it can reach before it stands: one step further on and what it RUNS, or the goal, a place too, when that is nearer.
   look({ at, axes, moving, tracking, goal }, limits) {
     const { site, date, lowest, marks, before } = limits, no = refusal(at, site, date, lowest), last = this.#last;
-    this.#last = { at, axes };
+    this.#last = { at, axes, date };
     if (!moving || !this.#least || !axes || past(axes, marks, before) < past(this.#least, marks, before)) this.#least = axes?.ra === null ? null : axes;
     if (!moving) {
       this.#depth = no && looks(at, site, date);
@@ -37,15 +37,15 @@ export class Watch {
     if (!no) this.#depth = null;
     else if (this.#depth === undefined) this.#depth = looks(at, site, date);
     const from = this.#depth && { away: this.#depth.away - READOUT, altitude: this.#depth.altitude - READOUT };
-    return refusal(at, site, date, lowest, from) || last && (refusal(ahead(last.at, at, goal?.at), site, date, lowest, from) || this.#hits(last.axes, axes, goal?.axes, marks, before));
+    return refusal(at, site, date, lowest, from) || last && (refusal(ahead(last.at, at, goal?.at, date - last.date), site, date, lowest, from) || this.#hits(last.axes, axes, goal?.axes, date - last.date, marks, before));
   }
 
   // The same for the marks. Whoever begins in front of one, or on it, may REST there. That counts from where he began and not from each position: a slow arrow
   // would go through the mark so, a last digit at a time.
-  #hits(last, axes, goal, marks, before) {
+  #hits(last, axes, goal, time, marks, before) {
     if (!axes || !last || axes.ra === null || last.ra === null) return null;
-    const next = (now, then, end) => { const step = AHEAD * (now - then), left = end === undefined ? Infinity : end - now; return now + (Math.abs(step) < Math.abs(left) ? step : left); };
-    return crosses(axes, { ra: next(axes.ra, last.ra, goal?.ra), dec: next(axes.dec, last.dec, goal?.dec) }, marks, before, past(this.#least, marks, before) + REST);
+    const [ra, dec] = further([axes.ra - last.ra, axes.dec - last.dec], goal ? [goal.ra - axes.ra, goal.dec - axes.dec] : null, time);
+    return crosses(axes, { ra: axes.ra + ra, dec: axes.dec + dec }, marks, before, past(this.#least, marks, before) + REST);
   }
 
   // Before the hand moves it: the way it turns, west and north, each -1, 0 or 1, and how many degrees it goes until it stands again.
@@ -67,9 +67,14 @@ export class Watch {
 
 const rises = (at, site, date) => looks(at, site, new Date(+date + 60000)).altitude > looks(at, site, date).altitude;
 
-function ahead(before, at, target) {
-  const step = [apart(at.ra, before.ra), at.dec - before.dec], left = target ? [apart(target.ra, at.ra), target.dec - at.dec] : [Infinity, Infinity];
-  const [h, d] = step.map((s, i) => Math.abs(AHEAD * s) < Math.abs(left[i]) ? AHEAD * s : left[i]);
+// How far it still goes on both axes, after a step that took so many milliseconds; not past what is left to the goal. One digit is no speed.
+function further(step, left, time) {
+  const long = Math.max(...step.map(Math.abs)), more = long > READOUT ? 1 + Math.min(RUNS, STANDS * (long - READOUT) / (time / 1000)) / long : 1;
+  return step.map((s, i) => left && Math.abs(left[i]) < Math.abs(s * more) ? left[i] : s * more);
+}
+
+function ahead(before, at, target, time) {
+  const [h, d] = further([apart(at.ra, before.ra), at.dec - before.dec], target ? [apart(target.ra, at.ra), target.dec - at.dec] : null, time);
   const [ra, dec] = fold([at.ra * 15 + h, at.dec + d]);
   return { ra: (ra / 15 + 48) % 24, dec };
 }
