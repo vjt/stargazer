@@ -4,8 +4,16 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
+| | | | |
+|---|---|---|---|
+| ![The best of tonight](docs/screenshots/app-best-list.jpg) | ![The axis to the pole](docs/screenshots/app-92-live.jpg) | ![Guiding](docs/screenshots/app-34-guiding.jpg) | ![Pictures](docs/screenshots/app-darks-none.jpg) |
+| What is worth looking at tonight | The axis to the pole | Autoguiding | Pictures, with their flats and darks |
+
+**[An evening with it, page by page](docs/tour.md)**: everything it does, in the order in which it is needed. All simulated.
+
 **It has not had a night under the sky yet.** A true mount has been moved by hand, true cameras have taken pictures with the lid on; everything else was tried on simulators. INDIGO goes where it is told, into the ground and to the Sun too: only our page refuses that.
 
+- [docs/tour.md](docs/tour.md): what the app does, in pictures
 - [docs/app.md](docs/app.md): the app, how it is made and why, and what was measured
 - [docs/findings.md](docs/findings.md): what was proved, what was only read, what would break the design
 - [docs/protocol.md](docs/protocol.md): the messages that our app needs
