@@ -113,10 +113,10 @@ async def to(p, ra, dec):
 
 
 async def mark(p):
-    n = len(marks(p))
+    n, stops = len(marks(p)), count(p)
     await p.give("MARK", {"HERE": True}, K)
-    await p.until(lambda: len(marks(p)) > n, 2, "the mark")
-    await p.until(lambda: not follows(p), 2, "the end of the following: it stands on the mark")
+    await p.until(lambda: len(marks(p)) > n and count(p) > stops and not follows(p), 3, "the mark, and the end of the following: it stands on it")
+    await asyncio.sleep(1)  # INDIGO still ends what the STOP has ended: an order that comes 0.2 s after it fails
     return marks(p)[-1]
 
 
