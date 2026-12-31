@@ -49,6 +49,9 @@ header small { grid-column: 1 / -1; font-size: 15px; font-variant-numeric: tabul
 #alarm { width: 100%; background: var(--fore); color: var(--back); font-weight: 700; font-size: 20px; border-radius: 14px; padding: 12px 18px; }
 .bar { width: 100%; background: var(--back); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 18px; display: flex; align-items: center; gap: 10px; }
 .bar p { flex: 1; }
+/* The keeper or INDIGO was gone: as loud as an alarm, until he has read it. */
+#fell { background: var(--fore); color: var(--back); font-weight: 700; font-size: 20px; }
+#fell button { background: var(--back); color: var(--fore); }
 
 /* The bar is the last thing on the page and above everything: nothing can cover STOP. */
 nav {

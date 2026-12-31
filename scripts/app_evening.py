@@ -274,8 +274,11 @@ async def pictures(i, b):
     await b.picture("app-42-series")
 
     print("away for two pictures and a half; the page says:", await away(b, 9))
-    said = i.get(I, "AGENT_IMAGER_STATS", "FRAME")
-    print(f"back: INDIGO is at {said:.0f};", await says(b, f"Foto {said:.0f} di 9", 3))
+    end = asyncio.get_running_loop().time() + 3
+    while f"Foto {i.get(I, 'AGENT_IMAGER_STATS', 'FRAME'):.0f} di 9" not in (said := await b.js("document.querySelector('.verdict')?.innerText || ''")):  # the next one may begin while the page comes back
+        assert asyncio.get_running_loop().time() < end, (said, i.get(I, "AGENT_IMAGER_STATS", "FRAME"))
+        await asyncio.sleep(0.05)
+    print(f"back: INDIGO is at {i.get(I, 'AGENT_IMAGER_STATS', 'FRAME'):.0f};", said.replace("\n", " / "))
     promised = await b.js("document.querySelector('.verdict').innerText.match(/alle (\\d\\d:\\d\\d)/)[1]")
     print("ended:", await says(b, "Foto finite: 9", 30), "| promised for", promised, "and it is", await b.js("new Date().toTimeString().slice(0, 5)"))
     await b.until("document.querySelector('.key').innerText.includes('Dalla foto 1 alla 9')", 5)
@@ -466,7 +469,7 @@ async def listing():
 def orders(b):
     """What the page has sent since the wire was cleared, without its questions: [(device, property, items), ...]"""
     sent = [json.loads(p["response"]["payloadData"]) for m, p in b.wire if m == "webSocketFrameSent"]
-    bodies = [body for message in sent for kind, body in message.items() if kind != "getProperties"]
+    bodies = [body for message in sent for kind, body in message.items() if kind != "getProperties" and body["name"] != "ASK"]
     return [(o["device"], o["name"], {x["name"]: x["value"] for x in o["items"]}) for o in bodies]
 
 
