@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The brake inside INDIGO, alone: the keeper is stopped, so the gate connects us straight to INDIGO. Every case says what it measured.
+"""The brake inside INDIGO, alone: the keeper is stopped, and we go past the gate (compose.straight.yaml). Every case says what it measured.
 
-usage: brake.py [CASE ...]
+usage: INDIGO_URL=ws://127.0.0.1:17625/ brake.py [CASE ...]
 """
 import asyncio
 import sys

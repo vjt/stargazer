@@ -398,6 +398,11 @@ test('the machine asks what the mount does, before it sets its clock or goes off
   assert.equal(keeper.stands, 'moves');
 });
 
+test('an axis that INDIGO goes on calling busy, with no direction, holds up nothing', () => {
+  const { keeper } = telescope({ more: [say('defSwitch', MOUNT, 'MOUNT_MOTION_RA', { WEST: false, EAST: false }, 'Busy')] }), a = phone(keeper, 'a');
+  assert.ok(names(give(keeper, a, ...go(ALSO)).up).includes('Mount Agent.AGENT_START_PROCESS.SLEW'));
+});
+
 test('a speed that is chosen while the mount moves is given to it when it stands still', () => {
   const { keeper } = telescope({ more: stargo(1, 88) }), a = phone(keeper, 'a'), top = [order(MOUNT, 'MOUNT_X_STARGO_TOP_SPEED', { TOP: 6 })];
   keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Busy'));

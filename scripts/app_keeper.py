@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Our app and the keeper, with a finger on a phone-sized browser. Needs docker: it kills the keeper and starts it again, at the end INDIGO too.
+It looks at the mount past the keeper: compose.straight.yaml.
 
 usage: PROJECT=stargazer app_keeper.py [PART ...]     (all of them if none is given)
 
@@ -7,7 +8,9 @@ usage: PROJECT=stargazer app_keeper.py [PART ...]     (all of them if none is gi
   way    a goto whose way is too low: the card names a place to choose first, and from there it goes
   half   a parking that ends half way, under the lowest height: what the page says, and that its advice works
   sinks  the page says when it will be stopped, and afterwards that it was
-  dead   the keeper is killed while the telescope goes somewhere: what the page says, the arrows, STOP, and the way back
+  marks  where the tube touches, with a finger: marked, seen by the other phone, reached with an arrow and stopped there, taken away
+  dead   the keeper is killed while the telescope goes somewhere: what the page says, only STOP is left, the way back, and the news of it on every
+         phone until one has read it
 Pictures go to docs/screenshots/app-keeper-*.jpg.
 """
 import asyncio
@@ -18,7 +21,7 @@ import time
 from app_browser import Phone as Page
 from app_walk import calm, search, state
 from indigo import Indigo
-from keeper import K, Phone, docker
+from keeper import K, Phone, docker, eyes
 from mount import M, far
 
 BAND = "(document.querySelector('#other').hidden ? '' : document.querySelector('#other p').innerText)"
@@ -168,6 +171,41 @@ async def sinks(i, b):
         await p.change(K, "LIMITS", {"LOWEST": 15.0})
 
 
+async def marks(i, b):
+    await up_there(i, b, dec=45.0)
+    listed = "[...document.querySelectorAll('.mark span')].map(e => e.innerText)"
+    async with Phone("second") as p:
+        await b.press("Altro")
+        await b.press("Sposta", "#page")
+        assert await b.js(listed) == [], await b.js(listed)
+        await b.press("Qui quasi tocca", "#page")
+        await b.until(f"{listed}.length === 1", 3)
+        print("marked:", (await b.js(listed))[0], "; the other phone sees", json.loads(p.get(K, "MARKS", "LIST")))
+        assert len(json.loads(p.get(K, "MARKS", "LIST"))) == 1
+        await b.press("+", ".touch")
+        await b.until("document.querySelector('#page').innerText.includes('3°')", 3)
+        print("  it stops so many degrees before it, for the other phone too:", p.get(K, "LIMITS", "BEFORE"))
+        # Away from it, then back with a finger that does not let go.
+        await tell(i, i.get(M, "MOUNT_LST_TIME", "TIME") - 1, 60.0)
+        await b.press("4", "#page .sets")
+        await finger(b, "south")
+        await i.until(lambda: i.get(M, "MOUNT_MOTION_DEC", "SOUTH"), 2, "the arrow")
+        await i.until(lambda: not i.get(M, "MOUNT_MOTION_DEC", "SOUTH"), 20, "the end before the mark")
+        await asyncio.sleep(1)
+        at = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
+        print(f"  the finger still on the arrow, it stands at {at:.1f} degrees, the mark is at 45:", await b.words())
+        assert at > 48
+        await finger(b, "south", False)
+        await b.picture("app-keeper-touch")
+        await b.press("Togli", ".touch")
+        await b.until(f"{listed}.length === 0", 3)
+        assert json.loads(p.get(K, "MARKS", "LIST")) == []
+        await i.change(K, "LIMITS", {"BEFORE": 2.0})
+
+
+FELL = "(document.querySelector('#fell').hidden ? '' : document.querySelector('#fell').innerText)"
+
+
 async def dead(i, b):
     await up_there(i, b)
     await far(i)
@@ -175,32 +213,37 @@ async def dead(i, b):
     start = time.monotonic()
     docker("kill", "keeper")
     try:
-        await b.until(f"{BAND}.includes('manca chi sorveglia')", 10)
-        print(f"the keeper is dead: said after {time.monotonic() - start:.1f} s")
-        async with Indigo("eyes") as e:
-            await e.quiet()
-            await e.until(lambda: not busy(e), 5, "the end of the goto")
-            print(f"  and the goto has ended after {time.monotonic() - start:.1f} s")
-            await search(b, FAMOUS[1], FAMOUS[0])
-            assert "Vai" not in await b.js(BUTTONS), await b.js(BUTTONS)
-            await b.picture("app-keeper-dead")
-            await b.press("Altro")
-            assert "Parcheggia" not in await b.js("[...document.querySelectorAll('#sheet button')].map(e => e.innerText)")
-            await b.press("Sposta", "#page")
-            await finger(b, "north")
-            await e.until(lambda: e.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the arrow")
-            await b.press("STOP", "nav")
-            await e.until(lambda: not e.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the STOP")
-            await b.until("!document.querySelector('#stop').classList.contains('sent')", 2)
-            print("  the arrows and STOP work, Vai and the parking are not there")
+        await b.until("document.querySelector('#words').innerText.includes('Chi sorveglia il telescopio non risponde')", 10)
+        print(f"the keeper is dead: said after {time.monotonic() - start:.1f} s:", await b.words())
+        e, _ = await eyes()
+        await e.until(lambda: not busy(e), 5, "the end of the goto")
+        print(f"  and the goto has ended after {time.monotonic() - start:.1f} s")
+        assert not await b.js(BUTTONS), await b.js(BUTTONS)
+        await b.picture("app-keeper-dead")
+        n = e.get("Brake", "STOPS", "COUNT")
+        await b.press("STOP", "nav")
+        await e.until(lambda: e.get("Brake", "STOPS", "COUNT") == n + 1, 2, "the STOP")
+        await b.until("!document.querySelector('#stop').classList.contains('sent')", 2)
+        await b.until(f"!{ALARM}.includes('STOP')", 3)
+        print("  no button is left on the card, STOP works")
+        await e.close()
     finally:
         docker("start", "keeper")
     start = time.monotonic()
-    await b.until(f"{BAND} === ''", 10)
-    print(f"  it is there again: the page knows after {time.monotonic() - start:.1f} s")
+    await b.until(f"{FELL} !== ''", 10)
+    print(f"  it is there again: the page knows after {time.monotonic() - start:.1f} s, and says:", (await b.js(FELL)).replace("\n", " / "))
+    await b.picture("app-keeper-fell")
+    async with Phone("second") as p:
+        assert len(json.loads(p.get(K, "ALERTS", "LIST"))) == 1, "the other phone does not know"
+        await b.go()
+        await b.until(f"{FELL} !== ''", 5)
+        await b.press("Ho letto", "#fell")
+        await p.until(lambda: json.loads(p.get(K, "ALERTS", "LIST")) == [], 3, "the other phone to hear that it was read")
+        await b.until(f"{FELL} === ''", 2)
+        print("  still there after the page was loaded again; read on one phone, it is gone on both")
 
 
-PARTS = {"two": two, "way": way, "half": half, "sinks": sinks, "dead": dead}
+PARTS = {"two": two, "way": way, "half": half, "sinks": sinks, "marks": marks, "dead": dead}
 
 
 async def main():

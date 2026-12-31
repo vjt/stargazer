@@ -162,7 +162,7 @@ function judge(target, now = mount()) {
   if (judged.what !== what) {
     const places = [...planets, ...catalogue].filter(o => o.famous), TARGET = target === PARK ? PARK : JSON.stringify([target.ra, target.dec]);
     judged = { what, places, TARGET, asked: Date.now(), answer: null };
-    if (indigo.guarded()) indigo.tell(order(KEEPER, 'ASK', { TARGET, PLACES: JSON.stringify(places.map(o => [o.ra, o.dec])) }));
+    indigo.tell(order(KEEPER, 'ASK', { TARGET, PLACES: JSON.stringify(places.map(o => [o.ra, o.dec])) }));
   }
   const { TARGET, places, asked } = judged;
   if (!judged.answer && m().value('MAY', 'TARGET', KEEPER) === TARGET && m().at('MAY', KEEPER) >= asked) judged.answer = { no: keeper('MAY', 'NO'), first: places[m().value('MAY', 'FIRST', KEEPER)] };
@@ -171,7 +171,7 @@ function judge(target, now = mount()) {
 const PARK = 'PARK';
 // The same for the card. While it moves, or nobody knows where it is, the keeper has no way to judge: then only the place itself.
 function against(target, now) {
-  if (indigo.guarded() && now.known && !now.moving) return judge(target, now);
+  if (now.known && !now.moving) return judge(target, now);
   const no = bars(target);
   return no && { no };
 }
@@ -365,11 +365,10 @@ function drawNow() {
   put($('alarm'), alarm, s => s);
 
   // Who commands, on every page: only one phone does.
-  const other = m().value('COMMAND', 'OTHER', KEEPER), alone = indigo.live && !indigo.guarded();
-  $('other').hidden = !(indigo.live && (other || alone));
-  put($('other').firstChild, other ? text.keeper.other : text.keeper.none, s => s);
+  const other = m().value('COMMAND', 'OTHER', KEEPER);
+  $('other').hidden = !(indigo.live && other);
+  put($('other').firstChild, text.keeper.other, s => s);
   put($('other').lastChild, text.keeper.take, s => s);
-  $('other').lastChild.hidden = !other;
 
   // The keeper, or INDIGO, was not there: on every phone, until somebody has read it on one of them.
   const fell = keeper('ALERTS', 'LIST')?.[0];
@@ -424,7 +423,7 @@ let movedLast = false;  // it was moving when we last heard of it
 function card(now) {
   const off = offCard(now);
   if (off) return off;
-  if (!indigo.live) return { title: text.looking, lines: [movedLast ? text.lookingMoving : text.lookingText] };
+  if (!indigo.live) return { title: text.looking, lines: [indigo.alone ? text.keeper.none : movedLast ? text.lookingMoving : text.lookingText] };
   movedLast = now.moving;
   if (question?.still && !question.still()) question = null;  // somebody else has done it
   // Before the mount: when it is connected INDIGO gives it the sidereal time of this place.
@@ -468,7 +467,7 @@ function card(now) {
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows() : text.offText : no ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
-      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known && indigo.guarded() ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
+      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
     };
   }
@@ -666,14 +665,14 @@ const pages = {
     },
   },
   menu: {
-    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), lowest(), indigo.guarded(), saved, clock === null ? null : Math.round(clock), asking, took, hand.last()],
+    what: () => [canOff, mount().connected, mount().parked, mount().mounts, site(), lowest(), saved, clock === null ? null : Math.round(clock), asking, took, hand.last()],
     build: () => {
       const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
       const lower = by => () => indigo.change('LIMITS', { LOWEST: Math.min(60, Math.max(0, lowest() + by)) }, KEEPER);
       return h('div', { className: 'rows' },
-        connected && known && (parked || indigo.guarded()) && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
+        connected && known && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
         connected && h('section', {}, h('div', {}, button(text.pole.title, () => open('pole')))),
         h('section', {}, h('div', {}, button(text.best.open, () => open('best')), button(text.gear.open, () => open('gear')))),

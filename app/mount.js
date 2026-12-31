@@ -8,7 +8,8 @@ export function mount(m, live = true) {
   const connected = live && list.some(([, i]) => i.value) && m.state('FILTER_MOUNT_LIST') === 'Ok' && Boolean(place.RA);
   // Some mounts say on which side of the pier they are, and none when nobody has told them where they look.
   const side = m.items('MOUNT_SIDE_OF_PIER'), known = connected && (!side.EAST || side.EAST.value || side.WEST.value);
-  const moving = connected && ['AGENT_START_PROCESS', 'MOUNT_EQUATORIAL_COORDINATES', 'MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => m.state(name) === 'Busy');
+  // By hand it moves while an axis has a direction. Not while INDIGO calls the axis Busy: sometimes it never says that this has ended (docs/findings.md).
+  const moving = connected && (['AGENT_START_PROCESS', 'MOUNT_EQUATORIAL_COORDINATES'].some(name => m.state(name) === 'Busy') || ['MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => Object.values(m.items(name)).some(i => i.value)));
   const parkedOrParking = connected && m.value('MOUNT_PARK', 'PARKED');
   return {
     connected, known, moving, byHand: moving && !parkedOrParking && m.state('AGENT_START_PROCESS') !== 'Busy', mounts: list.map(([name, i]) => ({ name, chosen: i.value })),

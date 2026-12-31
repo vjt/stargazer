@@ -92,7 +92,7 @@ export const text = {
   // the program on the telescope that looks where it goes
   keeper: {
     other: 'Comanda un altro telefono', take: 'Comanda tu',
-    none: 'Sul telescopio chi sorveglia non risponde: sta tutto fermo, e da qui c’è solo lo STOP.',
+    none: 'Chi sorveglia il telescopio non risponde: fra pochi secondi si ferma tutto, da solo. Finché non torna, da qui c’è solo lo STOP.',
     broken: 'I segni di dove tocca non si leggono più: niente si muove. In fondo a «Sposta» puoi ricominciare senza.',
     unsaved: 'Il telescopio non riesce a scrivere quello che scegli: quando si riaccende lo avrà dimenticato, segni compresi.',
     // the keeper or INDIGO was not there
@@ -254,7 +254,7 @@ export const text = {
       blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
       line: 'Finito perché è mancato il contatto col telescopio.', other: 'Finito perché ora comanda un altro telefono.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
-    parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto', none: 'Chi sorveglia non risponde',
+    parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
     touches: 'Da quella parte tocca', pole: 'Sul polo la montatura non dice dov’è l’AR: prima un po’ a nord o a sud',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso', wayOut: 'Le frecce accese lo portano via da lì.',
   },

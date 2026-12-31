@@ -45,7 +45,7 @@ export function moving(app) {
   const choice = () => 'SKY' in indigo.mirror.items(ARROWS), arrows = () => indigo.mirror.value(ARROWS, 'SKY') ? 'SKY' : 'MOTOR';
   const turned = () => choice() && arrows() === 'MOTOR' && indigo.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST');
   // Why the arrow is off, in words, or nothing. Of no arrow: why all of them are, at every speed.
-  const hand = way => indigo.guarded() ? indigo.mirror.value('HAND', way, KEEPER).split(',') : SPEEDS.map(() => 'none');
+  const hand = way => (indigo.mirror.value('HAND', way, KEEPER) || '').split(',');
   const say = why => why ? text.move[why] || text.refused[why]() : '';
   const no = (want, at = pace ?? speed()) => {
     if (want) return say(Object.values(want).map(way => hand(way)[SPEEDS.indexOf(at)]).find(Boolean));

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The keeper on the simulated mount: what can hurt the telescope, one case after the other, with times. Needs docker: it kills and
-freezes the keeper and starts INDIGO again.
+freezes the keeper and starts INDIGO again. Where it looks past the keeper it needs compose.straight.yaml.
 
 usage: PROJECT=stargazer keeper.py [CASE ...]
 """
@@ -20,6 +20,7 @@ from mount import Track, altitude
 from setup import SITE, setup
 
 K = "Keeper"
+STRAIGHT = os.environ.get("STRAIGHT", "ws://127.0.0.1:17625/")
 BOX = os.environ.get("PROJECT", "stargazer") + "-{}-1"
 
 
@@ -186,16 +187,26 @@ async def reach(seconds=15):
     while True:
         try:
             async with Indigo("again") as i:
-                await i.until(lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") and i.state(B, "BRAKE"), 5)
-                return time.monotonic() - began, i.state(K, "LIMITS") is not None
+                await i.until(lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") and i.state(K, "LIMITS"), 5)
+                return time.monotonic() - began
         except Exception:
             assert time.monotonic() - began < seconds
             await asyncio.sleep(0.1)
 
 
+async def shut():
+    """What the gate answers to a phone while nobody judges its orders."""
+    began = time.monotonic()
+    try:
+        async with Indigo("phone"):
+            raise AssertionError("a phone got through to INDIGO")
+    except aiohttp.WSServerHandshakeError as error:
+        return error.status, time.monotonic() - began
+
+
 async def eyes():
-    """Looks at the mount past the keeper: it is dead or hung, so the gate connects us to INDIGO."""
-    i = await Indigo("eyes").__aenter__()
+    """Looks at the mount past the gate and the keeper."""
+    i = await Indigo("eyes", STRAIGHT).__aenter__()
     await i.until(lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") and i.state(B, "STOPS"), 5)
     return i, Track(i)
 
@@ -206,26 +217,29 @@ async def gone(p, track, how, back):
     docker(how, "keeper")
     died = time.monotonic()
     i, seen = await eyes()
-    straight = time.monotonic() - died
     await i.until(lambda: not busy(i), 8, "the brake")
     stood = time.monotonic() - t
     await i.until(lambda: i.get(B, "STOP", "WHY") == "unwatched", 1, "why")
-    print(f"  {how} took {died - t:.2f} s; INDIGO without it after {straight:.2f} s; the goto ended {stood:.2f} s after the order to {how}: {i.get(B, 'STOP', 'WHY')}, dec {i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC'):.1f} of 10, follows {follows(i)}")
+    print(f"  {how} took {died - t:.2f} s; the goto ended {stood:.2f} s after the order to {how}: {i.get(B, 'STOP', 'WHY')}, dec {i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC'):.1f} of 10, follows {follows(i)}")
     assert stood < 4.5 and not follows(i)
-    # By hand, and STOP.
+    # A phone gets no line, and STOP all the same.
+    code, late = await shut()
+    sent, n = time.monotonic(), count(i)
+    status, _ = await post(f"{how}-{sent}")
+    print(f"  a phone gets {code} after {late:.2f} s; STOP is answered after {(time.monotonic() - sent) * 1000:.0f} ms")
+    assert code in (502, 504) and status == 200
+    await i.until(lambda: count(i) == n + 1, 1, "the STOP")
+    # By hand, past everything: the brake alone.
     await i.change(M, "MOUNT_SLEW_RATE", {"MAX": True})
+    await i.change(B, "KNOWS", {"STOPS": count(i)})
     await i.change(B, "BRAKE", {"SECONDS": 2, "STOPS": count(i)})
     began = await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": True})
-    await i.until(lambda: i.get(M, "MOUNT_MOTION_DEC", "NORTH"), 1, "the movement by hand")
-    await asyncio.sleep(0.7)
-    sent = time.monotonic()
-    status, _ = await post(f"{how}-{sent}")
-    took = time.monotonic() - sent
     await asyncio.sleep(1.5)
-    print(f"  by hand it moved for {still(seen, began):.2f} s; then STOP: answer after {took * 1000:.0f} ms, last movement seen {still(seen, sent) * 1000:.0f} ms after it")
-    assert status == 200 and took < 0.2 and not i.get(M, "MOUNT_MOTION_DEC", "NORTH")
+    print(f"  an arrow that comes to INDIGO all the same: moved for {still(seen, began):.2f} s")
+    assert not i.get(M, "MOUNT_MOTION_DEC", "NORTH") and still(seen, began) < 0.5
     # A goto that nobody watches.
     n = count(i)
+    await i.change(B, "KNOWS", {"STOPS": n})
     await i.change(M, "AGENT_MOUNT_EQUATORIAL_COORDINATES", {"RA": i.get(M, "MOUNT_LST_TIME", "TIME"), "DEC": 60})
     began = await i.change(M, "AGENT_START_PROCESS", {"SLEW": True})
     await i.until(lambda: count(i) > n, 2, "the brake")
@@ -234,8 +248,7 @@ async def gone(p, track, how, back):
     await i.close()
     docker(back, "keeper")
     began = time.monotonic()
-    while not (await reach())[1]:
-        await asyncio.sleep(0.1)
+    await reach()
     print(f"  the keeper is there again after {time.monotonic() - began:.2f} s")
 
 
@@ -337,10 +350,15 @@ async def two(p, track):
         sent = await b.change(B, "STOP", {"ID": "b1" + RUN})
         await b.until(lambda: not busy(b), 2, "the STOP")
         print(f"  the second one presses STOP: ended after {(time.monotonic() - sent) * 1000:.0f} ms")
-        await p.until(lambda: count(p) == count(b), 2, "the news of the STOP to reach the first")  # before that its hand is refused: `stopped`
+        # Its hand is refused (`stopped`) until the news of the STOP has reached the first and the keeper, some milliseconds one after the other.
+        await p.until(lambda: count(p) == count(b), 2, "the news of the STOP to reach the first")
+        await asyncio.sleep(0.2)
         await p.give("MOUNT_SLEW_RATE", {"MAX": True})
         hold = asyncio.create_task(p.hold("DEC", "NORTH", 5))
-        await b.until(lambda: b.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the hand of the first")
+        try:
+            await b.until(lambda: b.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the hand of the first")
+        except Timeout:
+            raise AssertionError(f"the hand of the first did not begin: {p.no()} {p.no('STOPPED')}") from None
         sent = await b.change(K, "COMMAND", {"TAKE": True})
         await b.until(lambda: not b.get(M, "MOUNT_MOTION_DEC", "NORTH"), 2, "the end of it")
         await asyncio.sleep(0.5)

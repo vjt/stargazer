@@ -51,12 +51,12 @@ export class Indigo {
   mirror = new Mirror();
   live = false;        // the mirror is whole and what it says is of now
   stopping = null;     // when a STOP was given that INDIGO has not confirmed yet, or null
+  alone = false;       // INDIGO may be there, but the keeper is not: nothing can be ordered but STOP
   refusal = null;      // why the keeper did not let the last order pass, or null
   complaints = [];     // what INDIGO said to people since the last order about something that does not go well: [device, words, when]
   #sockets = new Set();
   #more = new Set();   // devices that a page speaks to itself, without an agent
   #ws = null;
-  #sought = 0;         // when we last asked whether the keeper is there again
   #heard = 0;          // when INDIGO last said something
   #asked = 0;          // when we asked it something that it always answers, or 0: only then its silence means something
   #waiting = new Set();
@@ -96,6 +96,7 @@ export class Indigo {
       if (body.device === 'Server' && !this.live) {
         this.mirror = mirror;
         this.live = true;
+        this.alone = false;
         for (const old of this.#sockets) if (old !== ws) old.close();
       }
       this.#tell();
@@ -105,6 +106,7 @@ export class Indigo {
       if (ws !== this.#ws) return;
       this.live = false;
       this.#tell();
+      fetch('/keeper', { cache: 'no-store' }).then(({ status }) => { this.alone = status >= 500; this.#tell(); }, () => { this.alone = false; });
       setTimeout(() => ws === this.#ws && this.open(), 500);
     };
     this.#tell();
@@ -165,14 +167,10 @@ export class Indigo {
     this.complaints = [];
     this.refusal = null;
     if (!this.live) return;
-    // The brake itself hears it only of an order for the mount: it lets the mount move again after a STOP.
-    if (this.stops() !== undefined && (agent === MOUNT || this.guarded())) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
+    if (this.stops() !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
     this.#ws.send(order(agent, name, items));
   }
   stops() { return this.mirror.value('STOPS', 'COUNT', BRAKE); }
-
-  // The keeper looks where the mount goes. Without it the gate has connected us straight to INDIGO.
-  guarded() { return this.live && Boolean(this.mirror.state('LIMITS', KEEPER)); }
 
   // An order that must arrive also when nobody knows how things are: on every connection that is open.
   tell(...orders) {
@@ -203,10 +201,6 @@ export class Indigo {
 
   #watch() {
     const now = performance.now();
-    if (this.live && !this.guarded() && this.mirror.state('STOPS', BRAKE) && now - this.#sought > ANSWER) {
-      this.#sought = now;
-      fetch('/keeper', { cache: 'no-store' }).then(answer => answer.status === 204 && this.live && !this.guarded() && this.open(), () => {});
-    }
     // A STOP that is not confirmed within a second goes out again, on a new connection.
     if (this.stopping !== null && now - this.stopping > 1000 && this.#ws.readyState !== WebSocket.CONNECTING) {
       this.stopping = now;

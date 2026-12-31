@@ -1,0 +1,17 @@
+# A second door, straight to INDIGO, past the gate and the keeper: for scripts/brake.py and scripts/keeper.py, which try the brake
+# without a keeper. Never on a telescope.
+#
+#   docker compose -f compose.yaml -f compose.straight.yaml up -d
+services:
+  straight:
+    image: nginx:stable@sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
+    user: "101:101"
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=1m,mode=1777,noexec,nosuid,nodev"]
+    volumes: ["./docker/gate/straight.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["127.0.0.1:17625:8080"]
+    networks: [closed, door]
+    depends_on: [indigo]

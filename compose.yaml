@@ -39,7 +39,7 @@ services:
     image: stargazer-keeper
     pull_policy: never
     init: true
-    environment: { INDIGO_URL: "ws://indigo:7624/", HOST: "0.0.0.0", STATE_DIRECTORY: /home/indigo/keeper, PICTURES: /home/indigo/indigo_image_cache }
+    environment: { INDIGO_URL: "ws://indigo:7624/", HOST: "0.0.0.0", STATE_DIRECTORY: /home/indigo/keeper, RUNTIME_DIRECTORY: /home/indigo/keeper, PICTURES: /home/indigo/indigo_image_cache }
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 0.5

@@ -101,8 +101,22 @@ test('before an order goes how many STOPs the page knows of', () => {
   socket.sent.length = 0;
   indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, 'Imager Agent');
   assert.equal(socket.sent.length, 2, 'the keeper wants to know it of every order');
-  socket.says({ deleteProperty: { device: 'Keeper', name: 'LIMITS' } });
-  socket.sent.length = 0;
-  indigo.change('AGENT_IMAGER_BREAKPOINT', { PRE_DELAY: false }, 'Imager Agent');
-  assert.equal(socket.sent.length, 1, 'the brake would let the mount move again');
+});
+
+test('without the keeper no order goes, STOP does, and the page knows which of the two is missing', async () => {
+  const { indigo, socket } = page();
+  socket.close();
+  assert.equal(posts[0].path, '/keeper');
+  posts[0].good({ status: 502 });
+  await later();
+  assert.equal(indigo.alone, true);
+  indigo.change('AGENT_START_PROCESS', { SLEW: true });
+  indigo.stop();
+  assert.deepEqual(posts.slice(1).map(p => p.path), ['/stop']);
+  posts[1].good({ ok: true });
+  await later();
+  assert.equal(indigo.stopping, null);
+  indigo.open();
+  sockets.at(-1).opens().says(info);
+  assert.equal(indigo.alone, false);
 });
