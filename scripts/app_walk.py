@@ -35,8 +35,13 @@ FAR = ("Pleiadi", "Presepe", "Nebulosa di Orione", "Galassia di Andromeda", "Amm
 
 
 async def calm(i):
-    """Everything connected, the mount parked, the site of the tests."""
+    """Everything connected, no guiding and no pictures, the mount parked, the site of the tests."""
     await setup(i)
+    for agent in ("Guider Agent", "Imager Agent"):
+        if i.state(agent, "AGENT_START_PROCESS") == "Busy":
+            await i.change(agent, "AGENT_ABORT_PROCESS", {"ABORT": True})
+            await i.until(lambda: i.state(agent, "AGENT_START_PROCESS") != "Busy", 10, f"{agent} to end")
+    await i.until(lambda: not i.get(M, "ABORT_RELATED_PROCESS", "GUIDER"), 5, "the mount to know that nobody guides")  # docs/findings.md: else it spoils the next guiding
     if not i.get(M, "MOUNT_PARK", "PARKED") or i.state(M, "MOUNT_PARK") != "Ok":
         await i.change(M, "AGENT_START_PROCESS", {"PARK": True})
         await i.until(lambda: i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok", 40, "the park")

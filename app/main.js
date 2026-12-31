@@ -130,13 +130,14 @@ function askGps() {
 }
 
 // INDIGO drops an order that comes while another one runs, and pictures and guiding make no sense once the telescope moves:
-// all of it ends before.
+// all of it ends before. The mount's agent aborts a guider that has ended some milliseconds ago, and INDIGO keeps that abort for the next guiding, which
+// fails at once (docs/findings.md): so we wait until the guider has told it that it has ended.
 async function free() {
   if (mount().moving) indigo.abort();
   guide.end();
   app.evening.end();
   photos.end();
-  if (await indigo.until(() => !mount().moving && !guide.now().running && !photos.now().busy, 5)) return true;
+  if (await indigo.until(() => !mount().moving && !guide.now().running && !m().value('ABORT_RELATED_PROCESS', 'GUIDER') && !photos.now().busy, 5)) return true;
   note = text.failed.busy;
   draw();
 }

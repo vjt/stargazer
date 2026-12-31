@@ -156,7 +156,7 @@ async def learn(i, b):
     await b.press("Guida", ".verdict")
     start, step = loop.time(), None
     while not i.get(G, "AGENT_START_PROCESS", "GUIDING"):
-        assert loop.time() < start + 200, "the calibration does not end"
+        assert loop.time() < start + 200, ("the calibration does not end", await b.words(), i.get("Keeper", "REFUSED"), i.get(G, "AGENT_START_PROCESS"))
         said = (await b.js("document.querySelector('.verdict').innerText")).split("\n")
         if said[0] != step and said[0].startswith("Impar"):
             step = said[0]
