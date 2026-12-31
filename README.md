@@ -4,10 +4,10 @@ A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autog
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
-| | | | |
-|---|---|---|---|
-| ![The best of tonight](docs/screenshots/app-best-list.jpg) | ![The axis to the pole](docs/screenshots/app-92-live.jpg) | ![Guiding](docs/screenshots/app-34-guiding.jpg) | ![Pictures](docs/screenshots/app-darks-none.jpg) |
-| What is worth looking at tonight | The axis to the pole | Autoguiding | Pictures, with their flats and darks |
+| | | | | |
+|---|---|---|---|---|
+| ![An object is chosen, and the telescope goes there](docs/tour/choose.gif) | ![The best of tonight](docs/screenshots/app-best-list.jpg) | ![The axis to the pole](docs/screenshots/app-92-live.jpg) | ![Guiding](docs/screenshots/app-34-guiding.jpg) | ![Pictures](docs/screenshots/app-darks-none.jpg) |
+| Choose, "Vai", there | What is worth looking at tonight | The axis to the pole | Autoguiding | Pictures, with their flats and darks |
 
 **[An evening with it, page by page](docs/tour.md)**: everything it does, in the order in which it is needed. All simulated.
 

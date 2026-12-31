@@ -47,6 +47,8 @@ The first time, the phone needs a certificate to give its position to the page. 
 
 ## 4. Choose what to look at
 
+![The sky under a finger, a name, Go, and the telescope gets there](tour/choose.gif)
+
 One finger drags the sky, two make it larger; then "Cerca", a few letters, "Vai".
 
 | | | | |
@@ -131,4 +133,5 @@ By day the sky of the tests has a Sun in it. `LONGITUDE` and `TIMEZONE` put them
 ```sh
 export LONGITUDE=135 TIMEZONE=Asia/Tokyo
 scripts/app_walk.py; scripts/app_best.py; scripts/app_evening.py; scripts/app_darks.py; scripts/app_off.py; scripts/app_safe.py; scripts/app_pole.py
+scripts/app_film.py docs/tour/choose
 ```
