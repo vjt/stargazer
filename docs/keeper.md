@@ -32,7 +32,7 @@ A goto is judged before it leaves:
 **While it moves**, whoever ordered it, the keeper looks at every position and at where the mount can still get: one step more, until the keeper looks again, and what it runs until it stands. MEASURED on a true StarGO at 3.7 degrees a second: 4.1 degrees at most, and less when it is slower. Something wrong: STOP, never park.
 So by hand at full speed the telescope stands still some degrees before the limit.
 
-**By hand** the keeper says for each arrow and each speed whether it is on (`HAND`), before a finger is there. An arrow is off when it leads into the ground, to the Sun or to a mark before a mount that moves at that speed stands again: 2.1 s of it. The way out is always on.
+**By hand** the keeper says for each arrow and each speed whether it is on (`HAND`), before a finger is there. An arrow is off when it leads into the ground, to the Sun or to a mark before a mount that moves at that speed stands again: 2.1 s of it. One that is held is asked the same at each position, and ends where it would be off. The way out is always on.
 
 **What it follows** is stopped at the lowest height or before a mark, whichever comes first, and guiding and pictures end with it. The page shows the hour (`UNTIL`).
 

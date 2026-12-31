@@ -261,15 +261,21 @@ export class Keeper {
     const process = this.mirror.state('AGENT_START_PROCESS') === 'Busy';
     const no = this.#bars(now) || (now.parked || now.parking ? { why: 'parked' } : process ? { why: 'moves' } : this.#busy());
     if (no || !now.known) return no;
-    const limits = this.#limits(), axes = this.#axes();
-    if (!limits.site) return { why: 'site' };
-    if (limits.marks.length && !axes) return { why: 'side' };
+    if (!site(this.mirror)) return { why: 'site' };
+    if (this.#kept.marks.length && !this.#axes()) return { why: 'side' };
+    return this.#turns(now, ways, pace);
+  }
+
+  // Whether it can still stand in time when it turns that way at that speed: asked before the arrow begins, and at each position while it is held.
+  #turns(now, ways, pace) {
     const [west, north] = ways.map(way => WAYS[way]).reduce(([w, n], [x, y]) => [w + x, n + y], [0, 0]);
-    return this.#watch.by_hand({ at: now.at, axes }, [west, this.#turned() ? -north : north], this.#fast(pace) * (SILENCE + STANDS), limits);
+    return this.#watch.by_hand({ at: now.at, axes: this.#axes() }, [west, this.#turned() ? -north : north], this.#fast(pace) * (SILENCE + STANDS), this.#limits());
   }
 
   // A StarGO turns its motor always the same way for the same arrow, so with the tube in the east of the pier its north goes south.
   #turned() { return Boolean(this.mirror.value(ARROWS, 'MOTOR') && this.mirror.value('MOUNT_SIDE_OF_PIER', 'EAST')); }
+
+  #chosen() { return this.#pace || PACES.find(p => this.mirror.value('MOUNT_SLEW_RATE', p)) || 'MAX'; }
 
   // Of a mount that lets us choose them: the first two speeds are parts of one, the third of another one.
   #times(n) { return this.mirror.items(TUNED)[n < 2 ? 'CENTERING' : 'FIND']?.max / this.#kept.speeds[n]; }
@@ -323,7 +329,7 @@ export class Keeper {
     const forgot = this.#bars(now) ? [] : this.#forgot(), late = forgot.length && !now.moving ? { why: 'settling', up: this.#gives(forgot) } : null;
     if (name.startsWith('MOUNT_MOTION_')) {
       const other = name.endsWith('RA') ? 'MOUNT_MOTION_DEC' : 'MOUNT_MOTION_RA', turns = this.mirror.items(other);
-      const no = this.#by_hand([what, ...Object.keys(turns).filter(way => turns[way].value)], this.#pace || PACES.find(p => this.mirror.value('MOUNT_SLEW_RATE', p)) || 'MAX', now) || late;
+      const no = this.#by_hand([what, ...Object.keys(turns).filter(way => turns[way].value)], this.#chosen(), now) || late;
       return no || { up: [lease(MOVES), ...goes().up] };
     }
     if (name === 'MOUNT_TRACKING') {
@@ -468,7 +474,7 @@ export class Keeper {
   // `place`: a position has come, and not only the time.
   #look(place) {
     const now = mount(this.mirror), limits = this.#limits(), axes = this.#axes(), stops = this.stops, STOPS = stops ?? -1;
-    const goes = this.mirror.state('AGENT_START_PROCESS') === 'Busy', hand = now.byHand && ['MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => Object.values(this.mirror.items(name)).some(way => way.value));
+    const goes = this.mirror.state('AGENT_START_PROCESS') === 'Busy', ways = now.byHand ? ['MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].flatMap(name => Object.entries(this.mirror.items(name)).filter(([, { value }]) => value).map(([way]) => way)) : [], hand = ways.length > 0;
     this.#seen = now.connected ? limits.date : null;
     if (!now.connected) { this.#stars = null; this.#given.clear(); }
     if (this.#let && (this.#let.stops !== stops || !goes && this.#let.began)) this.#let = null;
@@ -476,7 +482,7 @@ export class Keeper {
     const syncs = goes && this.mirror.value('AGENT_START_PROCESS', 'SYNC'), works = now.moving || now.tracking && !now.parked;
     if (syncs || !now.at) this.#watch.forget();
     const target = goes && this.#let?.target, judged = now.at && !syncs && limits.site && !this.#broken && !(limits.marks.length && !axes) && (place || !now.moving);
-    const no = judged ? this.#watch.look({ at: now.at, axes, moving: now.moving, tracking: works && now.tracking, goal: target ? { at: target, axes: goal(target, sidereal(limits.site.lon, limits.date)) } : null }, limits) : null;
+    const no = judged ? this.#watch.look({ at: now.at, axes, moving: now.moving, tracking: works && now.tracking, goal: target ? { at: target, axes: goal(target, sidereal(limits.site.lon, limits.date)) } : null }, limits) || hand && this.#turns(now, ways, this.#chosen()) : null;
     if (no) {
       this.#let = this.#stars = null;
       const what = goes ? this.mirror.value('AGENT_START_PROCESS', 'PARK') ? 'park' : 'go' : now.moving ? 'hand' : 'follow';

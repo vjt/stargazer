@@ -319,6 +319,15 @@ test('by hand: the arrow that leads into the mark is off, the earlier the faster
   assert.equal(facts(telescope({ at: hour(9.6, 50), ...MARKED }).keeper, 'HAND').WEST, 'touches,touches,touches,touches', 'a mount that does not say how fast it is');
 });
 
+test('an arrow that is held ends where the same arrow would be off, whatever the first positions say of its speed', () => {
+  const { keeper, clock } = telescope({ at: hour(6 + 52.4 / 15, 50), ...MARKED, more: stargo(1, 88) }), a = phone(keeper, 'a');  // it stops at 58; at the highest speed it needs 5.3 degrees
+  const turns = ra => { clock.date = new Date(+clock.date + 1000); return keeper.heard(place(hour(6 + ra / 15, 50), 'Busy')); };
+  assert.equal(give(keeper, a, order(MOUNT, 'MOUNT_MOTION_RA', { WEST: true })).up.length, 3);
+  keeper.heard(say('defSwitch', MOUNT, 'MOUNT_MOTION_RA', { WEST: true, EAST: false }, 'Busy'));
+  assert.equal(stopped(turns(52.5)), undefined);
+  assert.equal(stopped(turns(52.8)).why, 'touches');
+});
+
 test('north of a StarGO goes south while the tube is in the east of the pier', () => {
   const limits = [{ ra: 20, dec: 24 }, { ra: 90, dec: 27 }], motor = way => say('defSwitch', MOUNT, 'MOUNT_X_STARGO_ARROWS', { MOTOR: way === 'MOTOR', SKY: way !== 'MOTOR' });
   // at 60 degrees west and 30 from the pole: nearer to the pole it touches
