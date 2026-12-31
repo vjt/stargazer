@@ -23,7 +23,7 @@ import { BRAKE, GUIDER, IMAGER, KEEPER, MOUNT, Mirror, order } from '../app/indi
 import { mount, site } from '../app/mount.js';
 import { refusal, sidereal, via, way } from '../app/guard.js';
 import { axes, crosses, goal } from '../app/reach.js';
-import { AHEAD, Watch } from './watch.js';
+import { AHEAD, MOVES, Watch } from './watch.js';
 
 // The orders that the app gives. null: whatever item.
 const LISTS = { FILTER_CCD_LIST: null, FILTER_RELATED_AGENT_LIST: null }, ABORT = { AGENT_ABORT_PROCESS: null };
@@ -53,10 +53,6 @@ const stills = (device, name, items) => name === 'AGENT_ABORT_PROCESS' || device
 
 // The devices that he has chosen, to be loaded again.
 const CHOICES = { [MOUNT]: ['FILTER_MOUNT_LIST', 'FILTER_RELATED_AGENT_LIST'], [GUIDER]: ['FILTER_CCD_LIST', 'FILTER_GUIDER_LIST', 'FILTER_RELATED_AGENT_LIST'], [IMAGER]: ['FILTER_CCD_LIST', 'FILTER_RELATED_AGENT_LIST'] };
-
-// The brake lets a movement go on for so many seconds after each position. The longest time between two of them was 2.0 s on a StarGO,
-// where a goto begins (docs/findings.md).
-export const MOVES = 3;
 
 const TOP = 'MOUNT_X_STARGO_TOP_SPEED', TUNED = 'MOUNT_X_STARGO_SPEEDS', ARROWS = 'MOUNT_X_STARGO_ARROWS';
 const PACES = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];

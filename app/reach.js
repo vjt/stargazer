@@ -30,24 +30,24 @@ function limit(marks, west, dec) {
 }
 
 // How many degrees it is past the place where it must stop, `before` degrees in front of the marks. Negative: so many are left.
-const past = ({ ra, dec }, marks, before) => ra ? Math.abs(ra) - limit(marks, ra > 0, dec) + before : -Infinity;
+export const past = ({ ra, dec }, marks, before) => ra ? Math.abs(ra) - limit(marks, ra > 0, dec) + before : -Infinity;
 
 // null when it may be there, or { why: 'touches', ra, limit }: where the axis would be, and where it must stop.
-// `from`, where it is: whoever is past the limit already may leave it, and go no deeper.
-export function touches(there, marks, before, from) {
+// `may`: whoever is past the limit already may leave it, and go no deeper than so many degrees.
+export function touches(there, marks, before, may = 0) {
   const deep = past(there, marks, before);
-  return deep > Math.max(0, from ? past(from, marks, before) : 0) ? { why: 'touches', ra: there.ra, limit: Math.sign(there.ra) * (Math.abs(there.ra) - deep) } : null;
+  return deep > Math.max(0, may) ? { why: 'touches', ra: there.ra, limit: Math.sign(there.ra) * (Math.abs(there.ra) - deep) } : null;
 }
 
 // The whole way of a goto. Both axes begin together and are equally fast, and the shorter one ends first (docs/findings.md). On the pole, where nobody
 // knows how far the right ascension is, the way is taken as one that begins at home.
 const STEP = 0.5;
-export function crosses(from, to, marks, before) {
+export function crosses(from, to, marks, before, may = past(from, marks, before)) {
   if (!marks.length) return null;
   const start = { ra: from.ra ?? 0, dec: from.dec }, long = Math.max(Math.abs(to.ra - start.ra), Math.abs(to.dec - start.dec));
   const part = (a, b, gone) => a + Math.sign(b - a) * Math.min(gone, Math.abs(b - a));
   for (let gone = STEP; gone < long + STEP; gone += STEP) {
-    const no = touches({ ra: part(start.ra, to.ra, gone), dec: part(start.dec, to.dec, gone) }, marks, before, start);
+    const no = touches({ ra: part(start.ra, to.ra, gone), dec: part(start.dec, to.dec, gone) }, marks, before, may);
     if (no) return no;
   }
   return null;

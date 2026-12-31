@@ -116,6 +116,7 @@ async def mark(p):
     n = len(marks(p))
     await p.give("MARK", {"HERE": True}, K)
     await p.until(lambda: len(marks(p)) > n, 2, "the mark")
+    await p.until(lambda: not follows(p), 2, "the end of the following: it stands on the mark")
     return marks(p)[-1]
 
 

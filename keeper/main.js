@@ -9,7 +9,8 @@ import { execFile } from 'node:child_process';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { BRAKE, GUIDER, IMAGER, MOUNT } from '../app/indigo.js';
 import { Book } from './book.js';
-import { Keeper, MOVES } from './keeper.js';
+import { Keeper } from './keeper.js';
+import { MOVES } from './watch.js';
 import { Kept } from './kept.js';
 
 const { WebSocket, WebSocketServer } = createRequire(import.meta.url)('ws');  // Debian's: an import would look for it beside this file

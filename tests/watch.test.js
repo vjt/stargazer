@@ -109,6 +109,25 @@ test('the last digit of a position is no movement', () => {
   assert.equal(turns(new Watch(), path), null);
 });
 
+test('a slow movement does not go through a mark, however often the positions come', () => {
+  const sky = 15.041 / 3600;
+  for (const step of [sky / 5, sky / 2, sky, 0.01]) for (const say of [ra => ra, ra => Math.floor(ra * 240) / 240]) {
+    const path = Array.from({ length: Math.ceil(1.5 / step) }, (_, n) => [say(86 + n * step), -40]), no = turns(new Watch(), path);
+    assert.ok(no?.why === 'touches' && Math.abs(no.ra - 86.7) < 0.03, `${step}: ${no?.ra}`);
+    // The sky does it too, while a goto hangs or a finger is on the other axis.
+    assert.equal(turns(new Watch(), path, { moving: true, tracking: true, goal: { at: { ra: 5.588, dec: 60 }, axes: { ra: 20, dec: -40 } } })?.ra, no.ra);
+  }
+});
+
+test('a goto out of the limit is not stopped for the sky, which it follows until the motors begin', () => {
+  const sky = 15.041 / 3600, how = { moving: true, tracking: true, goal: { at: { ra: 5.588, dec: 60 }, axes: { ra: 60, dec: -40 } } };
+  for (const from of [86.65, 86.69, 86.7, 86.71]) for (const every of [0.2, 0.5, 1, 1.5, 3]) {
+    const watch = new Watch(), rests = Array.from({ length: 3 / every }, (_, n) => [from + (n + 1) * every * sky, -40]);
+    turns(watch, [[from, -40]], {});
+    assert.equal(turns(watch, [...rests, ...line([from, -40], [60, -40], 30)], how), null, `${from}, a position every ${every} s`);
+  }
+});
+
 test('a goto that ends in front of a mark is not stopped for the step that it does not make', () => {
   const end = { ra: 86, dec: -40 }, path = line([20, -40], [86, -40], 30);
   assert.equal(turns(new Watch(), path).why, 'touches', 'by hand it might go on');

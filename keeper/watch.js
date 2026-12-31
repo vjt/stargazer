@@ -3,25 +3,31 @@
 // A place is { at, axes }: where it looks (J2000), and how far the axes are from home (app/reach.js), null when nobody knows. The limits are
 // { site, date, lowest, marks, before }. The rules are the ones of app/guard.js and app/reach.js; in here is only what a movement adds to them.
 import { fold, looks, refusal, sinks } from '../app/guard.js';
-import { crosses, lasts, touches, turning } from '../app/reach.js';
+import { crosses, lasts, past, touches, turning } from '../app/reach.js';
 
 const READOUT = 1 / 240;  // degrees: an LX200 mount tells its right ascension in whole seconds of time
 // How far the mount can still go when a position is good, in steps from one position to the next: one until we look again, and one until it
 // stands after a STOP. MEASURED at full speed by hand: a StarGO went on for 1.0 to 4.1 degrees after the last position before the finger
 // went up, with 3.3 degrees between two positions; the simulated mount stops with its next step.
 export const AHEAD = 2;
-const NOISE = (AHEAD + 1) * READOUT;  // of a place that is worked out from two positions
+// The brake lets a movement go on for so many seconds after each position. The longest time between two of them was 2.0 s on a StarGO,
+// where a goto begins (docs/findings.md).
+export const MOVES = 3;
+// Degrees that are no way into a mark: the last digit, and the sky, which a mount follows until the motors of a goto begin. In the place, and AHEAD times in the step.
+const REST = (AHEAD + 1) * (READOUT + MOVES * 15.041 / 3600);
 const apart = (a, b) => ((a - b + 36) % 24 - 12) * 15;  // two right ascensions, in degrees
 
 export class Watch {
   #last = null;   // the place before
   #depth;         // of a telescope that stands in a forbidden place: how deep. null: it stands in a good one. undefined: nobody has looked yet
+  #least = null;  // of the marks: where this movement began, or the least deep place since
 
   // One place, of now: { at, axes, moving, tracking, goal }. The reason why it must stop, as refusal() and touches() say it, or null.
   // Judged is also the place that it can reach before it stands: AHEAD steps further on, or the goal, a place too, when that is nearer.
   look({ at, axes, moving, tracking, goal }, limits) {
     const { site, date, lowest, marks, before } = limits, no = refusal(at, site, date, lowest), last = this.#last;
     this.#last = { at, axes };
+    if (!moving || !this.#least || !axes || past(axes, marks, before) < past(this.#least, marks, before)) this.#least = axes?.ra === null ? null : axes;
     if (!moving) {
       this.#depth = no && looks(at, site, date);
       if (!tracking) return null;
@@ -34,11 +40,12 @@ export class Watch {
     return refusal(at, site, date, lowest, from) || last && (refusal(ahead(last.at, at, goal?.at), site, date, lowest, from) || this.#hits(last.axes, axes, goal?.axes, marks, before));
   }
 
-  // The same for the marks. The way begins where it is, a little deeper: in front of a mark each last digit would be a step into it.
+  // The same for the marks. Whoever begins in front of one, or on it, may REST there. That counts from where he began and not from each position: a slow arrow
+  // would go through the mark so, a last digit at a time.
   #hits(last, axes, goal, marks, before) {
     if (!axes || !last || axes.ra === null || last.ra === null) return null;
     const next = (now, then, end) => { const step = AHEAD * (now - then), left = end === undefined ? Infinity : end - now; return now + (Math.abs(step) < Math.abs(left) ? step : left); };
-    return crosses({ ra: axes.ra + Math.sign(axes.ra) * NOISE, dec: axes.dec }, { ra: next(axes.ra, last.ra, goal?.ra), dec: next(axes.dec, last.dec, goal?.dec) }, marks, before);
+    return crosses(axes, { ra: next(axes.ra, last.ra, goal?.ra), dec: next(axes.dec, last.dec, goal?.dec) }, marks, before, past(this.#least, marks, before) + REST);
   }
 
   // Before the hand moves it: the way it turns, west and north, each -1, 0 or 1, and how many degrees it goes until it stands again.
@@ -55,7 +62,7 @@ export class Watch {
   }
 
   // It has been told that it looks somewhere else: that was no way.
-  forget() { this.#last = null; this.#depth = undefined; }
+  forget() { this.#last = this.#least = null; this.#depth = undefined; }
 }
 
 const rises = (at, site, date) => looks(at, site, new Date(+date + 60000)).altitude > looks(at, site, date).altitude;
