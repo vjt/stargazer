@@ -18,6 +18,7 @@ B = "Brake"
 RUN = f"-{time.time():.0f}"  # in the name of each STOP: one that the brake has heard before is the twin of an old one
 count = lambda i: i.get(B, "STOPS", "COUNT")
 why = lambda i: i.get(B, "STOP", "WHY")
+what = lambda i: i.get(B, "STOP", "WHAT").strip()
 busy = lambda i: i.state(M, "AGENT_START_PROCESS") == "Busy"
 follows = lambda i: i.get(M, "MOUNT_TRACKING", "ON")
 
@@ -39,38 +40,47 @@ async def high(i):
     return sorted(STARS.values(), key=lambda s: -altitude(*s, lst, lat))[:2]
 
 
-async def watch(i, seconds, follow=None, stops=None):
-    items = {"MOVES": seconds, "STOPS": count(i) if stops is None else stops}
-    if follow is not None:
-        items["FOLLOWS"] = follow
-    await i.change(B, "WATCH", items)
+async def watch(i, seconds, stops=None):
+    await i.change(B, "WATCH", {"SECONDS": seconds, "STOPS": count(i) if stops is None else stops})
 
 
 async def arrive(i, star):
+    """To a star, and after it: who watches says so again and again, and goes on with that until the case says something else."""
     await i.change(B, "KNOWS", {"STOPS": count(i)})
+    await watch(i, 5)
     await i.change(M, "MOUNT_TRACKING", {"ON": True})
-    await watch(i, 5, 0)
     await goto(i, *star)
     await i.until(lambda: busy(i), 3, "the goto")
     while busy(i):
         await watch(i, 5)
         await asyncio.sleep(0.3)
     assert i.state(M, "AGENT_START_PROCESS") == "Ok", i.state(M, "AGENT_START_PROCESS")
+    await i.until(lambda: follows(i), 2, "the tracking")
+    await watch(i, 60)
+
+
+async def rest(i, star):
+    """At a star, and still: nobody watches it, nobody has to."""
+    await arrive(i, star)
+    await i.change(M, "MOUNT_TRACKING", {"OFF": True})
+    await i.until(lambda: not follows(i), 2, "the tracking to end")
+    await watch(i, 0)
 
 
 async def unwatched(i, track, star, other):
     """A goto that nobody looks at."""
-    await watch(i, 0, 0)
+    await rest(i, star)
     n = count(i)
     began = await goto(i, *other)
-    await i.until(lambda: count(i) == n + 1, 3, "the brake")
+    await i.until(lambda: count(i) == n + 1 and why(i) == "unwatched", 3, "the brake")
     await asyncio.sleep(2)
-    print(f"  stopped {still(track, began):.2f} s after the order: {why(i)}, follows {follows(i)}")
-    assert why(i) == "unwatched" and not busy(i) and not follows(i)
+    print(f"  stopped {still(track, began):.2f} s after the order: {why(i)}, {what(i)}; follows {follows(i)}")
+    assert what(i) == "go" and not busy(i) and not follows(i)
 
 
 async def forsaken(i, track, star, other):
     """Whoever looked is gone in the middle of a goto: 3 s are left."""
+    await rest(i, star)
     await i.change(B, "KNOWS", {"STOPS": count(i)})
     await watch(i, 3)
     await goto(i, *other)
@@ -87,34 +97,55 @@ async def forsaken(i, track, star, other):
 async def park(i, track, star, other):
     """A park that nobody looks at, also past the agent's own process."""
     for name, items in (("AGENT_START_PROCESS", {"PARK": True}), ("MOUNT_PARK", {"PARKED": True})):
-        await arrive(i, star)
-        await watch(i, 0, 0)
+        await rest(i, star)
         n = count(i)
         began = await i.change(M, name, items)
-        await i.until(lambda: count(i) > n, 3, "the brake")
+        await i.until(lambda: count(i) > n and what(i) == "park", 3, "the brake")
         await asyncio.sleep(2)
         print(f"  {name}: stopped {still(track, began):.2f} s after the order, parked {i.get(M, 'MOUNT_PARK', 'PARKED')}")
         assert not i.get(M, "MOUNT_PARK", "PARKED")
 
 
-async def sinks(i, track, star, other):
-    """What follows a star is stopped when it is time, also with nobody there."""
+async def alone(i, track, star, other):
+    """What follows a star is stopped when nobody watches any more, and only then; with the guiding and the pictures."""
     await arrive(i, star)
     n = count(i)
+    for _ in range(3):  # a keeper that says it again keeps it going
+        await watch(i, 2)
+        await asyncio.sleep(1)
+    assert count(i) == n and follows(i)
+    await i.change("Imager Agent", "AGENT_IMAGER_BATCH", {"EXPOSURE": 20.0, "COUNT": 1})
+    await i.change("Imager Agent", "AGENT_START_PROCESS", {"EXPOSURE": True})
+    await i.until(lambda: i.state("Imager Agent", "AGENT_START_PROCESS") == "Busy", 3, "the picture")
     began = time.monotonic()
-    await watch(i, 0, 4)
-    await i.until(lambda: count(i) > n and why(i) == "sinks", 6, "the brake")
+    await watch(i, 2)
+    await i.until(lambda: count(i) > n and why(i) == "unwatched", 4, "the brake")
     took = time.monotonic() - began
-    await i.until(lambda: not follows(i), 2, "the tracking to end")
-    print(f"  stopped after {took:.2f} of 4 s")
-    assert 3.9 < took < 4.3
-    await watch(i, 0, 1)
+    await i.until(lambda: not follows(i) and i.state("Imager Agent", "AGENT_START_PROCESS") != "Busy", 3, "the end of both")
+    print(f"  stopped after {took:.2f} of 2 s: {what(i)}")
+    assert 1.9 < took < 2.3 and what(i) == "follow pictures"
+    # A picture of a mount that stands still is a dark: nobody has to watch it.
+    await i.change("Imager Agent", "AGENT_IMAGER_BATCH", {"EXPOSURE": 2.0, "COUNT": 1})
+    await i.change("Imager Agent", "AGENT_START_PROCESS", {"EXPOSURE": True})
+    await watch(i, 0.5)
     await asyncio.sleep(1.5)
-    assert count(i) == n + 1, "a mount that stands still is not stopped"
+    assert count(i) == n + 1 and i.state("Imager Agent", "AGENT_START_PROCESS") == "Busy", "a mount that stands still is not stopped"
+    await i.until(lambda: i.state("Imager Agent", "AGENT_START_PROCESS") == "Ok", 5, "the dark")
+
+
+async def stray(i, track, star, other):
+    """It begins to follow the stars by itself, as some do when they are switched on: nobody has asked, and it is no STOP."""
+    await rest(i, star)
+    n = count(i)
+    began = await i.change(M, "MOUNT_TRACKING", {"ON": True})
+    await i.until(lambda: follows(i), 2, "the tracking")
+    await i.until(lambda: not follows(i), 3, "the brake")
+    print(f"  it followed for {time.monotonic() - began:.2f} s, STOPs {count(i) - n}")
+    assert count(i) == n
 
 
 async def hand(i, track, star, other):
-    """By hand: held, let go, and an order that nobody holds."""
+    """By hand: held, let go, an order that nobody holds, one that nobody watches, and a keeper that goes away under the finger."""
     await arrive(i, star)
     await i.change(M, "MOUNT_SLEW_RATE", {"MAX": True})
     turns = lambda: i.get(M, "MOUNT_MOTION_DEC", "SOUTH")
@@ -128,6 +159,20 @@ async def hand(i, track, star, other):
     await asyncio.sleep(1.5)
     print(f"  held by nobody: moved for {still(track, began):.2f} s")
     assert not turns() and still(track, began) < 0.6
+    await rest(i, star)
+    n = count(i)
+    await i.change(M, "MOUNT_SLEW_RATE", {"MAX": True})
+    await i.change(B, "BRAKE", {"SECONDS": 2, "STOPS": count(i)})
+    began = await i.change(M, "MOUNT_MOTION_DEC", {"SOUTH": True})
+    await asyncio.sleep(1.5)
+    print(f"  held, and watched by nobody: moved for {still(track, began):.2f} s")
+    assert not turns() and still(track, began) < 0.6 and count(i) == n
+    await i.change(B, "BRAKE", {"SECONDS": 2, "STOPS": count(i)})
+    await watch(i, 1)
+    began = await i.change(M, "MOUNT_MOTION_DEC", {"SOUTH": True})
+    await asyncio.sleep(1.8)
+    print(f"  watched for 1 s, held longer: moved for {still(track, began):.2f} s: {why(i)}, {what(i)}")
+    assert not turns() and still(track, began) < 1.6 and count(i) == n + 1 and what(i) == "hand"
 
 
 async def twins(i, track, star, other):
@@ -138,8 +183,8 @@ async def twins(i, track, star, other):
     assert status == 200
     await i.until(lambda: count(i) == n and i.get(B, "STOP", "ID") == "a1" + RUN, 2, "the news of the STOP")
     await i.change(B, "KNOWS", {"STOPS": n})
-    await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await watch(i, 5)
+    await i.change(M, "MOUNT_TRACKING", {"ON": True})
     await goto(i, *other)
     await i.until(lambda: busy(i), 3, "the goto")
     assert await post("a1" + RUN) == (200, n)
@@ -208,7 +253,7 @@ async def races(i, track, star, other):
     assert not lost
 
 
-CASES = [unwatched, forsaken, park, sinks, hand, twins, races]
+CASES = [unwatched, forsaken, park, alone, stray, hand, twins, races]
 
 
 async def main():
@@ -219,7 +264,6 @@ async def main():
         await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
         track = Track(i)
         star, other = await high(i)
-        await arrive(i, star)
         for case in [c for c in CASES if not sys.argv[1:] or c.__name__ in sys.argv[1:]]:
             print(f"{case.__name__}: {case.__doc__}")
             await case(i, track, star, other)
