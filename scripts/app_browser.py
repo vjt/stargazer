@@ -14,10 +14,10 @@ NAME = "browser-" + NETWORK  # one for each stack: two tests on two of them do n
 
 
 class Phone(pages.Browser):
-    def __init__(self, network=NETWORK, dpr=2):
+    def __init__(self, network=NETWORK, dpr=2, name=NAME):
         # WebGL without a graphics chip
         pages.COMMAND[pages.COMMAND.index("--network") + 1] = network
-        pages.COMMAND[pages.COMMAND.index("--name") + 1] = NAME
+        pages.COMMAND[pages.COMMAND.index("--name") + 1] = name
         pages.COMMAND[-1] = pages.COMMAND[-1].replace(
             "--disable-gpu", "--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --host-resolver-rules='MAP stargazer.localhost gate'")
         self.workers, self.readers, self.wire, self.trace, self.film, self.traced = [], [], [], [], [], asyncio.Event()
@@ -26,6 +26,8 @@ class Phone(pages.Browser):
     async def __aenter__(self):
         await super().__aenter__()
         await self.call("Page.enable")
+        if "TIMEZONE" in os.environ:  # of the place in setup.py
+            await self.call("Emulation.setTimezoneOverride", timezoneId=os.environ["TIMEZONE"])
         await self.call("Log.enable")
         await self.call("Network.enable")
         await self.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
@@ -118,7 +120,7 @@ class Phone(pages.Browser):
             await self.press("Togli dal parcheggio", "#acts")
             await self.press("Sì, è al polo", "#acts")
         await self.press("Vai", "#acts")
-        await asyncio.sleep(0.2)
+        await self.until("![...document.querySelectorAll('#acts button')].some(b => b.innerText === 'Vai')", 10)  # it asks something, or it goes
         if await self.js("document.querySelector('#card h1')?.innerText === 'I dark per queste foto?'"):
             await self.press("Dopo, a casa", "#acts")
 

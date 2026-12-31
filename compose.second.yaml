@@ -7,5 +7,6 @@
 services:
   indigo:
     image: stargazer-second-indigo
+    environment: { TZ: "${TIMEZONE:-UTC}" }  # of the browser of the scripts (app_browser.py): INDIGO and the page must agree on the date of the evening
   gate:
     ports: !override ["127.0.0.1:17724:8080"]

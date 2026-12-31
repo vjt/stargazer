@@ -4,10 +4,11 @@ devices chosen, agents related to each other, site at 45 N 10 E.
 It can run again at any time. Our app will have to do the same.
 """
 import asyncio
+import os
 
 from indigo import Indigo
 
-SITE = {"LATITUDE": 45.0, "LONGITUDE": 10.0, "ELEVATION": 100.0}
+SITE = {"LATITUDE": 45.0, "LONGITUDE": float(os.environ.get("LONGITUDE", 10)), "ELEVATION": 100.0}  # elsewhere, with TIMEZONE for the browser: night by day
 CHOICES = [
     ("Mount Agent", "FILTER_MOUNT_LIST", "Mount Simulator"),
     ("Imager Agent", "FILTER_CCD_LIST", "CCD Imager Simulator"),  # before the guider: a camera belongs to one agent at a time

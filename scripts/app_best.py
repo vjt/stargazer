@@ -152,7 +152,7 @@ async def best(i, b):
     await b.until("[...document.querySelectorAll('.best img')].slice(0, 5).every(e => e.complete && e.naturalWidth)", 5)
     await red(b, "the best")
     await b.picture("app-best-list")
-    first = rows[1].split(" | ")[0]
+    first = next(r for r in rows if " | M " in r).split(" | ")[0]  # one with a name of its own, which has pictures: a planet has none
     await b.press(first, ".best")
     await b.until(f"document.querySelector('.object h1')?.innerText === {first!r}", 3)
     await b.until("[...document.querySelectorAll('.strip img')].some(e => e.complete && e.naturalWidth)", 5)

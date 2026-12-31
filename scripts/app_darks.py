@@ -21,7 +21,7 @@ import sys
 
 import aiohttp
 
-from app_browser import Phone
+from app_browser import NAME, Phone
 from app_evening import HTTP, I, MAIN, PLANETS, arrived, go_to, listing, number, says
 from app_walk import SMALL, STOP_ON_TOP, calm, not_red, state, up
 from indigo import Indigo
@@ -267,7 +267,7 @@ async def goto(i, b):
 async def two(i, b):
     """The same things as in tests/darks.test.js, against the true nginx, and with whole pages."""
     await empty(i)
-    async with Phone() as c:
+    async with Phone(name=NAME + "-2") as c:
         for phone in (b, c):
             await phone.go(0)
         lot = "{ camera: 'X', iso: 100, seconds: 300, celsius: %d, count: %d, night: '2026-12-29' }"

@@ -346,9 +346,9 @@ async def refuse(i, b):
     await calm(i)
     await b.go()
     await state(b, "Parcheggiato", 5)
-    sums = """(async () => { const { horizon, today } = await import('./guard.js'); const now = new Date(), site = { lat: 45, lon: 10 };
+    sums = """(async () => { const { horizon, today } = await import('./guard.js'); const now = new Date(), site = { lat: %s, lon: %s };
         const list = await (await fetch('sky/catalog.json')).json();
-        return list.slice(0, 60).map(([n, , ra, dec]) => [n[0], ra, dec, horizon(today({ ra, dec }, now), site, now).altitude]); })()"""
+        return list.slice(0, 60).map(([n, , ra, dec]) => [n[0], ra, dec, horizon(today({ ra, dec }, now), site, now).altitude]); })()""" % (SITE["LATITUDE"], SITE["LONGITUDE"])
     ours = await b.js(sums)
     theirs = await b.worker("(" + json.dumps(ours) + ").map(([n, ra, dec]) => stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', vector({ ra, dec })))[1] / D)")
     off = [abs(a[3] - t) for a, t in zip(ours, theirs) if a[3] > 5]
