@@ -230,7 +230,7 @@ export const text = {
 
   // where the tube or the camera touches
   touch: {
-    title: 'Dove tocca', how: 'Portalo con le frecce fin dove il tubo o la camera quasi toccano, e segna. Da lì in poi non ci va più da solo. Se cambi quello che c’è montato, togli i segni e rifalli.',
+    title: 'Dove tocca', how: 'Portalo con le frecce fin dove il tubo o la camera quasi toccano, e segna: oltre non va più, né con le frecce né coi «Vai». Vale per quello che c’è montato ora: se lo cambi, togli i segni e rifalli.',
     here: 'Qui quasi tocca', mark: ({ ra, dec }) => `AR ${number(ra, 1)}° · Dec ${number(dec, 1)}°`, remove: 'Togli', before: 'Si ferma prima del segno',
   },
   reachedMark: 'Non segue più il cielo: ancora un po’ e il tubo toccava.',
