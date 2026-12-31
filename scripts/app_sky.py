@@ -12,14 +12,14 @@ import asyncio
 import statistics
 import subprocess
 
-from app_browser import Phone
+from app_browser import NAME, Phone
 from indigo import Indigo
 from mount import M, STARS, goto
 from setup import setup
 
 
 def memory():
-    out = subprocess.run(["docker", "exec", "stargazer-browser", "sh", "-c",
+    out = subprocess.run(["docker", "exec", NAME, "sh", "-c",
                           "for p in /proc/[0-9]*; do tr '\\0' ' ' <$p/cmdline | grep -o 'type=[a-z-]*' | head -1; grep Pss: $p/smaps_rollup; done 2>/dev/null"], capture_output=True, text=True).stdout.split()
     sizes, kind = {}, "browser"
     for i, word in enumerate(out):

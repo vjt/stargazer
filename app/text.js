@@ -76,6 +76,7 @@ export const text = {
     low: ({ altitude, lowest }) => altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${degrees(altitude)}, il minimo è ${number(lowest)}°.`,
+    touches: ({ limit }) => `Non ci vado: il tubo toccherebbe. Da quella parte l’AR arriva fino a ${number(Math.abs(limit))}° da casa.`,
   },
 
   // what is worth looking at tonight
@@ -213,6 +214,7 @@ export const text = {
     tops: { 6: 'piano', 8: 'media', 9: '600×', 12: 'ultra' }, gotos: 'Questa vale anche per i «Vai».',
     speed: 'Velocità, da pianissimo a tutta', inStars: 'Velocità, in volte quella delle stelle', times: x => `${number(x, x < 10 ? 1 : 0)}×`, now: (n, all) => `Velocità ${n} di ${all}`,
     follow: 'Segue il cielo', yes: 'Sì', no: 'No', byHand: 'Lo muovi tu',
+    home: 'È a casa, sulle tacche?', axes: ({ ra, dec }) => `Da casa: AR ${ra === null ? '–' : number(ra, 1) + '°'} · Dec ${number(dec, 1)}°`, parkHere: 'Parcheggia qui',
     arrows: 'Nord e sud seguono', MOTOR: 'La montatura', SKY: 'Il cielo',
     deaf: 'Tocca qui: senza, il telefono non mi dà il pad.',
     last: 'Ultimo movimento',
@@ -222,14 +224,22 @@ export const text = {
       line: 'Finito perché è mancato il contatto col telescopio.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
     parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
-    sun: 'Troppo vicino al Sole', low: 'Troppo basso',
+    touches: 'Da quella parte tocca', pole: 'Sul polo la montatura non dice dov’è l’AR: prima un po’ a nord o a sud',
+    sun: 'Troppo vicino al Sole', low: 'Troppo basso', wayOut: 'Le frecce accese lo portano via da lì.',
   },
+
+  // where the tube or the camera touches
+  touch: {
+    title: 'Dove tocca', how: 'Portalo con le frecce fin dove il tubo o la camera quasi toccano, e segna: oltre non va più, né con le frecce né coi «Vai». Vale per quello che c’è montato ora: se lo cambi, togli i segni e rifalli.',
+    here: 'Qui quasi tocca', mark: ({ ra, dec }) => `AR ${number(ra, 1)}° · Dec ${number(dec, 1)}°`, remove: 'Togli', before: 'Si ferma prima del segno',
+  },
+  reachedMark: 'Non segue più il cielo: ancora un po’ e il tubo toccava.',
 
   // the axis of the mount to the pole
   pole: {
     open: 'Polo', title: 'L’asse al polo',
     before: 'Pesi in basso, il PoleMaster senza tappo verso il polo.',
-    turns: degrees => `La montatura gira da sola: ${number(degrees)}° da una parte, altrettanti dall’altra, e torna. Guarda i cavi, col dito vicino a STOP.`,
+    turns: degrees => `La montatura si sposta di 1° in declinazione, poi gira da sola: ${number(degrees)}° da una parte, altrettanti dall’altra, e torna. Guarda i cavi, col dito vicino a STOP.`,
     known: 'So già dov’è l’asse nella camera. Se nel frattempo l’hai smontata, ricomincia da capo.',
     start: 'Comincia', end: 'Basta', resume: 'Riprendi', again: 'Da capo',
     camera: () => 'Accendo il PoleMaster', look: n => `Foto ${n} di 4`, lookText: 'Cerco le stelle attorno al polo.',
@@ -334,6 +344,7 @@ export const text = {
     stopFailed: 'Si muove ancora dopo lo STOP: togli corrente.',
     low: (date, lowest) => date > new Date() ? `Alle ${hour(date)} scende sotto i ${number(lowest)}°. Non si ferma da solo: fermalo tu.`
       : `È sotto i ${number(lowest)}° e non si ferma da solo: fermalo tu.`,
+    touches: minutes => minutes > 0 ? `Fra ${Math.ceil(minutes)} min il tubo toccherebbe: lì smette di seguire il cielo.` : 'Più in là il tubo tocca: non segue più il cielo.',
     clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
   },
 
@@ -365,6 +376,7 @@ export const text = {
   // the other page
   park: 'Parcheggia', unpark: 'Togli dal parcheggio',
   parkSure: { title: 'Lo parcheggio?', text: 'Si muove da solo. Guarda i cavi.', yes: 'Sì, parcheggia', no: 'Resta qui' },
+  hereSure: { title: 'Tacche pari, pesi in basso, tubo al polo?', text: 'Da qui la montatura ricomincia a contare, e qui resta parcheggiata. Se non è vero, poi punta tutto storto.', yes: 'Sì, parcheggia qui', no: 'Non ancora' },
   unparkSure: { title: 'È al polo, coi pesi in basso?', text: 'Da lì ricomincia a contare. Se non è vero, poi punta tutto storto.', yes: 'Sì, è al polo', no: 'Lascialo lì' },
   mount: 'Montatura', site: 'Posizione', lowest: 'Altezza minima', clock: 'Orologio', lastStop: 'Ultimo STOP', light: 'Schermo', about: 'Da dove viene',
   siteIs: ({ lat, lon }) => `${number(Math.abs(lat), 2)}° ${lat < 0 ? 'S' : 'N'}, ${number(Math.abs(lon), 2)}° ${lon < 0 ? 'O' : 'E'}`,

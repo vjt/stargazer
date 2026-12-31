@@ -25,7 +25,7 @@ import time
 
 from PIL import Image
 
-from app_browser import NETWORK, SITE as ORIGIN, URL, Phone
+from app_browser import NAME, NETWORK, SITE as ORIGIN, URL, Phone
 from indigo import Indigo
 from mount import M, STARS, goto
 from setup import SITE, setup
@@ -272,7 +272,7 @@ async def state(b, word, seconds):
 
 def line(on):
     """Takes the browser's container off the network, as a phone that goes out of reach: nobody tells anybody."""
-    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, "stargazer-browser"], check=True)
+    subprocess.run(["docker", "network", "connect" if on else "disconnect", NETWORK, NAME], check=True)
 
 
 async def travel(i, b):
@@ -364,7 +364,7 @@ async def refuse(i, b):
         print(f"{name}:", said)
         assert why in said and await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
     await b.picture("app-15-refused")
-    low = [n for n, h in await up(b) if h < 45][0]
+    low = [n for n, h in await up(b) if h < 45 and n != "Giove"][0]  # which is one of the examples in the field, and always there
     await b.press("Altro")
     for _ in range(6):
         await b.press("+", "#page")
