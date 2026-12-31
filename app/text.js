@@ -56,7 +56,8 @@ export const text = {
   start: 'Che cosa guardiamo?', startText: 'Tocca il cielo, o cerca un nome.',
   go: 'Vai', asking: 'Chiedo…',
   towards: 'In viaggio verso', towardsPark: 'il parcheggio', left: 'mancano',
-  sinks: (date, lowest) => `Sotto i ${number(lowest)}° alle ${hour(date)}.`,
+  // when the keeper will stop it
+  until: { low: (date, lowest) => `Sotto i ${number(lowest)}° alle ${hour(date)}.`, touches: date => `Alle ${hour(date)} il tubo toccherebbe: lì si ferma.` },
   sunUp: 'C’è il Sole: tieni il tappo finché non è arrivato.',
   on: 'Puntato su', onText: 'Lo segue.', offText: 'Fermo: non lo segue più.',
   stoppedShort: left => `Fermo a ${degrees(left)} da`,
@@ -83,16 +84,28 @@ export const text = {
     mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
     other: () => 'Non è partito: comanda un altro telefono.', stopped: () => 'Non è partito: nel frattempo qualcuno ha premuto STOP.',
     unknown: () => 'Il telescopio non accetta questo ordine.',
+    parked: () => 'È parcheggiato: prima toglilo dal parcheggio.', busy: () => 'Prima ferma guida e foto.', pole: () => `${text.move.pole}.`,
+    side: () => 'La montatura non dice da che parte sta il tubo: con i segni di dove tocca, così non si muove.',
+    settling: () => 'Un momento: la montatura riprende le velocità che hai scelto. Riprova.', settings: () => text.keeper.broken,
   },
 
   // the program on the telescope that looks where it goes
   keeper: {
     other: 'Comanda un altro telefono', take: 'Comanda tu',
-    none: 'Sul telescopio manca chi sorveglia: da solo non va da nessuna parte. Le frecce e STOP ci sono.',
+    none: 'Sul telescopio chi sorveglia non risponde: sta tutto fermo, e da qui c’è solo lo STOP.',
+    broken: 'I segni di dove tocca non si leggono più: niente si muove. In fondo a «Sposta» puoi ricominciare senza.',
+    unsaved: 'Il telescopio non riesce a scrivere quello che scegli: quando si riaccende lo avrà dimenticato, segni compresi.',
+    // the keeper or INDIGO was not there
+    fell: ({ who, from, to, times, stopped, stands }) => [`${who === 'keeper' ? 'Chi sorveglia il telescopio' : 'INDIGO, che muove il telescopio,'} ${times > 1 ? `è caduto ${times} volte, dalle ${hour(new Date(from))} alle ${hour(new Date(to))}` : `è caduto alle ${hour(new Date(from))}, per ${span((to - from) / 1000)}`}.`,
+      stopped ? `Fermati: ${stopped.split(' ').map(w => ({ go: 'il movimento', park: 'il parcheggio', hand: 'la freccia', follow: 'l’inseguimento', guide: 'la guida', pictures: 'le foto' })[w]).join(', ')}.` : 'Niente si è fermato.',
+      who === 'indigo' && stopped && !stands && 'Non so se la montatura si è fermata: guardala.'].filter(Boolean).join(' '),
+    read: 'Ho letto',
     // why it stands still, though nobody has stopped it
     stopped: ({ why, what, lowest }) => why === 'unwatched' ? 'Si è fermato: per un momento nessuno lo sorvegliava.'
       : what === 'park' ? why === 'low' ? `Fermo a metà strada: verso il parcheggio scende sotto i ${number(lowest)}°. Abbassa l’altezza minima, in «Altro», e parcheggialo di nuovo. O portalo tu, con le frecce.`
+        : why === 'touches' ? 'Fermo a metà strada: verso il parcheggio il tubo toccherebbe. Portalo tu, con le frecce.'
         : 'Fermo a metà strada: verso il parcheggio passa troppo vicino al Sole. Portalo tu, con le frecce, girando largo.'
+      : why === 'touches' ? what === 'follow' ? 'Non segue più il cielo: ancora un po’ e il tubo toccava.' : 'Si è fermato: ancora un po’ e il tubo toccava.'
       : why === 'low' ? what === 'follow' ? `È sceso a ${number(lowest)}°, il minimo: non segue più.` : `Si è fermato: stava per scendere sotto i ${number(lowest)}°.`
       : 'Si è fermato: era troppo vicino al Sole.',
   },
@@ -241,7 +254,7 @@ export const text = {
       blur: 'Finito perché il telefono guardava altro.', pagehide: 'Finito perché la pagina si è chiusa.', hidden: 'Finito perché la pagina non si vedeva.',
       line: 'Finito perché è mancato il contatto col telescopio.', other: 'Finito perché ora comanda un altro telefono.', no: `Finito perché da lì non poteva muoversi: «${why}».`, mount: 'Finito dal telescopio, non da qui.',
     }[by]),
-    parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto',
+    parked: 'È parcheggiato: prima toglilo dal parcheggio', busy: 'Prima ferma guida e foto', none: 'Chi sorveglia non risponde',
     touches: 'Da quella parte tocca', pole: 'Sul polo la montatura non dice dov’è l’AR: prima un po’ a nord o a sud',
     sun: 'Troppo vicino al Sole', low: 'Troppo basso', wayOut: 'Le frecce accese lo portano via da lì.',
   },
@@ -250,8 +263,8 @@ export const text = {
   touch: {
     title: 'Dove tocca', how: 'Portalo con le frecce fin dove il tubo o la camera quasi toccano, e segna: oltre non va più, né con le frecce né coi «Vai». Vale per quello che c’è montato ora: se lo cambi, togli i segni e rifalli.',
     here: 'Qui quasi tocca', mark: ({ ra, dec }) => `AR ${number(ra, 1)}° · Dec ${number(dec, 1)}°`, remove: 'Togli', before: 'Si ferma prima del segno',
+    broken: 'I segni che c’erano non si leggono più. Finché non ricominci niente si muove: poi rifalli, prima di muoverlo.', forget: 'Ricomincia senza segni',
   },
-  reachedMark: 'Non segue più il cielo: ancora un po’ e il tubo toccava.',
 
   // the axis of the mount to the pole
   pole: {
@@ -348,7 +361,6 @@ export const text = {
     busy: 'Non è partito: il telescopio era ancora occupato.',
     park: 'Non si parcheggia: il telescopio non ha accettato l’ordine.',
     unpark: 'È ancora parcheggiato: il telescopio non ha accettato l’ordine.',
-    follows: 'È fuori dal parcheggio, ma segue ancora le stelle. Premi STOP.',
     site: 'Il telescopio non ha preso la posizione. Riprova.',
     gps: 'Il GPS non risponde. Riprova, o scrivi la posizione.',
     gpsDenied: 'Safari non dà il GPS a questa pagina. Scrivi la posizione.',
@@ -360,9 +372,8 @@ export const text = {
     stopSent: 'STOP senza risposta: lo ripeto.',
     stopWaiting: 'STOP parte appena torna il contatto.',
     stopFailed: 'Si muove ancora dopo lo STOP: togli corrente.',
-    low: (date, lowest, alone) => alone ? `Alle ${hour(date)} arriva a ${number(lowest)}°, e si ferma da solo.` : date > new Date() ? `Alle ${hour(date)} scende sotto i ${number(lowest)}°. Non si ferma da solo: fermalo tu.`
-      : `È sotto i ${number(lowest)}° e non si ferma da solo: fermalo tu.`,
-    touches: minutes => minutes > 0 ? `Fra ${Math.ceil(minutes)} min il tubo toccherebbe: lì smette di seguire il cielo.` : 'Più in là il tubo tocca: non segue più il cielo.',
+    low: (date, lowest) => `Alle ${hour(date)} arriva a ${number(lowest)}°, e si ferma da solo.`,
+    touches: date => `Alle ${hour(date)} il tubo toccherebbe: lì smette di seguire il cielo.`,
     clock: seconds => `L’orologio del telescopio è ${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}: punterà storto.`,
   },
 

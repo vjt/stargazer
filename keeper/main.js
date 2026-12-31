@@ -94,7 +94,8 @@ setInterval(() => {
   lives();
 }, GIVEN_UP / 4);
 
-const server = createServer((request, answer) => { answer.writeHead(request.url === '/keeper' ? 204 : 404); answer.end(); });
+// /keeper: are we there? /mount: what the mount does, for /usr/lib/stargazer/off and clock. nginx lets nobody else ask that.
+const server = createServer(({ url }, answer) => { answer.writeHead(url === '/keeper' ? 204 : url === '/mount' ? 200 : 404); answer.end(url === '/mount' ? keeper.stands : ''); });
 new WebSocketServer({ server }).on('connection', phone => {
   if (!awake()) return phone.terminate();
   const client = keeper.joined(), line = new WebSocket(INDIGO_URL, { perMessageDeflate: false });

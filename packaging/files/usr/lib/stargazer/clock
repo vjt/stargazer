@@ -1,14 +1,15 @@
 #!/bin/sh
 # One request from nginx, on the socket that is our stdin and stdout (stargazer-clock.socket): X-Time is the time of the phone, in
 # seconds since 1970. This machine has no battery for its clock: without a network it begins the evening with the time at which it was
-# switched off. When a time server has already set it, the phone does not.
+# switched off. When a time server has already set it, the phone does not. Nor with a mount that is connected: its sky would move under it.
 time='' cr=$(printf '\r')
 while read -r name value && [ "$name" != "$cr" ]; do
     case $name in [Xx]-[Tt]ime:) time=${value%"$cr"} ;; esac
 done
 answer='400 Bad Request'
 if printf %s "$time" | grep -qxE '[0-9]{10}(\.[0-9]{1,3})?'; then
-    if [ "$(timedatectl show -p NTPSynchronized --value)" = yes ]; then answer='409 Conflict'
+    mount=$(node -e 'fetch("http://127.0.0.1:7625/mount").then(a => a.text()).then(console.log)' 2>/dev/null)
+    if [ "$(timedatectl show -p NTPSynchronized --value)" = yes ] || [ "$mount" != none ]; then answer='409 Conflict'
     elif date -s "@$time" >/dev/null; then answer='204 No Content'
     else answer='500 Internal Server Error'; fi
 fi

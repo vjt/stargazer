@@ -1,9 +1,10 @@
 // The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
-// again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part.
-import { Indigo, KEEPER } from './indigo.js';
-import { onward, refusal, distance, horizon, sidereal, sinks, sun, today, via, way } from './guard.js';
+// again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part. What may not be is not decided here: the keeper
+// on the telescope judges every order, stops what goes too far, and says why (keeper/keeper.js).
+import { Indigo, KEEPER, order } from './indigo.js';
+import { refusal, distance, horizon, sidereal, sun, today } from './guard.js';
 import { mount as mountIn, site as siteIn, east } from './mount.js';
-import { axes as axesOf, crosses, goal as goalOf, lasts, turning } from './reach.js';
+import { crosses, goal as goalOf } from './reach.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
 import { calibration } from './calibration.js';
@@ -20,7 +21,7 @@ const $ = id => document.getElementById(id);
 // ---- STOP comes first: nothing that breaks further down can take it away
 
 let took = null;  // ms from the finger to the order gone out, and to the answer of INDIGO: the menu shows them
-const indigo = new Indigo(location.origin.replace(/^http/, 'ws') + '/', () => { queueMicrotask(readAxes); draw(); });  // later in the same task: the first news comes before the rest of this file is there
+const indigo = new Indigo(location.origin.replace(/^http/, 'ws') + '/', () => draw());
 $('stop').disabled = false;
 $('stop').addEventListener('touchstart', stop, { passive: true });  // not pointerdown: while another finger scrolls a page there is none (measured)
 $('stop').addEventListener('pointerdown', e => e.pointerType === 'mouse' && stop(e));
@@ -42,7 +43,7 @@ function stop(event) {
 
 // ---- what is remembered on this phone
 
-const saved = { lowest: 15, ...JSON.parse(localStorage.stargazer || '{}') };  // site, lowest, day, goal
+const saved = JSON.parse(localStorage.stargazer || '{}');  // site, day, goal
 indigo.name = localStorage.phone ||= indigo.name;  // also when it wakes up
 const save = changes => { Object.assign(saved, changes); localStorage.stargazer = JSON.stringify(saved); draw(); };
 
@@ -69,26 +70,22 @@ function nameOf(name) {
   return driver ? saved.models[driver] : name;
 }
 
-// How many degrees each axis is away from home (reach.js), or null. The side of the pier is taken together with the position, when that arrives, because
-// it is told right before: at any other moment the two may be of two readings, and near the pole that is a place 180 degrees away. The time is that of
-// now: while the mount follows a star its position stays the same and no news comes, but the axis turns.
-let read = null, readAt = null;
-function readAxes() {
-  const { RA: ra, DEC: dec } = m().items('MOUNT_EQUATORIAL_COORDINATES'), side = m().items('MOUNT_SIDE_OF_PIER'), at = m().at('MOUNT_EQUATORIAL_COORDINATES');
-  const known = ra && dec && (side.EAST?.value || side.WEST?.value);
-  if (known && at === readAt) return;
-  readAt = at;
-  read = known ? { ra: ra.value, dec: dec.value, east: side.EAST.value } : null;
-}
-const axes = () => read && site() ? axesOf(read, read.east, sidereal(site().lon, new Date())) : null;
+// What the keeper says, as it is, or null: some of it is JSON.
+const keeper = (name, item) => { const said = m().value(name, item, KEEPER); return said ? JSON.parse(said) : null; };
+// How many degrees each axis is away from home (reach.js), or null.
+const axes = () => keeper('AXES', 'AT');
+const limits = () => ({ marks: keeper('MARKS', 'LIST') || [], before: m().value('LIMITS', 'BEFORE', KEEPER), broken: m().value('SETTINGS', 'NO', KEEPER) === 'broken' });
+// When what it follows will be stopped, and why: { when, why }, or null.
+const until = () => { const when = m().value('UNTIL', 'WHEN', KEEPER); return when ? { when: new Date(when), why: m().value('UNTIL', 'WHY', KEEPER) } : null; };
+// Why the keeper has stopped it, in words, or nothing.
+const stopped = () => { const no = keeper('STOPPED', 'NO'); return no ? text.keeper.stopped(no) : ''; };
 
 function mount() { return mountIn(m(), indigo.live); }
 // The site is the one that INDIGO has: the mount works with that. This phone only fills it when it is empty.
 function site(name) { return indigo.live ? siteIn(m(), name) : null; }
 
-// The lowest height is one for all phones, on the telescope. This phone's own is for one without a keeper.
-const lowest = () => m().value('LIMITS', 'LOWEST', KEEPER) ?? saved.lowest;
-const setLowest = degrees => { save({ lowest: degrees }); indigo.change('LIMITS', { LOWEST: degrees }, KEEPER); };
+// The lowest height is one for all phones, on the telescope.
+const lowest = () => m().value('LIMITS', 'LOWEST', KEEPER) ?? 0;
 
 const height = (at, when = new Date()) => horizon(today(at, when), site(), when);
 const same = (a, b, within = 0.1) => Boolean(a && b) && distance(a, b) < within;
@@ -151,33 +148,46 @@ function may(sure, yes, act) {
   return !question;
 }
 
-// Hours that it can still follow the sky before the tube touches, or null when nothing is in the way.
-const untilTouch = now => now.known && now.tracking && !now.moving && axes() ? lasts(axes(), kit.marks(), kit.before()) : null;
-
-// Why the telescope cannot be there, or null: what it would look at, and what the tube would hit there or on the way.
-const bars = target => refusal(target, site(), new Date(), lowest()) || axes() && crosses(axes(), goalOf(target, sidereal(site().lon, new Date())), kit.marks(), kit.before());
-
 const refused = no => text.refused[no.why](no);
 
-// Why the telescope does not go there from where it is, or null: { no, first }. When only the way is wrong, `first` is a famous place from
-// which it is allowed. These sums are long: they are done again when something of them has changed.
+// Why the telescope cannot be there, or null: what it would look at, and what the tube would hit. Only for the lists, that nobody chooses in vain:
+// whether it goes there says the keeper.
+const bars = target => refusal(target, site(), new Date(), lowest()) || axes() && crosses(axes(), goalOf(target, sidereal(site().lon, new Date())), limits().marks, limits().before);
+
+// What the keeper says of a goto, or of the park, from where it is now: { no, first }, or null while it has not answered. When only the way is wrong,
+// `first` is a famous place from which it is allowed. It is asked again when something of it has changed.
 let judged = {};
-function against(target, now = mount()) {
-  const no = bars(target);
-  if (no || !now.at || now.moving) return no && { no };
-  const what = [target.ra, target.dec, now.at.ra.toFixed(2), now.at.dec.toFixed(1), now.side, lowest(), Math.floor(Date.now() / 60000)].join();
+function judge(target, now = mount()) {
+  const what = [target.ra, target.dec, now.at?.ra.toFixed(2), now.at?.dec.toFixed(1), now.side, now.moving, now.parked, lowest(), JSON.stringify(limits()), indigo.live, Math.floor(Date.now() / 60000)].join();
   if (judged.what !== what) {
-    const from = [now.at, target, now.side], here = [site(), new Date(), lowest()], no = way(...from, ...here);
-    judged = { what, no, first: no && via(...from, [...planets, ...catalogue].filter(o => o.famous), ...here) };
+    const places = [...planets, ...catalogue].filter(o => o.famous), TARGET = target === PARK ? PARK : JSON.stringify([target.ra, target.dec]);
+    judged = { what, places, TARGET, asked: Date.now(), answer: null };
+    if (indigo.guarded()) indigo.tell(order(KEEPER, 'ASK', { TARGET, PLACES: JSON.stringify(places.map(o => [o.ra, o.dec])) }));
   }
-  return judged.no && judged;
+  const { TARGET, places, asked } = judged;
+  if (!judged.answer && m().value('MAY', 'TARGET', KEEPER) === TARGET && m().at('MAY', KEEPER) >= asked) judged.answer = { no: keeper('MAY', 'NO'), first: places[m().value('MAY', 'FIRST', KEEPER)] };
+  return judged.answer;
+}
+const PARK = 'PARK';
+// The same for the card. While it moves, or nobody knows where it is, the keeper has no way to judge: then only the place itself.
+function against(target, now) {
+  if (indigo.guarded() && now.known && !now.moving) return judge(target, now);
+  const no = bars(target);
+  return no && { no };
 }
 const barWords = ({ no, first }) => [refused(no), no.way && (first ? text.refused.via(title(first)) : text.refused.noVia)].filter(Boolean).join(' ');
+// Before anything ends for it, the pictures too: true when the keeper would let it go. Otherwise it says why not.
+async function lets(target) {
+  await indigo.until(() => judge(target), 2);
+  const answer = judge(target);
+  if (answer && !answer.no) return true;
+  note = answer ? barWords(answer) : text.failed.go;
+  draw();
+}
 
 async function go(target, sure) {
-  const no = against(target);
-  if (no) { note = barWords(no); return draw(); }
   if (mount().parked) return unpark();
+  if (!mount().moving && !await lets(target)) return;
   if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
   if (!sure && app.evening.asks()) {
     question = { darks: () => go(target, true) };
@@ -233,14 +243,11 @@ const home = () => {
   return ask(text.asking, () => indigo.change('MOUNT_HOME_SET', { CURRENT: true }),
     () => m().at('MOUNT_HOME_SET') !== before && m().state('MOUNT_HOME_SET') === 'Ok' && mount().known, 5, text.lost.failed);
 };
-// A mount may begin to follow the stars by itself, when it is switched on or as soon as it is out of the park: nobody has asked for that.
-const still = () => ask(text.asking, () => indigo.change('MOUNT_TRACKING', { OFF: true }), () => !mount().tracking, 5, text.failed.follows);
 const out = () => ask(text.asking, () => indigo.change('MOUNT_PARK', { UNPARKED: true }), () => m().value('MOUNT_PARK', 'UNPARKED') && m().state('MOUNT_PARK') === 'Ok', 10, text.failed.unpark);
 // A StarGO that has just been switched on says that it is parked, and does not know where it looks. Its home takes it out of the park; before a star,
-// and before he moves it by hand, the app does.
-const lostHome = async () => { if (await home()) await still(); };
+// and before he moves it by hand, the app does. That it then follows the stars nobody has asked for: the brake ends it.
 const answer = async what => {
-  if (mount().parked && !(await out() && await still())) return;
+  if (mount().parked && !await out()) return;
   lost = what;
   draw();
 };
@@ -256,8 +263,7 @@ async function park(sure) {
   chosen = null;
   sky?.({ find: null, follow: true });
   stopFailed = false;
-  const no = axes() && crosses(axes(), { ra: 0, dec: 0 }, kit.marks(), kit.before());
-  if (no) { note = refused(no); return draw(); }
+  if (!mount().moving && !await lets(PARK)) return;
   if (await free()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parking || mount().parked, 3, text.failed.park);
 }
 
@@ -270,7 +276,7 @@ async function unpark(sure) {
     return draw();
   }
   question = null;
-  if (!await out() || !await still()) return;
+  if (!await out()) return;
   if (m().state('MOUNT_HOME_SET')) await home();
 }
 
@@ -284,7 +290,7 @@ async function parkHere(sure) {
     return draw();
   }
   question = null;
-  if (may() && await free() && await home() && await still()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parked, 10, text.failed.park);
+  if (may() && await free() && await home()) ask(text.asking, () => indigo.change('AGENT_START_PROCESS', { PARK: true }), () => mount().parked, 10, text.failed.park);
 }
 
 // Everything stands still, then the machine on the telescope switches itself off. Pictures and guiding that do not end in time do not keep
@@ -293,15 +299,11 @@ const OFF = 20;  // seconds from its answer until the disks are closed: docs/app
 async function switchOff() {
   question = null;
   stopFailed = false;
-  if (indigo.live) {
-    if (!await ask(text.asking, () => indigo.stop(), () => !mount().moving && !mount().tracking, 5, text.off.moves)) return;
-    await indigo.until(() => !guide.now().running && !photos.now().busy, 5);
-  }
-  asking = text.asking;  // the answer comes when the last picture is written
+  asking = text.asking;  // the telescope gives STOP first, and answers when the mount stands still and the last picture is written
   draw();
   const answer = await fetch('/off', { method: 'POST' }).catch(() => null);
   asking = '';
-  if (answer?.status === 204) offAt = Date.now(); else note = text.off.failed;
+  if (answer?.status === 204) offAt = Date.now(); else note = answer?.status === 409 ? text.off.moves : text.off.failed;
   draw();
 }
 
@@ -321,8 +323,7 @@ function offCard(now) {
 // ---- guiding and pictures, each with a page of its own. This is all that they know of the rest
 
 const app = {
-  indigo, mount, site, saved, save, ask, draw, here, padWords, nameOf, axes,
-  limits: () => kit,
+  indigo, mount, site, saved, save, ask, draw, here, padWords, nameOf, axes, limits, refused, stopped,
   parkHere: () => m().state('MOUNT_HOME_SET') && (() => parkHere()),
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
@@ -336,11 +337,7 @@ const app = {
   tabs: here => h('div', { className: 'tabs' }, ...WORK.map(id => button(text[id].open, () => page === id || open(id), id === here ? 'chosen' : ''))),
 };
 const WORK = ['move', 'guide', 'pictures'];
-const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app, (turn, ahead) => {
-  const now = mount(), touch = turn && axes() && turning(axes(), turn, kit.marks(), kit.before(), ahead), away = now.at && (turn ? onward(now.at, turn, site(), new Date(), lowest()) : refusal(now.at, site(), new Date(), lowest()));
-  return !now.connected ? text.noMount : now.parked || now.parking ? text.move.parked : guide.now().running || photos.now().busy ? text.move.busy
-    : m().state('AGENT_START_PROCESS') === 'Busy' ? text.moving : away && !indigo.guarded() ? text.move[away.why] || text.where : touch ? text.move[touch.why] : '';
-});
+const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app);
 app.evening = calibration(app, photos);
 const axle = polar(app, hand);
 const kit = setups(app, gear), night = best(app, kit);
@@ -368,11 +365,16 @@ function drawNow() {
   put($('alarm'), alarm, s => s);
 
   // Who commands, on every page: only one phone does.
-  const other = m().value('COMMAND', 'OTHER', KEEPER), alone = indigo.live && now.connected && !indigo.guarded();
+  const other = m().value('COMMAND', 'OTHER', KEEPER), alone = indigo.live && !indigo.guarded();
   $('other').hidden = !(indigo.live && (other || alone));
   put($('other').firstChild, other ? text.keeper.other : text.keeper.none, s => s);
   put($('other').lastChild, text.keeper.take, s => s);
   $('other').lastChild.hidden = !other;
+
+  // The keeper, or INDIGO, was not there: on every phone, until somebody has read it on one of them.
+  const fell = keeper('ALERTS', 'LIST')?.[0];
+  $('fell').hidden = !fell;
+  put($('fell'), fell, () => fell && [h('p', {}, text.keeper.fell(fell)), h('button', { onclick: () => indigo.change('READ', { ID: fell.id }, KEEPER) }, text.keeper.read)]);
 
   const { over, title, left, lines = [], acts = [] } = card(now);
   put($('words'), [over, title, left, lines, note], () => [over && h('p', {}, over), h('h1', {}, title), left && h('div', {}, h('b', { className: 'big' }, left), ' ' + text.left),
@@ -385,13 +387,6 @@ function drawNow() {
 
   $('center').hidden = skyState || following || !now.at;
   if (sky) tellSky(now);
-  // The sky has led it to where the tube would hit something: it follows no longer, and nothing goes on that needs the stars to stand still.
-  if ((untilTouch(now) ?? 1) <= 0 && m().state('MOUNT_TRACKING') !== 'Busy') {
-    guide.end();
-    photos.end();
-    indigo.change('MOUNT_TRACKING', { OFF: true });
-    note = text.reachedMark;
-  }
   photos.watch();
   app.evening.watch();
   kit.watch();
@@ -411,12 +406,10 @@ function alarmWords(now) {
   if (indigo.stopping !== null && !indigo.live) return text.alarm.stopWaiting;
   if (indigo.stopping !== null && performance.now() - indigo.stopping > 500) return text.alarm.stopSent;
   if (stopFailed && (now.moving || now.tracking)) return text.alarm.stopFailed;
-  const low = now.known && now.tracking && !now.moving && site() && sinks(now.at, site(), new Date(), lowest());
-  if (low && low - Date.now() < WARNING * 60000) return text.alarm.low(low, lowest(), indigo.guarded());
-  const left = untilTouch(now);
-  if (left !== null && left * 60 < WARNING) return text.alarm.touches(left * 60);
-  const halted = m().value('STOPPED', 'NO', KEEPER);
-  if (halted && !now.moving) return text.keeper.stopped(JSON.parse(halted));
+  const settings = m().value('SETTINGS', 'NO', KEEPER), end = until();
+  if (settings) return text.keeper[settings];
+  if (end && end.when - Date.now() < WARNING * 60000) return text.alarm[end.why](end.when, lowest());
+  if (stopped() && !now.moving) return stopped();
   if (indigo.refusal && indigo.refusal.why !== 'other') return refused(indigo.refusal);  // of an order that nobody waits for. Who commands is said below
   if (photos.now().failed) return text.pictures.alarm;
   if (guide.now().gone) return text.guide.gone;
@@ -456,7 +449,7 @@ function card(now) {
   if (!now.connected) lost = '';
   if (!now.known && (!lost || now.parked) && !now.moving) {
     return { title: text.lost.ask, lines: [text.lost.askText], acts: [
-      ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, lostHome, true]] : []),
+      ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, home, true]] : []),
       [text.lost.star, () => answer('star')], [text.lost.skip, () => answer('skip')]] };
   }
   if (question?.align && !now.moving && !now.parked) {
@@ -471,15 +464,15 @@ function card(now) {
   const short = now.known && !now.moving && !now.parked && same(saved.goal, now.goal) && !same(now.at, now.goal, 0.3)
     && text.stoppedShort(distance(now.at, now.goal));
   if (chosen) {
-    const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now);
+    const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now), no = bar?.no && bar.no.why !== 'parked';
     return {
       over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
-      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows(now) : text.offText : bar ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
-      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : bar ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known && indigo.guarded() ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
+      lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows() : text.offText : no ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
+      acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known && indigo.guarded() ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
     };
   }
-  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows(now) : text.offText, photos.ended(), photos.ended() && app.evening.says()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
+  if (!now.parked && same(saved.goal, now.at, 0.3)) return { over: text.on, title: title(saved.goal), lines: [heightWords(now.at), now.tracking ? follows() : text.offText, photos.ended(), photos.ended() && app.evening.says()], acts: now.tracking ? [...work, ...alignment(saved.goal, now)] : [] };
   if (!now.known) {
     return lost === 'star' ? { title: text.lost.findStar, lines: [text.lost.findStarText], acts: work }
       : { title: text.lost.skipped, lines: [text.lost.skippedText], acts: [...work, [text.lost.tell, () => { lost = ''; draw(); }]] };
@@ -496,9 +489,9 @@ const alignment = (star, now) => now.moving || now.parked || busyWords() ? [] : 
 const daylight = () => horizon(sun(new Date()), site(), new Date()).altitude > 0;
 
 // "Lo segue. Sotto i 15° alle 23:40."
-function follows(now) {
-  const low = sinks(now.at, site(), new Date(), lowest());
-  return [text.onText, low && text.sinks(low, lowest())].filter(Boolean).join(' ');
+function follows() {
+  const end = until();
+  return [text.onText, end && text.until[end.why](end.when, lowest())].filter(Boolean).join(' ');
 }
 
 function heightWords(at) {
@@ -571,7 +564,7 @@ function open(name) {
 function drawPage() {
   $('page').hidden = !page;
   const home = page ? $('page') : $('low');  // an alarm is seen on every page
-  if ($('alarm').parentNode !== home) page ? home.append($('alarm'), $('other')) : home.prepend($('alarm'), $('other'));
+  if ($('alarm').parentNode !== home) page ? home.append($('alarm'), $('fell'), $('other')) : home.prepend($('alarm'), $('fell'), $('other'));
   put($('search'), page === 'search' ? text.close : text.search, s => s);
   put($('menu'), page && page !== 'search' ? text.close : text.menu, s => s);
   if (!page) return;
@@ -678,7 +671,7 @@ const pages = {
       const { connected, known, parked, mounts } = mount(), here = site();
       const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.length && h('div', {}, ...acts));
       const choice = (label, onclick, on) => button(label, onclick, on ? 'chosen' : '');
-      const lower = by => () => setLowest(Math.min(60, Math.max(0, lowest() + by)));
+      const lower = by => () => indigo.change('LIMITS', { LOWEST: Math.min(60, Math.max(0, lowest() + by)) }, KEEPER);
       return h('div', { className: 'rows' },
         connected && known && (parked || indigo.guarded()) && h('section', {}, parked ? button(text.unpark, () => unpark(), 'main') : button(text.park, () => park(), 'main')),
         connected && h('section', {}, h('div', {}, ...work.map(([label, act]) => button(label, act)))),
@@ -716,9 +709,8 @@ async function readClock(again) {
     if (after - before < 2000 && theirs) clock = (theirs + 500 - (before + after) / 2) / 1000;
   } catch { clock = null; }
   draw();
-  // A machine without a battery and without a network begins with an old time. With a mount that is connected it is too late: its sky
-  // would move under it.
-  if (!again && Math.abs(clock) > 2 && await indigo.until(() => true, 10) && !mount().connected) {
+  // A machine without a battery and without a network begins with an old time. It takes ours when no time server has set it and no mount is connected.
+  if (!again && Math.abs(clock) > 2 && await indigo.until(() => true, 10)) {
     const answer = await fetch('/clock', { method: 'POST', headers: { 'X-Time': (Date.now() / 1000).toFixed(3) } }).catch(() => null);
     if (answer?.status === 204) readClock(true);
   }

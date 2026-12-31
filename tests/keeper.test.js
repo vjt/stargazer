@@ -387,6 +387,24 @@ test('the mount has its settings back before it moves', () => {
   assert.equal(give(keeper, b, ...go(ALSO)).up.length, 5);
 });
 
+test('the machine asks what the mount does, before it sets its clock or goes off', () => {
+  assert.equal(new Keeper({}, () => true).stands, 'unknown');
+  const { keeper } = telescope();
+  assert.equal(keeper.stands, 'stands');
+  keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Busy'));
+  assert.equal(keeper.stands, 'moves');
+  keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Ok'));
+  keeper.heard(say('setSwitch', MOUNT, 'MOUNT_TRACKING', { ON: true, OFF: false }));
+  assert.equal(keeper.stands, 'moves');
+});
+
+test('a speed that is chosen while the mount moves is given to it when it stands still', () => {
+  const { keeper } = telescope({ more: stargo(1, 88) }), a = phone(keeper, 'a'), top = [order(MOUNT, 'MOUNT_X_STARGO_TOP_SPEED', { TOP: 6 })];
+  keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Busy'));
+  assert.deepEqual(give(keeper, a, ...top).up, [], 'the mount refuses it now');
+  assert.deepEqual(names(keeper.heard(place({ ra: 5.6, dec: 20.2 }, 'Ok')).up), ['Mount Agent.MOUNT_X_STARGO_TOP_SPEED.TOP']);
+});
+
 test('the first two of the four speeds are one of the mount', () => {
   const { keeper } = telescope({ more: STARGO }), a = phone(keeper, 'a'), of = pace => give(keeper, a, order(MOUNT, 'MOUNT_SLEW_RATE', { [pace]: true })).up.slice(1).map(o => Object.values(JSON.parse(o))[0].items);
   assert.deepEqual(of('GUIDE'), [[{ name: 'CENTERING', value: 1 }, { name: 'FIND', value: 265 / 3 }], [{ name: 'CENTERING', value: true }]]);
@@ -403,7 +421,9 @@ test('whoever asks hears the judgement of the order, and the way round', () => {
   assert.equal(may(hour(9, 50)).NO, '');
   assert.equal(JSON.parse(may(hour(10.5, 50)).NO).why, 'touches');
   assert.equal(JSON.parse(may({ ra: 5.588, dec: -60 }).NO).why, 'low');
-  assert.equal(give(keeper, looker, order('Keeper', 'ASK', { TARGET: 'rubbish', PLACES: '3' })).back.length, 1);
+  const ask = TARGET => { const [m] = give(keeper, looker, order('Keeper', 'ASK', { TARGET, PLACES: '3' })).back; return Object.values(m)[0].items.find(i => i.name === 'NO').value; };
+  assert.equal(JSON.parse(ask('rubbish')).why, 'target');
+  assert.equal(ask('PARK'), '');
 });
 
 // ---- somebody was not there

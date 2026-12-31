@@ -10,8 +10,8 @@
 //   PHONE    ID                    only an order: the name of a phone, so it is the same one after it has slept
 //   REFUSED  NO, ORDER             why the last order of this phone did not go on: the words of refusal() and touches(), or one of these:
 //                                  other, stopped, moves, busy, parked, lost, blind, mount, settings, settling, side, pole, unknown
-//   ASK      TARGET, PLACES        only an order: may it go there? The answer is MAY: TARGET again, NO, why not; FIRST, which one of the
-//                                  PLACES it can go to first, when only the way is wrong
+//   ASK      TARGET, PLACES        only an order: may it go there, [RA, DEC] or "PARK"? The answer is MAY: TARGET again, NO, why not; FIRST, which one
+//                                  of the PLACES it can go to first, when only the way is wrong
 //   HAND     NORTH, SOUTH, EAST, WEST   for each arrow and each of the four speeds why it is off, or nothing: "", "", "low", "low"
 //   AXES     AT                    how far the axes are from home, in degrees
 //   UNTIL    WHEN, WHY             what it follows goes on until then
@@ -95,6 +95,7 @@ export class Keeper {
   #left;              // what the end of INDIGO has left behind: { from, clean, stands }, see main.js
   #open = null;       // that alert, while nobody knows what was stopped
   #lost = null;       // INDIGO went away: { from, did }, when, and what went on
+  #seen = null;       // when the mount last said something, which it does each second
 
   // `kept`: what save() was given last, or { broken }. `lease`: for how many seconds what follows the stars may go on without us.
   // `fell` and `left`: see #fell and #left; left() is asked each time that INDIGO is there again.
@@ -106,7 +107,14 @@ export class Keeper {
     this.#lease = lease;
     this.#fell = fell;
     this.#left = left;
+    if (!broken) this.#save();  // what was taken over from elsewhere stays from now on, and a disk that takes nothing is known at once
     this.#news();
+  }
+
+  // In one word, for the scripts of the machine: the clock may be set only while there is no mount, and it goes off when the mount stands still.
+  get stands() {
+    const now = this.live ? mount(this.mirror) : null;
+    return !now ? 'unknown' : !now.connected ? 'none' : now.moving || now.tracking && !now.parked ? 'moves' : 'stands';
   }
 
   // ---- the phones
@@ -244,9 +252,10 @@ export class Keeper {
   }
   #busy() { return this.mirror.works(GUIDER) || this.mirror.works(IMAGER) ? { why: 'busy' } : null; }
 
-  // The end of a goto and the whole way there.
+  // Why it may not go there, the end or the way, or null. No target: home, where the mount is parked. It does not say where that is.
   #way(now, target) {
     const { site, date, lowest, marks, before } = this.#limits();
+    if (!target) return marks.length && crosses(this.#axes(), { ra: 0, dec: 0 }, marks, before) || null;
     return way(now.at, target, now.side, site, date, lowest) || marks.length && crosses(this.#axes(), goal(target, sidereal(site.lon, date)), marks, before) || null;
   }
 
@@ -295,7 +304,8 @@ export class Keeper {
       case TOP: case ARROWS:
         Object.assign(this.#kept, name === TOP ? { top: items.TOP } : { arrows: what });
         this.#save();
-        return now.moving ? { why: 'moves' } : { up: [up] };  // it gets it before the next movement
+        this.#given.delete(name);  // it gets it as soon as it stands still, also when it does not take this order
+        return now.moving ? {} : { up: [up] };
       // The speed that the guiding uses stays as it is: the first one of ours is the second one of the mount, made slower.
       case 'MOUNT_SLEW_RATE':
         this.#pace = what;
@@ -325,9 +335,7 @@ export class Keeper {
       this.#stars = this.stops;
       return { up: [lease(this.#lease()), ...goes().up] };
     }
-    // A goto, a park. The home is where the mount is parked, and it does not say where that is.
-    const no = this.#stays(now) || this.#busy() || (what === 'SLEW' && refusal(target, site(this.mirror), this.#date(), this.#kept.lowest)) || late
-      || (what === 'SLEW' ? this.#way(now, target) : this.#kept.marks.length && crosses(this.#axes(), { ra: 0, dec: 0 }, this.#kept.marks, this.#kept.before));
+    const no = this.#stays(now) || this.#busy() || (what === 'SLEW' && !target ? { why: 'target' } : this.#way(now, what === 'SLEW' ? target : null)) || late;
     if (no) return no;
     this.#let = { stops: this.stops, target };
     goes();
@@ -363,8 +371,8 @@ export class Keeper {
   // May it go there? The judgement is the one of the order.
   #may({ TARGET, PLACES }) {
     const read = text => { try { return JSON.parse(text); } catch { return null; } }, place = p => ({ ra: p?.[0], dec: p?.[1] });
-    const now = mount(this.mirror, this.live), target = place(read(TARGET)), { site: here, date, lowest, marks, before } = this.#limits();
-    const no = refusal(target, here, date, lowest) || this.#stays(now) || this.#way(now, target);
+    const now = mount(this.mirror, this.live), target = TARGET === 'PARK' ? null : place(read(TARGET)), { site: here, date, lowest, marks, before } = this.#limits();
+    const no = target && refusal(target, here, date, lowest) || this.#stays(now) || this.#way(now, target);
     let first = -1;
     if (no?.way) {
       const lst = sidereal(here.lon, date), free = (from, to) => !marks.length || !crosses(from, to, marks, before), end = goal(target, lst);
@@ -377,11 +385,11 @@ export class Keeper {
 
   // ---- INDIGO
 
-  opened() { this.mirror = new Mirror(); this.live = false; this.#counted = null; this.#place = null; this.#asked.clear(); this.#given.clear(); }
+  opened() { this.mirror = new Mirror(); this.live = false; this.#counted = null; this.#place = null; this.#seen = null; this.#asked.clear(); this.#given.clear(); }
 
   // It is gone, or the line to it. What goes on is stopped by others: the brake, when it is still there; the end of INDIGO, when it is not.
   closed() {
-    if (this.live && !this.#fell) this.#lost = { from: +this.#date(), did: this.#does() };
+    if (this.live && !this.#fell) this.#lost = { from: +(this.#seen || this.#date()), did: this.#does() };
     this.live = false;
     this.#let = this.#stars = null;
     return { all: this.#news() };
@@ -464,6 +472,7 @@ export class Keeper {
   #look(place) {
     const now = mount(this.mirror), limits = this.#limits(), axes = this.#axes(), stops = this.stops, STOPS = stops ?? -1;
     const goes = this.mirror.state('AGENT_START_PROCESS') === 'Busy', hand = now.byHand && ['MOUNT_MOTION_RA', 'MOUNT_MOTION_DEC'].some(name => Object.values(this.mirror.items(name)).some(way => way.value));
+    this.#seen = now.connected ? limits.date : null;
     if (!now.connected) { this.#stars = null; this.#given.clear(); }
     if (this.#let && (this.#let.stops !== stops || !goes && this.#let.began)) this.#let = null;
     if (this.#stars !== stops) this.#stars = null;

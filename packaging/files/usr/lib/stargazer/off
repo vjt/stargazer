@@ -1,8 +1,15 @@
 #!/bin/sh
-# One request from nginx, on the socket that is our stdin and stdout (stargazer-off.socket): write what waits for the
-# disks, however long that takes, answer, then switch the machine off. The app counts from the answer.
+# One request from nginx, on the socket that is our stdin and stdout (stargazer-off.socket). First STOP, whoever asks: a mount goes on without this
+# machine. When it still moves after 5 s the machine stays on (409). Then write what waits for the disks, however long that takes, answer, and
+# switch the machine off. The app counts from the answer.
 end=$(printf '\r')
 while read -r line && [ "$line" != "$end" ]; do :; done
+node --input-type=module -e '
+const ask = (url, how) => fetch(`http://127.0.0.1:${url}`, { ...how, signal: AbortSignal.timeout(1000) }).then(a => a.text()).catch(() => "unknown");
+await ask("7624/stop", { method: "POST" });
+let n = 10;
+while (n-- && await ask("7625/mount") === "moves") await new Promise(done => setTimeout(done, 500));
+process.exitCode = n < 0 ? 1 : 0;' || { printf 'HTTP/1.1 409 Conflict\r\nConnection: close\r\n\r\n'; exit; }
 sync
 printf 'HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n'
 exec systemctl poweroff
