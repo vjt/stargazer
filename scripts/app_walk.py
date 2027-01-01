@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
 
-usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, follow, refuse, night, stays   (all of them if none is given)
+usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, follow, refuse, steady, night, stays   (all of them if none is given)
 
   way     say where we are, connect, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
   park    in and out of the park: each asks once, no is no, and out of it the mount counts again from the pole
@@ -11,6 +11,7 @@ usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, fo
   truth   the line drops, the phone sleeps, the page is loaded again, another client moves the telescope, the clock is wrong
   follow  STOP while it follows the stars, go again; the sky dragged away comes back to the telescope in one movement
   refuse  under the horizon, near the Sun, no GPS
+  steady  what the card says of a planet, whose place changes a little each second, does not come and go
   night   no point of the page is anything but red on black, from the first moment; every button is big enough
   stays   a page that he has moved stays there when a button on it changes something; another page, and another word, begin at the top
 Pictures go to docs/screenshots/app-*.jpg. Each part ends with "good" or stops with what the page said.
@@ -407,6 +408,26 @@ async def refuse(i, b):
     print("an order that gets lost:", await b.words())
 
 
+async def steady(i, b):
+    await calm(i)
+    await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
+    await i.until(lambda: i.get(M, "MOUNT_PARK", "UNPARKED") and i.state(M, "MOUNT_PARK") == "Ok", 10, "the way out of the park")
+    await i.change(M, "MOUNT_TRACKING", {"OFF": True})
+    await b.go()
+    await state(b, "Fermo", 10)
+    await search(b, "SOLE", "Sole")  # never allowed, and it moves
+    await b.until("document.querySelector('#card').innerText.includes('Il Sole mai')", 3)
+    b.wire.clear()
+    await b.js("""globalThis.seen = []; const look = () => { const e = document.querySelector('#card'), now = [e.offsetHeight, document.querySelector('#acts').innerText, e.innerText.includes('Il Sole mai')].join();
+        if (seen.at(-1) !== now) seen.push(now); }; new MutationObserver(look).observe(document.querySelector('#card'), { childList: true, subtree: true }); look(); 0""")
+    await asyncio.sleep(8)
+    seen = await b.js("seen")
+    asked = sum('"ASK"' in p["response"]["payloadData"] for kind, p in b.wire if kind == "webSocketFrameSent")
+    print(f"8 s with the Sun chosen: the card was {seen}, the keeper was asked {asked} times")
+    assert len(seen) == 1, "the card comes and goes"
+    assert asked <= 2, "asked again and again"  # once a minute, and when the mount, which stands still, looks 0.01 hours further
+
+
 # Every point that a person can see must be red: green and blue stay under a fifth of full light, and never without red.
 def not_red(data):
     image = Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
@@ -731,7 +752,7 @@ async def here(i, b):
     print("without a star, parked, or still moving: it only says why not")
 
 
-PARTS = {"way": way, "park": park, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night, "stays": stays}
+PARTS = {"way": way, "park": park, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "steady": steady, "night": night, "stays": stays}
 
 
 async def main():

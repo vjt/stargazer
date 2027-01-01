@@ -156,13 +156,16 @@ const refused = no => text.refused[no.why](no);
 const bars = target => refusal(target, site(), new Date(), lowest()) || axes() && crosses(axes(), goalOf(target, sidereal(site().lon, new Date())), limits().marks, limits().before);
 
 // What the keeper says of a goto, or of the park, from where it is now: { no, first }, or null while it has not answered. When only the way is wrong,
-// `first` is a famous place from which it is allowed. It is asked again when something of it has changed.
+// `first` is a famous place from which it is allowed. It is asked again when something of it has changed. A planet is a little farther each second, and
+// the mount that stands still too: as long as the same is written here with fewer digits, it is the same question.
 let judged = {};
+const roughly = at => at?.ra === undefined ? at : [at.ra.toFixed(2), at.dec.toFixed(1)];
 function judge(target, now = mount()) {
-  const what = [target.ra, target.dec, now.at?.ra.toFixed(2), now.at?.dec.toFixed(1), now.side, now.moving, now.parked, lowest(), JSON.stringify(limits()), indigo.live, Math.floor(Date.now() / 60000)].join();
+  const who = target.id ?? String(roughly(target));
+  const what = [who, roughly(target), roughly(now.at), now.side, now.moving, now.parked, lowest(), JSON.stringify(limits()), indigo.live, Math.floor(Date.now() / 60000)].join();
   if (judged.what !== what) {
     const places = [...planets, ...catalogue].filter(o => o.famous), TARGET = target === PARK ? PARK : JSON.stringify([target.ra, target.dec]);
-    judged = { what, places, TARGET, asked: Date.now(), answer: null };
+    judged = { what, who, places, TARGET, asked: Date.now(), answer: null, before: judged.who === who ? judged.answer || judged.before : null };
     indigo.tell(order(KEEPER, 'ASK', { TARGET, PLACES: JSON.stringify(places.map(o => [o.ra, o.dec])) }));
   }
   const { TARGET, places, asked } = judged;
@@ -170,9 +173,11 @@ function judge(target, now = mount()) {
   return judged.answer;
 }
 const PARK = 'PARK';
-// The same for the card. While it moves, or nobody knows where it is, the keeper has no way to judge: then only the place itself.
+// The same for the card, which does not change while the same is asked again: until the answer comes it says the one before. Without one, and while the
+// mount moves, or nobody knows where it is and the keeper has no way to judge, only the place itself counts.
 function against(target, now) {
-  if (now.known && !now.moving) return judge(target, now);
+  const said = now.known && !now.moving && (judge(target, now) || judged.before);
+  if (said) return said;
   const no = bars(target);
   return no && { no };
 }
