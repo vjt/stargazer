@@ -224,19 +224,28 @@ why, nor whether each single picture is sharp. To know that for every picture so
 **What sinks.** What it follows goes down to the lowest height in the end, or to a mark, and there the keeper stops it, also when the phone sleeps. The card says at what hour, and in the last fifteen minutes there is an alarm, on every page.
 By day the card says to keep the cap on until the telescope has arrived.
 
-**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. The mount takes a picture, goes one degree away from the pole in declination (on the pole a StarGO does not say how far it turns, and the turn would not end), turns 25 degrees to one side, 25 to the other, and comes back; from the four pictures the page knows
-which point of the camera stays still, and that is the axis. From then on one picture is enough: "Alza 12′, verso destra 5′", again and again while he turns the knobs, without another turn of the mount.
+**The axis to the pole**, with a PoleMaster: a camera that turns with the right ascension and looks along the axis. From the first moment the page shows what the camera sees.
+When it recognises the stars the mount goes one degree away from the pole in declination (on the pole a StarGO does not say how far it turns, and the turn would not end), turns 25 degrees to one side, 25 to the other, and comes back; from two pictures with a turn between them the page knows
+which point of the camera stays still, and that is the axis. It says so at once, and the other turns make it more exact. From then on one picture is enough: "Alza 12′, verso destra 5′", again and again while he turns the knobs, without another turn of the mount.
 The page talks to the camera itself, not to an agent, so the guider and the pictures keep theirs.
 
 - *Which stars.* Two points of the picture are as far from each other as two stars of the list: each such pair is a guess, the other points vote, and seven that agree are enough. The focal length is fitted (25 mm and 3.75 µm is what the maker says).
   Nobody has to show it Polaris, and Polaris need not be in the picture. Precession, nutation and aberration are in it; refraction is not, so it aims at the pole as it is seen.
 - *How exact.* Made-up skies, 380 of them in seven conditions (noise, stars missing, a camera that looks 5 degrees away): the error is 3 to 10 seconds of arc in the middle and 37 at the worst; one was not recognised, none was wrong.
 - *On true noise.* Stars of a known brightness on dark pictures of the real camera, then INDIGO's own stretch and JPEG: with up to 135 dead points in the picture it recognises every one of 48 when a star of magnitude 5 gives 20 units of 255 in one second, also
-  under a bright sky; at 8 units it needs four seconds, and the page goes from one to two to four by itself. MEASURED with the cap on; how much light a true star gives is not measured yet.
-- *The turning* is the hand's own (`move.js`), with the brake, STOP, and the same refusals; a finger elsewhere on the page does not end it. If it ends early, or there are no stars, the page says so and nothing moves any more.
-- *He took the camera off?* The page remembers how it sits on the axis ("Riprendi") as long as the page is open, and says when that is no longer true.
+  under a bright sky. MEASURED between clouds, with the camera on a mount: in one second a star of magnitude 5 gives 140 to 210, and 20 to 22 stars were recognised. So each picture is of one second.
+- *The turning* is the hand's own (`move.js`), with the brake, STOP, and the same refusals; a finger elsewhere on the page does not end it. If it ends early, the page says so and nothing moves any more.
+- *No stars?* The pictures go on until there are some, and the mount stands still meanwhile. Stars in the first three pictures: it turns at once, he has just pressed the button. Later it says that it sees them, and waits for his finger. Clouds after a turn: it waits there, or, when two pictures
+  have given an answer already, goes on without that one.
+- *No picture* is another thing, and the page says so: the camera does not answer, so many times in a row, and it is asked again. INDIGO offers the last picture of the time before as soon as the camera is connected (MEASURED); only what comes after the order for an exposure counts as new.
+- *While he turns a knob* the number must not be late, or he goes too far. MEASURED with pictures of two seconds, and each one asked for when the one before was read: a number each 3.7 seconds, and 1′ became 14′. So the camera takes one picture after the other, and the newest is read
+  meanwhile; a slow phone leaves some out. The page says whether the axis still moves: two answers that are more than 0.1′ apart (MEASURED: within 0.01′ when nobody touches it).
+  The rings of the target have their minutes written on them, and when he comes near they grow until the next one is at the edge; who wants no movements on his phone gets the new scale at once.
+- *How far it turns* is counted from home, as the mount says it (`reach.js`), and not from where it happens to stand: a run that was ended, and another, do not add up. When it stands elsewhere the page says so, and goes back first. MEASURED on a StarGO: at its highest speed it goes on for 2.5 to
+  3.9 degrees after the page has seen the place, so the page says stop 5 degrees before. STOP, "Basta" and a page that was closed leave the mount where it is.
+- *He took the camera off?* The phone remembers how it sits on the axis, and since when: "Riprendi" goes on without a turn, "Da capo" is for a camera that was taken off in between. The page cannot see that by itself.
 
-`app_pole.py` tries it with pictures made for where the simulated mount is.
+`app_pole.py` tries it with pictures made for where the simulated mount is, with clouds, and with a camera that gives none.
 
 **The light of the polar scope** is on the same page, for who looks through it instead: ten buttons, 0 is off. Only a mount that offers it (`X_STARGO_POLAR_LIGHT`, ours) shows them. The StarGO does not say how bright it is, so the page shows the last number
 that was given through INDIGO, and what is changed with the keypad is not seen. Not tested: nobody has seen the light go on with it yet (`docs/findings.md`).
