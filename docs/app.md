@@ -292,7 +292,12 @@ red of each point: nothing can escape it. It draws one frame a second when nothi
 A browser may take the graphics away at any moment, and a phone does it to an app that stays in the background. The engine cannot begin again after that: until 1 January 2027 the sky stayed black until the app was
 closed and opened. Now the worker says it, and as soon as somebody looks at the page `sky.js` makes a new worker and a new canvas; the name that he had chosen is chosen again, the place where he had turned the sky is not kept.
 MEASURED in the headless Chromium, with the loss provoked (`app_sky_back.py`): the sky is back after 2 to 4 seconds. That it is this loss which makes it black on an iPhone is READ (WebKit's bugs 261331 and 262628), not measured.
-Its data is a sample, and `docker/sky/catalog.py` mends it: two wrong names (M 48, M 93); every Theta was called Eta, 76 stars; and the places of the stars were rounded, MEASURED up to 23 seconds of arc off, a minute for the quick ones. They now come from the Hipparcos catalogue
+
+**The sky stands still.** The engine holds the view by the horizon, and the sky turns past it, 15 seconds of arc a second: in a view of one degree 1.6 points of the phone each second. So after every step of its clock the view goes back to the place in the sky that it showed, at every zoom,
+unless it follows the telescope. So what is chosen stays where it is, also after he has dragged it aside, and the Moon or a planet, which goes its own way, takes the view with it. The horizon stays level: the sky turns around the middle of the screen, by 15 degrees in an hour or so, which a hundred points from there is half a point a minute, and a place that sets goes under the ground.
+While a finger holds the sky its clock waits. `app_look.py hold` puts the clock forward.
+
+The data of the engine is a sample, and `docker/sky/catalog.py` mends it: two wrong names (M 48, M 93); every Theta was called Eta, 76 stars; and the places of the stars were rounded, MEASURED up to 23 seconds of arc off, a minute for the quick ones. They now come from the Hipparcos catalogue
 (`docker/sky/places.csv`) and lie within 0.02 seconds of arc of Gaia's, the middle one. Until 1 January 2027 "Vai" to a star used the rounded ones.
 
 ## Measured on 28 December 2026
