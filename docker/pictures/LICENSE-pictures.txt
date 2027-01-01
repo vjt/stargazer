@@ -5,6 +5,8 @@ The pictures in this package do not belong to Stargazer, and are not under its l
 Each one is by the author, and under the licence, that index.json names beside it, with the address of its page: public domain, CC0,
 Creative Commons Attribution, or Creative Commons Attribution-ShareAlike. The app shows the name and the licence under the picture.
 They were made smaller and saved again as WebP. The small ones (-small) are cut from the first picture of each object.
+A photograph that has "near" in docker/pictures/photos.json (M 42, by Juan lacruz, CC BY 4.0) is also the picture in the sky, ngc1976-sky: there
+it was turned, scaled and cut to lie on the stars, and fades away at its edge.
 
 2. The pictures of the survey (all the others)
 
