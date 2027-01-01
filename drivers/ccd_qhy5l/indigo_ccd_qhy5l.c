@@ -87,6 +87,7 @@ typedef struct {
 	bool reading;
 	pthread_t reader;
 	atomic_int queued;
+	int all_ended;
 	atomic_bool closing;
 	atomic_bool wanted;
 	bool complete;
@@ -179,11 +180,17 @@ static bool qhy5l_setup(indigo_device *device) {
 
 static void ccd_exposure_finalizer(indigo_device *device);
 
+static void qhy5l_ended(indigo_device *device) {
+	if (--PRIVATE_DATA->queued == 0) {
+		PRIVATE_DATA->all_ended = 1;
+	}
+}
+
 // Each frame ends with a transfer that is not full.
 static void LIBUSB_CALL qhy5l_received(struct libusb_transfer *transfer) {
 	indigo_device *device = (indigo_device *)transfer->user_data;
 	if (transfer->status != LIBUSB_TRANSFER_COMPLETED || PRIVATE_DATA->closing) {
-		PRIVATE_DATA->queued--;
+		qhy5l_ended(device);
 		return;
 	}
 	size_t length = transfer->actual_length;
@@ -203,16 +210,17 @@ static void LIBUSB_CALL qhy5l_received(struct libusb_transfer *transfer) {
 		PRIVATE_DATA->received = 0;
 	}
 	if (libusb_submit_transfer(transfer) < 0) {
-		PRIVATE_DATA->queued--;
+		qhy5l_ended(device);
 	}
 }
 
-// INDIGO has no thread of its own for these transfers.
+// INDIGO has no thread of its own for these transfers. Any thread that waits for an answer over USB may collect the last one:
+// so libusb looks at all_ended once it has its lock, and does not wait for an event that never comes. It is given no
+// struct timeval: on armhf a time_t has 32 bits here, and 64 in the libusb of Debian 13 (docs/findings.md).
 static void *qhy5l_reader(void *data) {
 	indigo_device *device = (indigo_device *)data;
-	while (PRIVATE_DATA->queued > 0) {
-		struct timeval timeout = { 1, 0 };
-		libusb_handle_events_timeout(NULL, &timeout);
+	while (!PRIVATE_DATA->all_ended) {
+		libusb_handle_events_completed(NULL, &PRIVATE_DATA->all_ended);
 	}
 	return NULL;
 }
@@ -221,14 +229,17 @@ static void *qhy5l_reader(void *data) {
 // another device on the same hub can lose 1024 bytes, and the Canon a whole picture.
 static bool qhy5l_start_reading(indigo_device *device) {
 	int rc = 0;
+	PRIVATE_DATA->all_ended = 0;
+	PRIVATE_DATA->queued = 1; // not a transfer: while they are submitted, those that have ended are not yet all
 	for (int i = 0; rc >= 0 && i < TRANSFERS; i++) {
 		PRIVATE_DATA->queued++;
 		rc = libusb_submit_transfer(PRIVATE_DATA->transfers[i]);
 		if (rc < 0) {
-			PRIVATE_DATA->queued--;
+			qhy5l_ended(device);
 			INDIGO_DRIVER_ERROR(DRIVER_NAME, "libusb_submit_transfer -> %s", libusb_error_name(rc));
 		}
 	}
+	qhy5l_ended(device);
 	PRIVATE_DATA->reading = pthread_create(&PRIVATE_DATA->reader, NULL, qhy5l_reader, device) == 0;
 	return rc >= 0 && PRIVATE_DATA->reading;
 }

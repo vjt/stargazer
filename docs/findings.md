@@ -254,7 +254,7 @@ What is left: we still run a program that we did not build. The step beyond is t
 It takes four minutes, once, on a Raspberry Pi 5. On arm64 all the tests of the keeper, the brake and the page ran with it. NOT MEASURED: the one for armhf. It was compiled and compared, but this machine cannot run it, not even in an emulator (its pages of memory have 16 kB); `packaging/test.sh` does it in the CI.
 
 **On armhf the drivers must come from Debian 12 too.** READ: from Debian 13 on, `time_t` has 64 bits on armhf, and in INDIGO's package it has 32. A function of the library that gets a `time_t` finds its other arguments in the wrong place when a driver of Debian 13 calls it. Ours were compiled there until 31 December 2026. In the driver of the mount this was one call, `indigo_timetoisogm`,
-for a time that a StarGO does not have, and nobody saw anything of it.
+for a time that a StarGO does not have, and nobody saw anything of it. The libraries of Debian 13 that they meet on the telescope's machine have 64 bits: no time may go to those, except to the C library, which has both (see the QHY cameras, below).
 
 ## The drivers of the real devices, read before use
 
@@ -370,6 +370,13 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
   Canon lost 2 pictures out of 13, and each took 10 s to fail; alone it lost none out of 8. The error counters of the USB controller did not move. Now the transfers stay queued as long as the camera is connected. With this
   version, the three cameras at once: 15 of 15 from the Canon, 45 of 45 from the guide camera, 45 of 45 from the PoleMaster. Canon and guide camera: 14 of 14 and 36 of 36. What loses the data, the controller or its
   driver in the kernel (6.18.71), is not known. Connecting and disconnecting a camera still cancels: not while another one is sending a picture.
+- **No `struct timeval` goes to libusb.** On armhf the drivers are compiled where a `time_t` has 32 bits, and since 31 December 2026 ours too; the libusb of Debian 13 (1.0.28) has 64. The thread that collects the transfers
+  called `libusb_handle_events_timeout`: libusb read 16 bytes where there are 8, found on the stack something that is no time, and came back at once with `LIBUSB_ERROR_INVALID_PARAM`. MEASURED on 1 January 2027: this thread of
+  each camera took a whole processor and made no system call, and the transfers were collected only when another thread happened to do it. A picture is 75 full transfers of 16384 bytes and one of 5. The 64 that are queued were
+  full after 0.28 s, nobody queued them again for 0.45 to 0.7 s, and the camera lost the rest: 1048581 bytes (64 × 16384 + 5) instead of 1228805, and "The camera gave no whole picture" for 7 exposures of 1 s out of 9. On arm64
+  both have 64 bits. The thread now calls `libusb_handle_events_completed`, which has no time among its arguments. Not `libusb_handle_events`: when another thread collects the last transfer that was cancelled, this one can wait for 60 s with nothing
+  left to come (READ in `io.c` of 1.0.28, and MEASURED there: 60 s, against 4 µs), and so would whoever closes the camera. What else our drivers, the two patched ones and the library import (`nm -D`): a time goes only to the C
+  library, which has the functions for both sizes. NOT MEASURED yet: pictures of the cameras with this change.
 
 ## How bright a raw picture is
 
