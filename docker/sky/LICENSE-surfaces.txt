@@ -1,0 +1,18 @@
+The surfaces of the planets and the Moon (surveys/)
+
+Mercury, Venus, Mars, Saturn, Uranus, Neptune, Io, Europa, Ganymede, Callisto, the Moon and its relief:
+  textures by Oleg Pluton, also known as Helleformer, from data of NASA that are in the public domain.
+  Published by the Stellarium project as HiPS surveys, https://data.stellarium.org/surveys/<name>, each with this licence in its file "properties":
+  Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+  Changed: only the first one or two orders of each were taken; the tiles of Mercury are 256 dots wide and those of the four moons of Jupiter 128, instead of 512.
+
+Jupiter:
+  global map of 11 December 2025, in the colours of the filters F631N, F502N and F395N, from the programme OPAL (Outer Planet Atmospheres Legacy).
+  Principal investigator Amy Simon (NASA Goddard Space Flight Center), Hubble Space Telescope programme 17843. MAST, https://doi.org/10.17909/T9G593
+  Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+  Changed: cut into the tiles of a HiPS survey and turned so that the Great Red Spot is at longitude 0; beyond 80 degrees of latitude the last good line is repeated.
+  Based on observations made with the NASA/ESA Hubble Space Telescope, obtained from the data archive at the Space Telescope Science Institute, which is operated
+  by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS 5-26555.
+
+The Sun and the Milky Way:
+  textures of Stellarium, from the sample data of Stellarium Web Engine.
