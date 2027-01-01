@@ -387,7 +387,8 @@ function drawNow() {
   $('fell').hidden = !fell;
   put($('fell'), fell, () => fell && [h('p', {}, text.keeper.fell(fell)), h('button', { onclick: () => indigo.change('READ', { ID: fell.id }, KEEPER) }, text.keeper.read)]);
 
-  const { over, title, left, lines = [], acts = [] } = card(now);
+  const { over, title, left, lines = [], acts = [], shut } = card(now);
+  $('shut').hidden = !shut;
   put($('words'), [over, title, left, lines, note], () => [over && h('p', {}, over), h('h1', {}, title), left && h('div', {}, h('b', { className: 'big' }, left), ' ' + text.left),
     ...lines.filter(Boolean).map(l => h('p', {}, l)), note && h('p', { className: 'loud' }, note)]);
   put($('acts'), [asking, now.mounts, ...acts.map(([label, , main]) => [label, main])], () =>
@@ -477,7 +478,7 @@ function card(now) {
   if (chosen) {
     const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now), no = bar?.no && bar.no.why !== 'parked';
     return {
-      over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
+      shut: true, over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows() : text.offText : no ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
       acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
@@ -560,6 +561,7 @@ function hearSky(message) {
   draw();
 }
 
+// An object, or null: nothing is chosen any more.
 function choose(object) {
   chosen = object;
   note = '';
@@ -746,6 +748,8 @@ async function readClock(again) {
 $('search').onclick = () => open('search');
 $('menu').onclick = () => open(page && page !== 'search' ? null : 'menu');
 $('other').lastChild.onclick = () => indigo.change('COMMAND', { TAKE: true }, KEEPER);
+$('shut').ariaLabel = text.close;
+$('shut').onclick = () => choose(null);
 $('center').append(text.center);
 $('center').onclick = () => sky({ follow: true });
 

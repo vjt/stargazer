@@ -241,7 +241,7 @@ const orders = {
     const object = what && (stel.getObj('NAME ' + what.id) || stel.getObj(what.id));
     core.selection = object || 0;
     wanders = false;
-    if (object) tellPicked();
+    if (object || !what) tellPicked();  // also that nothing is chosen: a word about the Moon may still be on its way to the page
     if (!what) return;
     setFollow(false);
     look(what, 0.7);

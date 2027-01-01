@@ -38,6 +38,7 @@ header small { grid-column: 1 / -1; font-size: 15px; font-variant-numeric: tabul
 #low { position: fixed; inset: auto 0 var(--bar); padding: 0 12px 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
 #low > * { pointer-events: auto; }
 #card { width: 100%; background: var(--back); border: 1px solid var(--line); border-radius: 18px; padding: 14px 18px; }
+#shut { position: relative; float: right; width: 56px; margin: -14px -18px -20px 0; padding: 0; background: none; border: 0; font-size: 30px; }  /* in the corner: only the first line of the words goes around it */
 #card h1 { font-size: 26px; line-height: 1.2; }
 #card .big { font-size: 76px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #card p { color: var(--dim); }

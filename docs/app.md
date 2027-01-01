@@ -284,6 +284,8 @@ when the app has been closed and is opened again, it begins with the first tap; 
 **Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no
 name, because something else than this page chose it, is called by its coordinates.
 
+**What he has chosen** has the card, with a small x in its corner. The x takes the choice away, and the ring from the sky: the card is again the one of a page where nothing is chosen (`app_look.py shut`).
+
 **The sky** is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine) (AGPL-3.0) at commit e7ed3c8, compiled to WebAssembly in docker in 45 seconds, with
 the small changes in `docker/sky/engine.patch`. Of its own look nothing is left. It draws in a worker, so a slow frame cannot hold the page. At night WebGL writes only the
 red of each point: nothing can escape it. It draws one frame a second when nothing moves. A browser without WebGL in a worker (Safari before 17) gets no sky and says so; search works.
