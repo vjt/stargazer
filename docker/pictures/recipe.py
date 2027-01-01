@@ -262,7 +262,8 @@ def together(survey, photos, out):
         if own + [p for p in plates if p.exists()] and not small.exists():
             ImageOps.fit(Image.open((own + plates)[0]).convert("RGB"), (192, 192)).save(small, "webp", quality=80)
         if name in sky and not near.exists():
-            new.append((survey / near.name, near))
+            modern = survey / f"{file}-near.webp"  # near.py
+            new.append((modern if modern.exists() else survey / near.name, near))
     with concurrent.futures.ProcessPoolExecutor() as some:
         list(some.map(fade, new, chunksize=8))
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))

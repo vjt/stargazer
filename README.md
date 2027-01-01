@@ -84,6 +84,7 @@ The pictures of the objects are a package of their own, for all machines and rar
 ```sh
 docker/pictures/recipe.py pictures ~/survey           # 3100 cuts of the Digitized Sky Survey
 docker/pictures/photos.py ~/photos                    # the photographs that docker/pictures/photos.json names, each with its author
+docker/pictures/near.py ~/survey                     # M 42 in the sky: a photograph of 2024 in the place of the plate
 docker/pictures/recipe.py together ~/survey ~/photos app/pictures
 packaging/pictures.sh
 ```

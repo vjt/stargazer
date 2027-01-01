@@ -275,6 +275,8 @@ At night they are behind a red glass: a layer that multiplies them with red, lar
 
 **From near** the sky shows the object itself. Its picture begins when the object takes three tenths of the field (the width of the phone) and is all there at eight tenths: the owner asked for "30 or 40%, more and more as one zooms". It is the Digitized Sky Survey
 again, in a cut of 1.6 times the object with a soft edge, north up, 1534 of them, and it lies on top of the discs that the engine draws for stars: so the discs turn into the true stars, in the same places (`app_near.py stars` measures it).
+On the plate the middle of M 42 is one burnt patch, and the digital surveys are no better there: holes, seams, the same patch. So M 42 is a photograph of December 2024, which `docker/pictures/near.py` laid on the stars of the plate: 627 of them, 1.3 seconds of arc apart (MEASURED).
+Another object gets one with `"near": true` beside a photograph in `photos.json`; its author is then named in "Foto e dati" too.
 At night it is gray, as bright as the mean of its three colours times 0.6, and then only the red of it reaches the screen. Gray, because in the red of a blue nebula there is nothing (the Pleiades); 0.6, because the middle of M 42 was as red as red can be, and no name could be read on it.
 A picture that goes out of sight gives its memory back. Three at once are the most that the sky has together, 67 MB (COUNTED over all objects and nine zooms); in 95% of the cases it is under 22 MB.
 
