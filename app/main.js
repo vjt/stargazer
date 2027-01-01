@@ -576,7 +576,10 @@ function drawPage() {
   put($('search'), page === 'search' ? text.close : text.search, s => s);
   put($('menu'), page && page !== 'search' ? text.close : text.menu, s => s);
   if (!page) return;
-  put($('sheet'), pages[page].what(), pages[page].build);
+  const sheet = $('sheet'), scrolls = () => sheet.querySelector('.rows, .list'), old = sheet.says && scrolls(), down = old?.scrollTop;
+  put(sheet, pages[page].what(), pages[page].build);
+  const now = scrolls();
+  if (down && now && now !== old) now.scrollTop = down;  // the same page, built again: it stays where he had moved it
   pages[page].fill?.($('sheet'));
 }
 
@@ -635,7 +638,7 @@ const pages = {
           const no = bars(o);
           return h('button', { className: no ? 'no' : '', onclick: () => choose(o) }, h('span', {}, title(o), h('small', {}, about(o))), h('span', { className: 'up' }, text.short(height(o).altitude)));
         }), !found.length && h('h2', {}, site() ? text.nothing : text.refused.site())),
-        keys([...QWERTY, ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; draw(); }),
+        keys([...QWERTY, ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; $('sheet').says = null; draw(); }),  // another list, from its top
       ];
     },
   },

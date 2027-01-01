@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The whole evening in a phone-sized browser, against the simulators, with a finger and nothing else.
 
-usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, follow, refuse, night   (all of them if none is given)
+usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, follow, refuse, night, stays   (all of them if none is given)
 
   way     say where we are, connect, choose by name, go, STOP half way, go again, arrive, choose with a tap, park
   park    in and out of the park: each asks once, no is no, and out of it the mount counts again from the pole
@@ -12,6 +12,7 @@ usage: app_walk.py [PART ...]     parts: way, park, hand, align, here, truth, fo
   follow  STOP while it follows the stars, go again; the sky dragged away comes back to the telescope in one movement
   refuse  under the horizon, near the Sun, no GPS
   night   no point of the page is anything but red on black, from the first moment; every button is big enough
+  stays   a page that he has moved stays there when a button on it changes something; another page, and another word, begin at the top
 Pictures go to docs/screenshots/app-*.jpg. Each part ends with "good" or stops with what the page said.
 """
 import asyncio
@@ -416,6 +417,27 @@ SMALL = """[...document.querySelectorAll('button')].filter(b => b.checkVisibilit
     .filter(([, r]) => Math.min(r.width, r.height) < 44).map(([n, r]) => [n, Math.round(r.width), Math.round(r.height)])"""
 
 
+async def stays(i, b):
+    await b.go()
+    down = lambda: b.js("document.querySelector('#sheet .rows, #sheet .list').scrollTop")
+    move = lambda n: b.js(f"document.querySelector('#sheet .rows, #sheet .list').scrollTop = {n}")
+    await b.press("Altro")
+    await move(250)
+    for label in ("Giorno", "Notte", "Resta acceso", "Si spegne", "+", "−"):
+        await b.js(f"[...document.querySelectorAll('#page button')].find(e => e.innerText === {label!r}).click()")  # press() would scroll to it
+        await asyncio.sleep(0.7)
+        assert await down() == 250, (label, await down())
+    await b.press("Cerca")
+    await b.press("S", "#page")
+    assert await down() == 0
+    await move(120)
+    await b.press("A", "#page")
+    assert await down() == 0, "another word, the old place"
+    await b.js("document.querySelector('#menu').click()")
+    assert await down() == 0
+    print("a page stays where he moved it, another one begins at the top")
+
+
 async def night(i, b):
     await calm(i)
     await b.go()
@@ -703,7 +725,7 @@ async def here(i, b):
     print("without a star, parked, or still moving: it only says why not")
 
 
-PARTS = {"way": way, "park": park, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night}
+PARTS = {"way": way, "park": park, "hand": hand, "align": align, "here": here, "follow": follow, "truth": truth, "refuse": refuse, "night": night, "stays": stays}
 
 
 async def main():
