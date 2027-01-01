@@ -22,7 +22,7 @@
 | `shift.js` | the stars in a picture, and how far they moved. No page in it |
 | `pole.js` | the axis to the pole: its page, its turning, its pictures |
 | `axis.js`, `axis-worker.js` | which stars are in a picture of the pole, and where the axis is. No page in the first |
-| `pole-stars.js` | the 165 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
+| `pole-stars.js` | the 167 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
 | `best.js` | tonight's best, and the page of an object |
 | `night.js` | the sums for it: the dark, the Moon and its light, when an object stands well, what it is worth, how much a telescope sees. No page in it |
 | `setups.js` | the equipment, and the setups that are put together from it |
@@ -264,6 +264,15 @@ compared with the stars (issue 2): both are drawn with the long side east-west, 
 **The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.
 
+**From near** the sky shows the object itself. Its picture begins when the object takes three tenths of the field (the width of the phone) and is all there at eight tenths: the owner asked for "30 or 40%, more and more as one zooms". It is the Digitized Sky Survey
+again, in a cut of 1.6 times the object with a soft edge, north up, 1534 of them, and it lies on top of the discs that the engine draws for stars: so the discs turn into the true stars, in the same places (`app_near.py stars` measures it).
+At night it is gray, as bright as the mean of its three colours times 0.6, and then only the red of it reaches the screen. Gray, because in the red of a blue nebula there is nothing (the Pleiades); 0.6, because the middle of M 42 was as red as red can be, and no name could be read on it.
+A picture that goes out of sight gives its memory back. Three at once are the most that the sky has together, 67 MB (COUNTED over all objects and nine zooms); in 95% of the cases it is under 22 MB.
+
+**How many stars** follows the zoom, and is the engine's own sum: the faintest star is the one whose disc can just be seen. MEASURED at 390x844, with the size of the stars that we give it (`BRIGHT`): magnitude 6.5 in the view that the app opens with (75 degrees), 8.5 in 30, 10.9 in 10, 13.5 in 3, 16 in 1.
+Its own list ends at 7. The others are 37 million stars of Gaia DR3 to G 15, a package of their own, `stargazer-stars` (`docker/stars/recipe.py`), in 20000 files. MEASURED in the densest part of Sagittarius, from 75 degrees down to 1: each step loads 2 to 32 files, 1 MB at most, in 0.1 to 2.5 s, and the engine grows from 17 to 74 MB; a frame with all those stars takes 30 to 85 ms of work on the Raspberry, as much as one of the whole sky. Without the package the sky ends at 7, as before.
+A finger does not find the stars that only Gaia has: they are everywhere and have no name. In the middle of something large, with nothing else near, it finds the large thing.
+
 **The refusals.** Below the lowest height that he set (15 degrees at the start; one for all phones), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses, and the way to it, not where it will be in two hours. The marks of "Where it touches" are judged with them. All of it is judged by the keeper ([keeper.md](keeper.md)): the page asks before he presses, and shows the answer. When only the way is wrong the card names a famous object that he can go to first, and from which the goal can be reached: a button that chooses it, and moves nothing.
 A mount that the keeper stopped says why, in the line of the alarms, until something may move again. After a parking that ended half way it says that the telescope stands in between, and what to do: a lower lowest height and the parking again, or the arrows.
 
@@ -281,7 +290,8 @@ red of each point: nothing can escape it. It draws one frame a second when nothi
 A browser may take the graphics away at any moment, and a phone does it to an app that stays in the background. The engine cannot begin again after that: until 1 January 2027 the sky stayed black until the app was
 closed and opened. Now the worker says it, and as soon as somebody looks at the page `sky.js` makes a new worker and a new canvas; the name that he had chosen is chosen again, the place where he had turned the sky is not kept.
 MEASURED in the headless Chromium, with the loss provoked (`app_sky_back.py`): the sky is back after 2 to 4 seconds. That it is this loss which makes it black on an iPhone is READ (WebKit's bugs 261331 and 262628), not measured.
-Two names in its data were wrong (M 48, M 93) and `docker/sky/catalog.py` corrects them.
+Its data is a sample, and `docker/sky/catalog.py` mends it: two wrong names (M 48, M 93); every Theta was called Eta, 76 stars; and the places of the stars were rounded, MEASURED up to 23 seconds of arc off, a minute for the quick ones. They now come from the Hipparcos catalogue
+(`docker/sky/places.csv`) and lie within 0.02 seconds of arc of Gaia's, the middle one. Until 1 January 2027 "Vai" to a star used the rounded ones.
 
 ## Measured on 28 December 2026
 
@@ -314,4 +324,4 @@ On the owner's iPhone, the same day: the sky is drawn and moves well, the GPS is
 - No internet: the browser's network has no way out, every request went to the gate, and the gate's Content-Security-Policy forbids any other host.
 - WebKit (the Linux port): page, connection and engine work; WebGL in a worker does not exist in that port, so that one point is open until an iPhone opens the page.
 
-Licences of the data: stars and deep sky objects as the engine (AGPL-3.0), constellations CC BY-SA, Moon by Oleg Pluton CC BY 4.0. The menu names them.
+Licences of the data: stars and deep sky objects as the engine (AGPL-3.0), faint stars ESA/Gaia/DPAC (CC BY-NC 3.0 IGO: the package is not to be sold), the places of the bright ones from Hipparcos (ESA), constellations CC BY-SA, Moon by Oleg Pluton CC BY 4.0. The menu names them.

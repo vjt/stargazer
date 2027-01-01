@@ -10,12 +10,20 @@ RUN git init -q . \
  && git fetch -q --depth 1 https://github.com/Stellarium/stellarium-web-engine.git "$COMMIT" \
  && git checkout -q FETCH_HEAD
 
-# Four changes:
+# The changes:
 # - today's names of the emscripten options, and a function that it forgets by itself (without
 #   it a file that does not arrive stops the engine);
 # - no canvas.js: that file ties the engine to a page, ours runs in a worker (app/sky-worker.js);
-# - a circle cannot be touched: ours marks where the telescope points, and hides nothing below it;
-# - a finger finds what is within 24 points of it, not 18.
+# - make-assets.py, which puts the shaders into the engine, believed that it was in the wrong
+#   folder, and did nothing;
+# - a circle cannot be touched: ours marks where the telescope points, and hides nothing below it.
+#   Nor can a star that only Gaia has: they are everywhere, and have no name;
+# - a finger finds what is within 24 points of it, not 18, and else the large object that it is in;
+# - a tile is asked for at once, not after 60 frames: an app that draws one frame a second when
+#   nothing moves would wait for a minute. And those that are kept take 64 MB at most, not 256:
+#   the fullest view of the sky needs 50, and a phone ends a page that takes too much;
+# - a photo lies where it should (its place was not read, and its plane was bent), has an opacity
+#   and a gray for the night, smaller copies of itself for when it is small, and gives its memory back.
 COPY engine.patch /
 RUN git apply /engine.patch
 RUN emscons scons -j2 mode=release werror=0 build/stellarium-web-engine.js
@@ -23,7 +31,7 @@ RUN emscons scons -j2 mode=release werror=0 build/stellarium-web-engine.js
 # What the app loads: the engine, and from its sample data what is seen without a telescope.
 # Left out: the pictures of the constellations, the French village of the horizon, comets,
 # asteroids and satellites (their orbits age in weeks, and nobody would refresh them here).
-COPY catalog.py /catalog.py
+COPY catalog.py places.csv /
 RUN set -eu; mkdir -p /sky/data/skycultures/western /sky/data/surveys; \
     cp build/stellarium-web-engine.js build/stellarium-web-engine.wasm /sky/; \
     cp LICENSE-AGPL-3.0.txt /sky/; echo "$COMMIT" > /sky/COMMIT; \
@@ -32,6 +40,6 @@ RUN set -eu; mkdir -p /sky/data/skycultures/western /sky/data/surveys; \
     cp -r surveys/milkyway surveys/sso/moon surveys/sso/sun /sky/data/surveys/; \
     cp skycultures/western/index.json skycultures/western/description.md /sky/data/skycultures/western/; \
     mkdir /sky/data/zero; echo "Orizzonte" > /sky/data/zero/description.en.utf8; \
-    python3 -I /catalog.py . > /sky/catalog.json; \
+    python3 -I /catalog.py /sky/data > /sky/catalog.json; \
     gzip -9kn /sky/*.js /sky/*.wasm /sky/catalog.json /sky/data/skycultures/western/index.json; \
     chmod -R a+rX /sky

@@ -3,8 +3,9 @@
 importScripts('sky/stellarium-web-engine.js');
 
 const H = Math.PI / 12, D = Math.PI / 180;
-let stel, core, size, words, ring, dot, sunRing, border, edges, telescope, frame, night = true;
+let stel, core, size, words, ring, dot, sunRing, border, edges, photos, telescope, frame, night = true;
 const BACK = 0.7;  // seconds
+const BRIGHT = 1.27;  // how large the stars are, and with it how faint the last one is: with this 6.5 in the view that the app opens with, and 15 in one and a half degrees (MEASURED)
 let follow = true;  // the telescope stays in the middle; only here is it decided, the page is told
 let gliding = 0;     // until when the view is on its way back to the telescope: a new position does not cut it short
 const setFollow = on => { if (follow !== on) say({ follow: follow = on }); };
@@ -22,6 +23,7 @@ function draw() {
   core.observer.view_offset_alt = core.fov / 5;  // the middle of what the card leaves free, not of the screen
   stel._core_update();
   drawFrames();  // the engine has just moved the view
+  drawPictures();
   stel._core_render(size.width, size.height, size.dpr);
   frames.push([start, performance.now() - start]);
   if (start < awake) ask();
@@ -80,6 +82,32 @@ function pieces([x, y, z]) {
   const inside = edge(0), outside = edge(core.fov / 260);
   return inside.map((at, i) => [at, inside[(i + 1) % 48], outside[(i + 1) % 48], outside[i]]);
 }
+
+// An object has its picture when he looks at it from near: it begins when the object takes a third of the sky on the screen, and is all there when it takes most of it.
+// It covers the stars that the engine draws, which are discs, with the true ones in the same places; the larger picture of a neighbour is below it. What he leaves gives its memory back.
+let pictures = [];
+function drawPictures() {
+  const { yaw, pitch } = core.observer, [x, y, z] = stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(yaw, pitch));
+  const corner = core.fov * Math.hypot(size.width, size.height) / Math.min(size.width, size.height);  // from the middle that the card leaves free, farther than any corner
+  for (const p of pictures) {
+    const near = clamp((p.size / 60 * D / core.fov - BEGINS) / (WHOLE - BEGINS)), [a, b, c] = p.at;
+    const seen = near > 0 && x * a + y * b + z * c > Math.cos(Math.min(Math.PI, corner + p.wide / 60 * D));
+    if (seen && !p.photo) {
+      p.photo = photos.add('photo', { url: new URL(p.url, location.href).href, calibration: { ra: p.ra * 15, dec: p.dec, orientation: 0, pixscale: p.wide * 60 / p.dots }, z: -p.wide, visible: true });
+    }
+    if (seen) {
+      p.photo.opacity = near * near * (3 - 2 * near);
+      p.photo.gray = night ? DIM : 0;  // gray, because in the red there is nothing of a blue nebula
+    } else if (p.photo) {
+      photos.remove(p.photo);
+      p.photo.destroy();
+      p.photo = null;
+    }
+  }
+}
+const BEGINS = 0.3, WHOLE = 0.8;  // the owner: 'when they take 30 or 40% of the field'
+const DIM = 0.6;  // at night the middle of a bright nebula is otherwise as red as red can be: no name can be read over it, and the eye loses the dark
+const clamp = x => Math.min(1, Math.max(0, x));
 
 function describe(object) {
   // The direction only (the 0): with its distance the Moon would be the one seen from the middle of the Earth, a degree away.
@@ -153,6 +181,9 @@ function ready(engine, canvas) {
   core.landscapes.fog_visible = false;
   core.atmosphere.visible = false;  // the stars are there by day too: he may want to choose before dark
   core.stars.addDataSource({ url: data + 'stars' });
+  // Below magnitude 7 they are a package of their own. How many of them are drawn follows the zoom: that is the engine's own sum.
+  fetch('stars/properties').then(answer => answer.ok && core.stars.addDataSource({ url: new URL('stars', location.href).href, key: 'faint' }));
+  core.star_linear_scale = BRIGHT;
   core.dsos.addDataSource({ url: data + 'dso' });
   core.milkyway.addDataSource({ url: data + 'surveys/milkyway' });
   core.skycultures.addDataSource({ url: data + 'skycultures/western', key: 'western' });
@@ -167,6 +198,7 @@ function ready(engine, canvas) {
   dot = circle([1, 0.15, 0.1, 0], [1, 0.15, 0.1, 0]);
 
   border = marks.add('geojson', { frame: stel.FRAME_ICRF });
+  photos = stel.createLayer({ id: 'photos', z: 22, visible: true });  // over the stars (20), under names, lines and planets (25 and more)
 
   core.fov = 75 * D;
   core.observer.pitch = 35 * D;
@@ -198,6 +230,7 @@ const orders = {
     if (follow && performance.now() > gliding) look(at, at.moving ? 0.3 : 0);  // positions come five times a second: glide from one to the next
   },
   frame(sees) { frame = sees; },
+  pictures(list) { pictures = list.map(p => ({ ...p, at: vector(p) })); },
   follow() {
     setFollow(true);
     if (!telescope) return;

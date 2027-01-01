@@ -524,6 +524,7 @@ function tellSky(now) {
     told[name] = key;
     sky({ [name]: value });
   }
+  if (!told.pictures && (told.pictures = night.around(catalogue))) sky({ pictures: told.pictures });
 }
 
 function hearSky(message) {

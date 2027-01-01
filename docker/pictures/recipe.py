@@ -42,6 +42,9 @@ PAIRS = {"Albireo": ("19307+2758", "AB"), "Mizar": ("13239+5456", "AB"), "Castor
 ARTICLES = {"Castor": "Castor (star)", "Almach": "Gamma Andromedae", "Algieba": "Gamma Leonis", "Achird": "Eta Cassiopeiae", "Rasalgethi": "Alpha Herculis", "Izar": "Epsilon Boötis",
             "Mesarthim": "Gamma Arietis", "Porrima": "Gamma Virginis", "Acrab": "Beta Scorpii", "NGC 2246": "Rosette Nebula", "Cave Nebula": "Sh 2-155", "Hyades": "Hyades (star cluster)", "NGC 884": "Double Cluster"}
 YEAR = "/monthly/2025120100/2026113000"
+AROUND = 1.6  # the picture in the sky is so many times as wide as the object: it fades away around it
+FADES = 0.65  # from here to the edge of it: the object itself ends at 1 / AROUND
+COARSE = 4    # seconds of arc for a point: a picture that would be coarser gets more points
 WIDE = 180   # arc minutes: more than most telescopes see at once
 HERE = pathlib.Path(__file__).resolve().parents[2]
 
@@ -145,11 +148,12 @@ def facts():
     out = {}
     for names, _, _, size in objects:
         big = SIZES.get(key(names))
-        size = big[0] if big else size
         row = next((known[n] for n in names if n in known), {})
         number = lambda column, digits: round(float(row[column]), digits) if row.get(column) else None
+        ours = big[0] if big else number("MajAx", 1) if size is None else None  # said only where the catalogue of the sky is wrong, or silent
+        size = ours or size
         away = [d for n in names for d in far.get(n, [])]
-        fact = {"in": (row.get("Const") or "")[:3] or None, "size": big and big[0], "small": big[1] if big else number("MinAx", 1), "glow": number("SurfBr", 1),
+        fact = {"in": (row.get("Const") or "")[:3] or None, "size": ours, "small": big[1] if big else number("MinAx", 1), "glow": number("SurfBr", 1),
                 "far": float(f"{statistics.median(away):.2g}") if away else None, "wide": width(size),
                 "caldwell": next((c for c, code in CALDWELL.items() if code in names), row.get("caldwell"))}
         out[key(names)] = {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in fact.items() if v is not None}
@@ -172,6 +176,21 @@ def facts():
 def width(size):
     """Of the picture of an object, in arc minutes."""
     return round(min(WIDE, max(8, 1.6 * (size or 5))), 1)
+
+
+def drawn():
+    """What the sky draws when he looks near: everything with an extent, also Caldwell's that the catalogue of the sky does not have. (key, RA hours, DEC, width of the picture in arc minutes)"""
+    known = json.loads((HERE / "app/objects.json").read_text())
+    objects = {key(names): (ra, dec, size) for names, ra, dec, size in deep()}
+    objects |= {k: (f["row"][2], f["row"][3], f["row"][5]) for k, f in known.items() if "row" in f}
+    for k, (ra, dec, size) in sorted(objects.items()):
+        if size := known.get(k, {}).get("size") or size:
+            yield k, ra, dec, round(AROUND * size, 2)
+
+
+def dots(wide):
+    """The plates show a second of arc; a graphics chip wants a power of two."""
+    return next((n for n in (128, 256, 512, 1024) if n >= wide * 60), 2048 if wide > 1024 * COARSE / 60 else 1024)
 
 
 def pictures(where):
@@ -200,10 +219,23 @@ def pictures(where):
         jobs.append((name, ra, dec, width(size), 640))
         if width(size) < WIDE:
             jobs.append((name + "-wide", ra, dec, WIDE, 640))
+    jobs += [(k.lower().replace(" ", "") + "-sky", ra, dec, wide, dots(wide)) for k, ra, dec, wide in drawn()]
     # Three at a time: it is a free service of an observatory.
     with concurrent.futures.ThreadPoolExecutor(3) as some:
         sizes = [s for n, s in enumerate(some.map(one, jobs)) if n % 200 or not print(n, "of", len(jobs), flush=True)]
     print(len(jobs), "pictures,", sum(sizes) // 1000, "kB new")
+
+
+def fade(files):
+    """Round, and nothing at the edge: in the sky no corner of it must be seen."""
+    import numpy as np
+    from PIL import Image
+    picture = Image.open(files[0])
+    wide, _ = picture.size
+    across = (np.arange(wide) + 0.5) / wide * 2 - 1
+    out = np.clip((np.hypot(across, across[:, None]) - FADES) / (1 - FADES), 0, 1)
+    light = Image.fromarray(np.uint8(np.round(255 * (1 - out * out * (3 - 2 * out)))))
+    Image.merge("RGBA", (*picture.convert("RGB").split(), light)).save(files[1], "webp", quality=82)
 
 
 def together(survey, photos, out):
@@ -212,7 +244,8 @@ def together(survey, photos, out):
     out.mkdir(parents=True, exist_ok=True)
     chosen, index = json.loads((HERE / "docker/pictures/photos.json").read_text()), {}
     wide = {key(names): width(SIZES.get(key(names), [size])[0]) for names, _, _, size in deep()}
-    for name in sorted(chosen.keys() | wide.keys()):
+    sky, new = {k: across for k, _, _, across in drawn()}, []
+    for name in sorted(chosen.keys() | wide.keys() | sky.keys()):
         file = name.lower().replace(" ", "")
         own = [photos / f"{file}-{n + 1}.webp" for n in range(len(chosen.get(name, [])))]
         plates = [survey / f"{file}{w}.webp" for w in ("", "-wide")]
@@ -220,14 +253,18 @@ def together(survey, photos, out):
             (out / path.name).unlink(missing_ok=True)
             (out / path.name).hardlink_to(path)
         index[name] = {"photos": [{k: p[k] for k in ("author", "licence", "page")} for p in chosen.get(name, [])],
-                       "survey": plates[0].exists(), "wide": WIDE if plates[1].exists() else None}
+                       "survey": plates[0].exists(), "wide": WIDE if plates[1].exists() else None, "sky": name in sky and [sky[name], dots(sky[name])]}
         index[name] = {k: v for k, v in index[name].items() if v}
         if not index[name]:
             del index[name]
             continue
-        small = out / f"{file}-small.webp"
-        if not small.exists():
+        small, near = out / f"{file}-small.webp", out / f"{file}-sky.webp"
+        if own + [p for p in plates if p.exists()] and not small.exists():
             ImageOps.fit(Image.open((own + plates)[0]).convert("RGB"), (192, 192)).save(small, "webp", quality=80)
+        if name in sky and not near.exists():
+            new.append((survey / near.name, near))
+    with concurrent.futures.ProcessPoolExecutor() as some:
+        list(some.map(fade, new, chunksize=8))
     (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))
     print(len(index), "objects,", sum(f.stat().st_size for f in out.iterdir()) // 1000000, "MB")
 

@@ -32,6 +32,21 @@ index e1e48ff..833cbf9 100644
          ]
  
  #if env['mode'] not in ['profile', 'debug']:
+diff --git a/data/shaders/blit.glsl b/data/shaders/blit.glsl
+index bbbd536..959641f 100644
+--- a/data/shaders/blit.glsl
++++ b/data/shaders/blit.glsl
+@@ -38,6 +38,10 @@ void main()
+ {
+ #ifndef TEXTURE_LUMINANCE
+     gl_FragColor = texture2D(u_tex, v_tex_pos) * u_color;
++#ifdef GRAY
++    // All three alike: what the eye calls bright has next to no blue.
++    gl_FragColor.rgb = vec3(dot(gl_FragColor.rgb, vec3(1.0 / 3.0)));
++#endif
+ #else
+     // Luminance mode: the texture only applies to the alpha channel.
+     gl_FragColor = u_color;
 diff --git a/functions b/functions
 new file mode 100644
 index 0000000..f01dfb4
@@ -39,6 +54,48 @@ index 0000000..f01dfb4
 +++ b/functions
 @@ -0,0 +1 @@
 +["$withStackSave"]
+diff --git a/src/areas.c b/src/areas.c
+index b321c24..f487c01 100644
+--- a/src/areas.c
++++ b/src/areas.c
+@@ -122,6 +122,9 @@ static double lookup_score(const item_t *item, const double pos[static 2],
+     if (dist > max_dist) return 0.0;
+     ret = max_dist - fabs(dist);
+     ret += fmin(area, 20); // Up to 20 pixels advantage for larger objects.
++    // Well inside of something large, and nothing else near: that one, and
++    // of several the smallest.
++    if (dist < 0) ret = fmax(ret, 1 / area);
+     return ret;
+ 
+ }
+diff --git a/src/assets.c b/src/assets.c
+index 6279290..c9ee3de 100644
+--- a/src/assets.c
++++ b/src/assets.c
+@@ -10,7 +10,9 @@
+ #include "swe.h"
+ #include <sys/stat.h>
+ 
+-static const int DEFAULT_DELAY = 60;
++// In frames.  Meant for tiles that only pass by; but an app that draws one
++// frame a second when nothing moves would wait for a minute.
++static const int DEFAULT_DELAY = 0;
+ 
+ #ifdef __EMSCRIPTEN__
+ static const bool HAS_FS = false;
+diff --git a/src/hips.c b/src/hips.c
+index 8c04c7d..6fde6e7 100644
+--- a/src/hips.c
++++ b/src/hips.c
+@@ -19,7 +19,7 @@
+ // Note: we get into trouble if the tiles visible on screen actually use
+ // more space than that.  We could use a more clever cache that can grow
+ // past its limit if the items are still in use!
+-#define CACHE_SIZE (256 * (1 << 20))
++#define CACHE_SIZE (64 * (1 << 20))
+ 
+ // Flags of the tiles:
+ enum {
 diff --git a/src/modules/circle.c b/src/modules/circle.c
 index 1068e37..f0ac0f0 100644
 --- a/src/modules/circle.c
@@ -64,3 +121,231 @@ index 4fe7f3f..e485125 100644
          obj_set_attr(&core->obj, "selection", obj);
          obj_release(obj);
      }
+diff --git a/src/modules/photos.c b/src/modules/photos.c
+index 4ba7955..1314d28 100644
+--- a/src/modules/photos.c
++++ b/src/modules/photos.c
+@@ -15,11 +15,16 @@ typedef struct photo {
+     obj_t       obj;
+     texture_t   *img;
+     fader_t     visible;
++    double      opacity;
++    double      z;      // For sorting inside a layer.
+     // Only render the shape if set.
+     // Note: we could have more control, like rendering both the pic and
+     // the shape at the same time.
+     bool        render_shape;
+ 
++    // If set, without its colors: how bright each point is, times this.
++    double      gray;
++
+     // calibration value as returned by astrometry.net api, but with the
+     // units changed to rad.
+     struct {
+@@ -28,8 +33,6 @@ typedef struct photo {
+         double ra;
+         double dec;
+     } calibration;
+-    // Projection uv -> sphere.  Computed from the calibration data.
+-    double      mat[4][4];
+ } photo_t;
+ 
+ 
+@@ -38,10 +41,10 @@ static json_value *photo_fn_url(obj_t *obj, const attribute_t *attr,
+ {
+     photo_t *photo = (void*)obj;
+     char url[1024];
+-    if (args->u.array.length) {
++    if (args && args->type == json_string) {
+         texture_release(photo->img);
+         args_get(args, TYPE_STRING, &url);
+-        photo->img = texture_from_url(url, 0);
++        photo->img = texture_from_url(url, TF_MIPMAP);
+     }
+     if (!photo->img) return NULL;
+     return args_value_new(TYPE_STRING, photo->img->url);
+@@ -55,12 +58,11 @@ static json_value *photo_fn_calibration(obj_t *obj, const attribute_t *attr,
+     json_value *val;
+     double orientation, pixscale, ra, dec;
+ 
+-    val = args->u.array.length ? args->u.array.values[0] : NULL;
+-    if (val) {
+-        orientation = json_get_attr_f(val, "orientation", 0);
+-        pixscale = json_get_attr_f(val, "pixscale", 0);
+-        ra = json_get_attr_f(val, "ra", 0);
+-        dec = json_get_attr_f(val, "dec", 0);
++    if (args && args->type == json_object) {
++        orientation = json_get_attr_f(args, "orientation", 0);
++        pixscale = json_get_attr_f(args, "pixscale", 0);
++        ra = json_get_attr_f(args, "ra", 0);
++        dec = json_get_attr_f(args, "dec", 0);
+         cal->orientation = orientation * DD2R;
+         cal->pixscale = pixscale / 60 / 60 * DD2R;
+         cal->ra = ra * DD2R;
+@@ -77,49 +79,76 @@ static json_value *photo_fn_calibration(obj_t *obj, const attribute_t *attr,
+     return val;
+ }
+ 
++static int photo_init(obj_t *obj, json_value *args)
++{
++    ((photo_t*)obj)->opacity = 1;
++    return 0;
++}
++
++static void photo_del(obj_t *obj)
++{
++    texture_t *img = ((photo_t*)obj)->img;
++    if (img) asset_release(img->url);
++    texture_release(img);
++}
++
++// Projection uv -> plane tangent to the sphere.  The columns of the matrix:
++// one image width to the right, one image height down, the top left corner.
++static void photo_compute_mat(const photo_t *photo, double mat[3][3])
++{
++    typeof(&photo->calibration) cal = &photo->calibration;
++    const double w = cal->pixscale * photo->img->w;
++    const double h = cal->pixscale * photo->img->h;
++    const double co = cos(cal->orientation), so = sin(cal->orientation);
++    const double east[3] = {-sin(cal->ra), cos(cal->ra), 0};
++    double center[3], north[3];
++    int i;
++
++    eraS2c(cal->ra, cal->dec, center);
++    vec3_cross(center, east, north);
++    for (i = 0; i < 3; i++) {
++        mat[0][i] = w * (so * north[i] - co * east[i]);
++        mat[1][i] = -h * (co * north[i] + so * east[i]);
++        mat[2][i] = center[i] - (mat[0][i] + mat[1][i]) / 2;
++    }
++}
++
+ // Project from uv to the sphere.
+ static void photo_map(const uv_map_t *map, const double v[2], double out[4])
+ {
+-    double p[4] = {v[0], v[1], 1.0, 1.0};
+-    vec3_normalize(p, p);
+-    vec4_copy(p, out);
++    double p[3] = {v[0], v[1], 1.0};
++    mat3_mul_vec3(map->mat, p, p);
++    vec3_normalize(p, out);
++    out[3] = 0.0; // At infinity.
+ }
+ 
+ static int photo_render(obj_t *obj, const painter_t *painter)
+ {
+      photo_t *photo = (photo_t*)obj;
+-    typeof(&photo->calibration) calibration = &photo->calibration;
+     uv_map_t map = {};
+     painter_t painter2 = *painter;
+ 
+     fader_update(&photo->visible, 0.06);
+-    painter2.color[3] *= photo->visible.value;
++    painter2.color[3] *= photo->visible.value * photo->opacity;
+     if (painter2.color[3] == 0.0) return 0;
+ 
+-    // We can only compute the projection matrix once we get the texture?
++    // We can only compute the projection matrix once we get the texture.
+     if (!photo->img || !texture_load(photo->img, NULL)) return 0;
+ 
+-    if (photo->mat[3][3] == 0) {
+-        mat4_set_identity(photo->mat);
+-        mat4_rz(calibration->ra,  photo->mat, photo->mat);
+-        mat4_ry(90 * DD2R - calibration->dec, photo->mat, photo->mat);
+-        mat4_rz(-90 * DD2R, photo->mat, photo->mat);
+-        mat4_rz(calibration->orientation, photo->mat, photo->mat);
+-        mat4_iscale(photo->mat, calibration->pixscale * photo->img->w,
+-                                calibration->pixscale * photo->img->h, 1.0);
+-        mat4_itranslate(photo->mat, -0.5, -0.5, 0.0);
+-    }
+-
+-    map.transf = &photo->mat;
++    photo_compute_mat(photo, map.mat);
+     map.map = photo_map;
+ 
+     if (!photo->render_shape) {
++        if (photo->gray) {
++            painter2.flags |= PAINTER_GRAY;
++            vec3_mul(photo->gray, painter2.color, painter2.color);
++        }
+         painter_set_texture(&painter2, PAINTER_TEX_COLOR, photo->img, NULL);
+-        paint_quad(&painter2, FRAME_ICRF, &map, 4);
++        paint_quad(&painter2, FRAME_ASTROM, &map, 4);
+     } else {
+-        paint_quad_contour(&painter2, FRAME_ICRF, &map, 8, 15);
++        paint_quad_contour(&painter2, FRAME_ASTROM, &map, 8, 15);
+         painter2.color[3] *= 0.25;
+-        paint_quad(&painter2, FRAME_ICRF, &map, 8);
++        paint_quad(&painter2, FRAME_ASTROM, &map, 8);
+     }
+ 
+     return 0;
+@@ -132,9 +161,14 @@ static int photo_render(obj_t *obj, const painter_t *painter)
+ static obj_klass_t photo_klass = {
+     .id         = "photo",
+     .size       = sizeof(photo_t),
++    .init       = photo_init,
++    .del        = photo_del,
+     .render     = photo_render,
+     .attributes = (attribute_t[]) {
+         PROPERTY(visible, TYPE_BOOL, MEMBER(photo_t, visible.target)),
++        PROPERTY(opacity, TYPE_FLOAT, MEMBER(photo_t, opacity)),
++        PROPERTY(z, TYPE_FLOAT, MEMBER(photo_t, z)),
++        PROPERTY(gray, TYPE_FLOAT, MEMBER(photo_t, gray)),
+         PROPERTY(url, TYPE_STRING_PTR, .fn = photo_fn_url),
+         PROPERTY(calibration, TYPE_JSON, .fn = photo_fn_calibration),
+         PROPERTY(render_shape, TYPE_BOOL, MEMBER(photo_t, render_shape)),
+diff --git a/src/modules/stars.c b/src/modules/stars.c
+index 1f86afa..0d55f9b 100644
+--- a/src/modules/stars.c
++++ b/src/modules/stars.c
+@@ -696,8 +696,10 @@ static int render_visitor(stars_t *stars, survey_t *survey,
+             .size = size,
+             .color = {color[0] * 255, color[1] * 255, color[2] * 255,
+                       luminance * 255},
+-            // This makes very faint stars not selectable
+-            .obj = (luminance > 0.5 && size > 1) ? &s->obj : NULL,
++            // This makes very faint stars not selectable.  Nor are those
++            // that only Gaia has: they are everywhere, and would hide what
++            // has a name.
++            .obj = (luminance > 0.5 && size > 1 && s->hip) ? &s->obj : NULL,
+         };
+         n++;
+         selected = (&s->obj == core->selection);
+diff --git a/src/painter.h b/src/painter.h
+index 5d81208..220cb0b 100644
+--- a/src/painter.h
++++ b/src/painter.h
+@@ -100,6 +100,7 @@ enum {
+     PAINTER_SKIP_DISCONTINUOUS  = 1 << 14,
+     // Allow the renderer to reorder this item for batch optimiziation.
+     PAINTER_ALLOW_REORDER       = 1 << 15,
++    PAINTER_GRAY                = 1 << 20, // A texture without its colors.
+ };
+ 
+ enum {
+diff --git a/src/render_gl.c b/src/render_gl.c
+index 847e5c2..23b3f3c 100644
+--- a/src/render_gl.c
++++ b/src/render_gl.c
+@@ -1528,6 +1528,7 @@ static void item_texture_render(renderer_t *rend, const item_t *item)
+         {"TEXTURE_LUMINANCE", item->tex->format == GL_LUMINANCE &&
+                               !(item->flags & PAINTER_ADD)},
+         {"PROJ", item->type == ITEM_TEXTURE ? rend->proj.klass->id : 0},
++        {"GRAY", item->flags & PAINTER_GRAY},
+         {}
+     };
+     shader = shader_get("blit", defines, ATTR_NAMES, init_shader);
+diff --git a/tools/make-assets.py b/tools/make-assets.py
+index a5c5a19..e5c0fd1 100755
+--- a/tools/make-assets.py
++++ b/tools/make-assets.py
+@@ -30,7 +30,7 @@ if len(sys.argv) > 1:
+     ROOT = sys.argv[1]
+     DEST = sys.argv[2]
+ 
+-if os.path.dirname(__file__) != "./tools":
++if os.path.relpath(os.path.dirname(__file__)) != "tools":
+     print("Should be run from root directory")
+     sys.exit(-1)
+ 

@@ -88,6 +88,14 @@ docker/pictures/recipe.py together ~/survey ~/photos app/pictures
 packaging/pictures.sh
 ```
 
+The faint stars are another one: `apt install ./stargazer-stars_*_all.deb`. Without it the sky ends at magnitude 7. To make it again, from the internet, in an hour and with 2 GB of disk:
+
+```sh
+docker/stars/recipe.py fetch ~/gaia                   # 37 million stars of Gaia DR3, from ESA's archive
+docker/stars/recipe.py tiles ~/gaia app/stars
+packaging/stars.sh
+```
+
 A card for the pictures, once: `mkfs.ext4 -L pictures /dev/mmcblk0p1`, and in `/etc/fstab`
 `LABEL=pictures /var/lib/stargazer/indigo_image_cache ext4 noatime,nofail,x-systemd.device-timeout=10 0 2`. Without the card the pictures go to the disk of the system.
 
@@ -172,6 +180,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
+| `scripts/app_near.py` | our app: the sky from near, with its pictures and its faint stars: do they lie in the same places, and what does a finger find |
 | `scripts/app_sky_back.py` | our app: the sky comes back when the browser takes the graphics away |
 | `scripts/app_awake.py` | our app: the screen stays on when he wants it, where an iPhone would allow it |
 

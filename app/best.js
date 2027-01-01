@@ -25,6 +25,9 @@ export function best(app, setups) {
     return plan;
   }
 
+  // For the sky, which shows them when he looks near: null as long as it is not known what there is.
+  const around = objects => Object.keys(album).length && objects.length ? objects.filter(o => album[o.key]?.sky).map(({ ra, dec, size, key }) =>
+    ({ url: picture({ key }, '-sky'), ra, dec, size, wide: album[key].sky[0], dots: album[key].sky[1] })) : null;
   const picture = (o, which) => `pictures/${o.key.toLowerCase().replaceAll(' ', '')}${which}.webp`;
   // Red at night, whatever the picture is: the light of it goes through a red glass (style.css).
   const glass = (src, className, ...marks) => h('div', { className: `glass ${className}` }, h('img', { src, alt: '', decoding: 'async', loading: 'lazy' }), ...marks);
@@ -102,7 +105,7 @@ export function best(app, setups) {
   const openObject = o => { shown = o; at = 0; app.open('object'); };
 
   return {
-    openObject, plan: tonightNow,
+    openObject, around, plan: tonightNow,
     pages: {
       best: {
         what: () => [last.key, Boolean(tonightNow()), last.key, Object.keys(album).length, app.saved.day, setups.now().title],
