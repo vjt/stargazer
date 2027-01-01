@@ -83,12 +83,12 @@ export const text = {
     // a way that is refused has another one
     via: name => `Vai prima su ${name}: così lo evita.`, noVia: 'Prima portalo tu più in alto, con le frecce.',
     lost: () => 'Non sa dove guarda: da solo non va da nessuna parte.',
-    mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
+    mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', follows: () => 'Segue il cielo: prima fermalo, in «Sposta».', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
     other: () => 'Non è partito: comanda un altro telefono.', stopped: () => 'Non è partito: nel frattempo qualcuno ha premuto STOP.',
     unknown: () => 'Il telescopio non accetta questo ordine.',
     parked: () => 'È parcheggiato: prima toglilo dal parcheggio.', busy: () => 'Prima ferma guida e foto.', pole: () => `${text.move.pole}.`,
     side: () => 'La montatura non dice da che parte sta il tubo: con i segni di dove tocca, così non si muove.',
-    settling: () => 'Un momento: la montatura riprende le velocità che hai scelto. Riprova.', settings: () => text.keeper.broken,
+    settling: () => 'Un momento: la montatura riprende quello che hai scelto. Riprova.', settings: () => text.keeper.broken,
   },
 
   // the program on the telescope that looks where it goes
@@ -174,6 +174,8 @@ export const text = {
     noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
     away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
     idle: (name, away) => away ? `È collegata ${name}.` : `${name} è collegata, ma adesso guardi tu.`, take: name => `Usa ${name}`,
+    align: 'Allineamento', ONE: 'Una stella', MANY: 'Più stelle', stars: (n, most) => `${one(n, 'stella', 'stelle')} su ${number(most)}`,
+    alignText: 'Se cambi, poi devi ridire alla montatura dove guarda.', alignLost: 'Adesso la montatura non sa dove guarda: diglielo quando torni al cielo.', alignFailed: 'La montatura non ha cambiato.',
     sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
     skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
     failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',
@@ -228,7 +230,7 @@ export const text = {
 
   // a mount that has just been switched on does not know where it looks
   lost: {
-    ask: 'Dove guarda?', askText: 'La montatura non lo sa: appena accesa è sempre così.',
+    ask: 'Dove guarda?', askText: 'La montatura non lo sa: è così appena accesa, e quando cambi l’allineamento.',
     home: 'Al polo, pesi in basso', star: 'Su una stella', skip: 'Salta',
     findStar: 'Quale stella?', findStarText: 'Tocca nel cielo quella che hai al centro, o cercala.',
     skipped: 'Non sa dove guarda', skippedText: 'Lo muovi tu, con le frecce o col pad. Da solo non può andare da nessuna parte, e non può evitare il Sole: puntalo lì solo col filtro davanti, anche al cercatore.',

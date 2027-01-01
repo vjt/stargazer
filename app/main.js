@@ -460,7 +460,7 @@ function card(now) {
     const { sure, act } = question;
     return { title: sure.title, lines: [sure.text], acts: [[sure.yes, act], [sure.no, () => { question = null; draw(); }, true]] };
   }
-  if (!now.connected) lost = '';
+  if (!now.connected || now.known) lost = '';  // it may have to be asked again the same evening
   if (!now.known && (!lost || now.parked) && !now.moving) {
     return { title: text.lost.ask, lines: [text.lost.askText], acts: [
       ...(m().state('MOUNT_HOME_SET') ? [[asking || text.lost.home, home, true]] : []),
