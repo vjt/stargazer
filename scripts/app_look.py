@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Where he looks, in a phone-sized browser, against the simulators: the card that he closes, the sky that stands still.
+"""Where he looks, in a phone-sized browser, against the simulators: the card that he closes, the sky that stands still, and the words that say where that is.
 
-usage: app_look.py [PART ...]     parts: shut, hold   (all of them if none is given)
+usage: app_look.py [PART ...]     parts: shut, hold, where   (all of them if none is given)
 
   shut    the small x takes the chosen object away, from the card and from the sky, also one that moves and is told anew each second
   hold    the clock of the sky is put forward by seconds and hours: what he looks at stays where it is on the screen, and so does a chosen Moon among its stars
+  where   the size of the view and its middle, in the words on the page, against the engine: the middle only when it is not the telescope's
 Pictures go to docs/screenshots/app-look-*.jpg.
 """
 import asyncio
 import json
+import re
 import sys
 
 from app_browser import Phone
@@ -118,7 +120,45 @@ async def hold(i, b):
     assert off < 0.01
 
 
-PARTS = {"shut": shut, "hold": hold}
+async def where(i, b):
+    await calm(i)
+    await b.go()
+    await b.worker(HELP)
+    words = lambda: b.js("document.querySelector('#view').innerText")
+    await b.until("document.querySelector('#view').innerText === 'Campo 75°'", 3)  # it is the telescope's middle: the line at the top has it
+    await drag(b, -150, -60)
+    await b.until("document.querySelector('#view').innerText.includes('Centro')", 2)
+    await b.worker("core.fov = 1.2 * D, wake(1000), 0")
+    await b.until("document.querySelector('#view').innerText.includes('Campo 1,2°')", 2)
+    said, true = await words(), await b.worker("looksAt()")
+    h, m, sign, d, n = re.search(r"Centro (\d+)h (\d+)m, ([+−])(\d+)° (\d+)′", said).groups()
+    ra, dec = int(h) + int(m) / 60, (int(d) + int(n) / 60) * (1 if sign == "+" else -1)
+    print("the page says:", said.replace("\n", " / "), "- the engine:", true)
+    assert abs((ra - true["ra"] + 12) % 24 - 12) <= 0.51 / 60 and abs(dec - true["dec"]) <= 0.51 / 60
+    # A view that moves tells it a few times a second, one that stands still not at all.
+    count = "globalThis.told = 0; const tells = postMessage; postMessage = m => { told += 'view' in m; tells(m); }; 0"
+    await b.worker(count)
+    await asyncio.sleep(3)
+    assert await b.worker("told") == 0, "it says the same again"
+    await finger(b, "touchStart", (200, 250))
+    for n in range(40):
+        await finger(b, "touchMove", (200 + n * 2, 250))
+        await asyncio.sleep(0.05)
+    await finger(b, "touchEnd")
+    often = await b.worker("told")
+    print(f"while he drags for two seconds and more: told {often} times")
+    assert 2 <= often <= 25
+    small = await b.js("parseFloat(getComputedStyle(document.querySelector('#view')).fontSize)")
+    assert small <= 15
+    await search(b, "45", "Pleiadi")
+    await asyncio.sleep(3)
+    await b.picture("app-look-where")
+    await b.press("Telescopio")
+    await b.until("!document.querySelector('#view').innerText.includes('Centro')", 3)
+    print("back at the telescope:", await words())
+
+
+PARTS = {"shut": shut, "hold": hold, "where": where}
 
 
 async def main():

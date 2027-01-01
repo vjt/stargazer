@@ -398,6 +398,7 @@ function drawNow() {
   $('sky').classList.toggle('nowhere', !told.site);  // the sky of a place that nobody gave would be a lie
 
   $('center').hidden = skyState || following || !now.at;
+  put($('view'), !skyState && told.site && view ? text.view(view) : '', s => s);
   if (sky) tellSky(now);
   photos.watch();
   app.evening.watch();
@@ -525,7 +526,7 @@ const know = o => { const k = key(o.names); return { ...o, ...facts[k], key: k }
 // ---- the sky
 
 const WONDER = 60000;  // for each minute of arc that a planet is wide: with this Jupiter is worth as much as the most famous nebulae (night.js)
-let told = {};
+let told = {}, view = null;  // what the sky was told, and what it says of where he looks
 // How the camera is turned, when a picture has said it: it stays so until he turns it by hand.
 const turned = sees => sees.camera && saved.lens?.camera === sees.title ? { ...sees, turn: saved.lens.turn } : sees;
 function tellSky(now) {
@@ -549,6 +550,7 @@ function hearSky(message) {
   }
   if (message.planets) planets = message.planets.map(o => ({ ...know(o), names: called(o.names, o.type), famous: true, fame: o.id !== 'Sun' && o.size && WONDER * o.size })).sort((a, b) => a.mag - b.mag);
   if ('follow' in message) following = message.follow;
+  if (message.view) ({ view } = message);
   if ('picked' in message) {
     const { picked } = message;
     if (!picked || !chosen || !same(picked, chosen, 1)) note = '';

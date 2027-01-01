@@ -172,6 +172,16 @@ function tellPlanets() {
   if (core) say({ planets: BODIES.map(n => describe(stel.getObj('NAME ' + n))) });
 }
 
+// Where he looks: the sky from side to side in minutes of arc, and its middle when that is not where the telescope looks. As exact as the page writes it, and only when
+// that has changed: not at each frame of a hand that drags.
+let viewed = '';
+function tellView() {
+  if (!core) return;
+  const [ra, dec] = stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'ASTROM', middle())), minute = x => Math.round(x * 60) / 60;
+  const view = { width: Number((core.fov / D * 60).toPrecision(3)), at: follow && telescope ? null : { ra: minute(stel.anp(ra) / H), dec: minute(dec / D) } };
+  if (viewed !== (viewed = JSON.stringify(view))) say({ view });
+}
+
 // ---- start
 
 function start(canvas) {
@@ -226,6 +236,7 @@ function ready(engine, canvas) {
 
 setInterval(tick, 1000);
 setInterval(tellPlanets, 60000);
+setInterval(tellView, 250);  // fast enough for an eye, by guess
 
 // ---- what the page may say
 

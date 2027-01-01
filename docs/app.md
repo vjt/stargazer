@@ -284,6 +284,8 @@ when the app has been closed and is opened again, it begins with the first tap; 
 **Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no
 name, because something else than this page chose it, is called by its coordinates.
 
+**Where he looks** is another thing once he has turned the sky: small, above the card, stands how much of it he sees from side to side ("Campo 1,2°"), and, while the view does not follow the telescope, which place is in the middle ("Centro"), to the minute. Four times a second at most, and only when it changes (`app_look.py where`).
+
 **What he has chosen** has the card, with a small x in its corner. The x takes the choice away, and the ring from the sky: the card is again the one of a page where nothing is chosen (`app_look.py shut`).
 
 **The sky** is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine) (AGPL-3.0) at commit e7ed3c8, compiled to WebAssembly in docker in 45 seconds, with

@@ -68,6 +68,8 @@ export const text = {
   coords: ({ ra, dec }, brief) => `${brief ? '' : 'AR '}${sixty(ra, ['h', 'm', 's'], brief).replace(/^24/, '00')}, ${brief ? '' : 'dec '}${dec < 0 ? '−' : '+'}${sixty(dec, ['°', '′', '″'], brief)}`,
   aim: ({ altitude, azimuth }) => `${number(altitude)}° a ${wind(azimuth)}`,
   short: altitude => altitude > 0 ? `${number(altitude)}°` : 'sotto',
+  // how much of the sky he sees, from side to side; and where, when that is not where the telescope looks
+  view: ({ width, at }) => [`Campo ${wide(width)}`, at && `Centro ${text.coords(at, true)}`].filter(Boolean).join('\n'),
   size: minutes => minutes >= 60 ? `largo ${(minutes / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : `largo ${number(minutes)}′`,
 
   refused: {
