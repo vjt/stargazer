@@ -257,7 +257,9 @@ that was given through INDIGO, and what is changed with the keypad is not seen. 
 The field of an eyepiece comes from its field stop when he knows it, else from the apparent field that is written on it. The equipment is one file on the telescope, `/gear.json`, which nginx reads and writes by itself (64 kB at most, only for our own page):
 every phone finds the same. The phone keeps a copy, for a telescope that is new.
 
-**The frame** in the sky, and on the pictures of the survey, is as large as what is seen (`app_best.py frame`). How the camera is turned nobody knows until a picture has been compared with the stars: it is drawn with its long side east-west, and the page says so.
+**The frame** in the sky, and on the pictures of the survey, is as large as what is seen (`app_best.py frame`). It is whole where the telescope looks. While he looks somewhere else the same one is drawn in dashes in the middle of the screen, and he
+drags the sky under it to see what would be in it there; "Telescopio" brings him back, and the dashes go away. At night a second colour is not possible, so they differ by the line. How the camera is turned nobody knows until a picture has been
+compared with the stars (issue 2): both are drawn with the long side east-west, and the page says so. The engine has lines of one width and no dashes, so each frame is 48 narrow pieces: 2.9 ms for each picture of the sky on the Raspberry (MEASURED), no memory lost after 12000.
 
 **The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.

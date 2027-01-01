@@ -3,7 +3,7 @@
 importScripts('sky/stellarium-web-engine.js');
 
 const H = Math.PI / 12, D = Math.PI / 180;
-let stel, core, size, words, ring, dot, sunRing, border, telescope, frame, night = true;
+let stel, core, size, words, ring, dot, sunRing, border, edges, telescope, frame, night = true;
 const BACK = 0.7;  // seconds
 let follow = true;  // the telescope stays in the middle; only here is it decided, the page is told
 let gliding = 0;     // until when the view is on its way back to the telescope: a new position does not cut it short
@@ -21,6 +21,7 @@ function draw() {
   dot.size = [shown / 4, shown / 4];
   core.observer.view_offset_alt = core.fov / 5;  // the middle of what the card leaves free, not of the screen
   stel._core_update();
+  drawFrames();  // the engine has just moved the view
   stel._core_render(size.width, size.height, size.dpr);
   frames.push([start, performance.now() - start]);
   if (start < awake) ask();
@@ -52,16 +53,32 @@ function look(at, seconds) {
   wake(seconds && seconds * 1000 + 500);
 }
 
-// What is seen through the telescope, as large as it is: a circle, or a rectangle. Nobody knows yet how the camera is turned: its long side lies east-west.
-function drawFrame() {
-  const sees = telescope && frame?.width ? frame : null, [x, y, z] = sees ? vector(telescope) : [], flat = Math.hypot(x, y) || 1;
-  const east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat];
-  const to = (a, b) => { const [ra, dec] = stel.c2s([x, y, z].map((v, i) => v + east[i] * Math.tan(a) + north[i] * Math.tan(b))); return [ra / D, dec / D]; };
-  const half = sees && [sees.width / 120 * D, sees.height / 120 * D];
-  const line = !sees ? [] : sees.round ? Array.from({ length: 48 }, (_, i) => to(half[0] * Math.cos(i * Math.PI / 24), half[1] * Math.sin(i * Math.PI / 24)))
-    : [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => to(a * half[0], b * half[1]));
-  border.setData({ type: 'FeatureCollection', features: line.length ? [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...line, line[0]]] } }] : [] });
-  if (line.length) border.filterAll(() => ({ fill: [0, 0, 0, 0], stroke: [1, 0.15, 0.1, 1] }));  // the engine takes the colours only like this
+// What is seen through the telescope, as large as it is, a circle or a rectangle: whole where the telescope looks, in dashes in the middle
+// of the screen while he looks somewhere else, to see what would be in it there. Nobody knows yet how the camera is turned: its long side lies east-west.
+function drawFrames() {
+  const sees = frame?.width, { yaw, pitch } = core.observer;
+  const whole = sees && telescope ? pieces(vector(telescope)) : [];
+  const aside = sees && !(follow && telescope) ? pieces(stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(yaw, pitch))) : [];
+  edges = { whole, dashes: aside.filter((_, i) => i % 2 === 0) };
+  const features = [...edges.whole, ...edges.dashes].map(piece => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...piece, piece[0]]] } }));
+  border.setData({ type: 'FeatureCollection', features });
+  if (features.length) border.filterAll(() => ({ fill: [1, 0.15, 0.1, 1], stroke: [0, 0, 0, 0] }));  // the engine takes the colours only like this
+}
+
+const ROUND = Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24), Math.sin(i * Math.PI / 24)]);
+const SQUARE = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], i, all) => {
+  const [c, d] = all[(i + 1) % 4];
+  return Array.from({ length: 12 }, (_, n) => [a + (c - a) * n / 12, b + (d - b) * n / 12]);
+});
+// The engine has lines of one width only, and no dashes: this line is made of 48 narrow pieces, as wide on the screen whatever the zoom.
+function pieces([x, y, z]) {
+  const flat = Math.hypot(x, y) || 1, east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat];
+  const edge = more => (frame.round ? ROUND : SQUARE).map(([a, b]) => {
+    const [e, n] = [a * (Math.tan(frame.width / 120 * D) + more), b * (Math.tan(frame.height / 120 * D) + more)];
+    return stel.c2s([x, y, z].map((v, i) => v + east[i] * e + north[i] * n)).slice(0, 2).map(v => v / D);
+  });
+  const inside = edge(0), outside = edge(core.fov / 260);
+  return inside.map((at, i) => [at, inside[(i + 1) % 48], outside[(i + 1) % 48], outside[i]]);
 }
 
 function describe(object) {
@@ -176,12 +193,11 @@ const orders = {
     telescope = at;
     ring.border_color = [1, 0.15, 0.1, at ? 1 : 0];
     dot.color = [1, 0.15, 0.1, at ? 1 : 0];
-    drawFrame();
     if (!at) return;
     ring.pos = dot.pos = [...vector(at).slice(0, 3), 0];
     if (follow && performance.now() > gliding) look(at, at.moving ? 0.3 : 0);  // positions come five times a second: glide from one to the next
   },
-  frame(sees) { frame = sees; drawFrame(); },
+  frame(sees) { frame = sees; },
   follow() {
     setFollow(true);
     if (!telescope) return;

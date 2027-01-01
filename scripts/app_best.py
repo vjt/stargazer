@@ -5,7 +5,7 @@ usage: app_best.py [PART ...]     parts: gear, best, frame   (all of them if non
 
   gear    a telescope, eyepieces and a Barlow lens are written with our own keys, a setup is put together, and another phone finds it
   best    the list is in the order of the night; an object has its pictures, its numbers and its curve; Go sends the telescope there
-  frame   what the camera sees, and what the eyepiece sees, is drawn in the sky as large as it is
+  frame   what the camera sees, and what the eyepiece sees, is drawn in the sky as large as it is, where the telescope looks; the same in dashes where he looks, when that is another place
 Every page is red on black at night, and its buttons are big enough. Pictures go to docs/screenshots/app-best-*.jpg.
 """
 import asyncio
@@ -162,14 +162,23 @@ async def best(i, b):
 
 
 async def drawn(b):
-    """How large the frame is in the sky, in degrees, both ways: from what the engine is told to draw."""
+    """What the engine was told to draw: how large the frame is, in degrees, both ways; how far its middle is from where the telescope looks;
+    how many dashes there are, and how far the middle of those is from the middle of the screen, which is so many degrees from the telescope.
+    And how many points of the screen around its middle are lit by that, and by nothing else."""
     return await b.worker("""(() => {
-      const { setData } = border; let told;
-      border.setData = data => { told = data; setData(data); };
-      drawFrame();
-      border.setData = setData;
-      const last = told.features[0].geometry.coordinates[0].map(([ra, dec]) => stel.s2c(ra * D, dec * D).slice(0, 3)), far = (a, b) => 2 * Math.asin(Math.hypot(...a.map((x, i) => x - b[i])) / 2) / D;
-      return last.length === 5 ? [far(last[0], last[1]), far(last[1], last[2])] : [far(last[0], last[24]), far(last[12], last[36])];
+      const unit = v => { const n = Math.hypot(...v.slice(0, 3)); return v.slice(0, 3).map(x => x / n); };
+      const far = (a, b) => 2 * Math.asin(Math.hypot(...unit(a).map((x, i) => x - unit(b)[i])) / 2) / D;
+      const inner = list => list.flatMap(p => p.slice(0, 2)).map(([ra, dec]) => stel.s2c(ra * D, dec * D).slice(0, 3)), mean = list => list.reduce((s, v) => s.map((x, i) => x + v[i]), [0, 0, 0]);
+      const whole = inner(edges.whole).filter((_, i) => i % 2 === 0), dashes = inner(edges.dashes);
+      const screen = stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(core.observer.yaw, core.observer.pitch)), scope = vector(telescope);
+      const told = [...(frame.round ? [far(whole[0], whole[24]), far(whole[12], whole[36])] : [far(whole[0], whole[12]), far(whole[12], whole[24])]),
+        far(mean(whole), scope), dashes.length / 2, dashes.length ? far(mean(dashes), screen) : 0, far(screen, scope)];
+      const gl = stel.canvas.getContext('webgl'), side = Math.round(size.width * size.dpr / 3), had = frame;
+      const lit = () => { draw(); const dots = new Uint8Array(side * side * 4);
+        gl.readPixels((size.width * size.dpr - side) / 2, Math.round(stel.canvas.height * (0.5 + 0.2 * size.width / size.height) - side / 2), side, side, 6408, 5121, dots);
+        return dots.filter((v, i) => i % 4 === 0 && v > 150).length; };
+      const on = lit(); frame = null; const off = lit(); frame = had; draw();
+      return [...told, on - off];
     })()""")
 
 
@@ -185,10 +194,27 @@ async def frame(i, b):
     await b.worker("core.fov = 4 * Math.PI / 180, wake(3000)")
     await asyncio.sleep(3)
     await b.picture("app-best-frame")
-    long, short = await drawn(b)
+    long, short, off, dashes, *_ = await drawn(b)
     wide, high = (i.get(I, "CCD_INFO", side) * i.get(I, "CCD_INFO", "PIXEL_SIZE") / 1000 / 1140 * 57.2958 for side in ("WIDTH", "HEIGHT"))
     print(f"the camera sees {wide:.2f} x {high:.2f} degrees, drawn {long:.2f} x {short:.2f}")
     assert abs(long / wide - 1) < 0.06 and abs(short / high - 1) < 0.06
+    assert off < 0.01 and dashes == 0, (off, dashes)
+    # The sky is dragged: the frame stays on the telescope, and the same one in dashes in the middle of the screen; the button takes it away again.
+    await b.worker("core.fov = 4 * Math.PI / 180, wake(1000)")
+    await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 300, "y": 250}])
+    for n in range(1, 11):
+        await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 300 - 9 * n, "y": 250 + 2 * n}])
+        await asyncio.sleep(0.05)
+    await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    await asyncio.sleep(2)
+    await b.picture("app-best-aside")
+    *_, off, dashes, middle, away, lit = await drawn(b)
+    print(f"dragged: {dashes:.0f} dashes, {middle:.3f} degrees from the middle of the screen, which is {away:.1f} from the telescope; the whole frame {off:.3f} from the telescope; {lit} points of the screen")
+    assert dashes == 24 and middle < 0.01 and off < 0.01 and away > 0.5 and lit > 100
+    await b.js("document.getElementById('center').click()")
+    await asyncio.sleep(3)
+    *_, off, dashes, _, away, _ = await drawn(b)
+    assert dashes == 0 and away < 0.05, (dashes, away)
     # Without the camera it is the circle of the eyepiece; and a finger inside it still finds the star below.
     await i.change(I, "FILTER_CCD_LIST", {"NONE": True})
     await b.js("""fetch('/gear.json', { method: 'PUT', body: JSON.stringify({ tubes: [{ id: 1, name: '', aperture: 160, focal: 1140 }],
@@ -196,7 +222,7 @@ async def frame(i, b):
     await b.until("JSON.parse(localStorage.stargazer).gear?.eye === 3", 5)
     await asyncio.sleep(2)
     await b.picture("app-best-circle")
-    long, short = await drawn(b)
+    long, short, off, dashes, *_ = await drawn(b)
     print(f"the eyepiece sees {17.6 / 1140 * 57.2958:.2f} degrees, drawn {long:.2f} x {short:.2f}")
     assert abs(long / (17.6 / 1140 * 57.2958) - 1) < 0.06 and abs(short / long - 1) < 0.06
     middle = await b.js("(() => { const r = document.querySelector('#sky').getBoundingClientRect(); return [r.width / 2, r.height * 0.4]; })()")
