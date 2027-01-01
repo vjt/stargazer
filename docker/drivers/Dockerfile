@@ -23,8 +23,10 @@ RUN for t in arm-linux-gnueabihf aarch64-linux-gnu; do /library.sh outside $t > 
 # And the light of its polar scope can be set, and the speeds of its arrows; and it no longer stops and starts for an order that changes nothing.
 # And while it moves its position is read more often.
 # And the library lost the last word about a property, when it was said while the word before was still being told (docs/findings.md).
-COPY ccd_ptp.patch mount_lx200.patch libindigo.patch last_word.c /
+# And it took hot points for stars in a dark sky of 8 bits, where more than half of the points are the same.
+COPY ccd_ptp.patch mount_lx200.patch libindigo.patch last_word.c dark_sky.c /
 RUN git apply /ccd_ptp.patch /mount_lx200.patch /libindigo.patch \
  && for t in arm-linux-gnueabihf aarch64-linux-gnu; do /library.sh inside $t; done \
- && if [ "$(uname -m)" = aarch64 ]; then aarch64-linux-gnu-gcc -std=gnu11 -DINDIGO_LINUX -Iindigo_libs /last_word.c -o /last_word -L/library/aarch64-linux-gnu -lindigo -Wl,--allow-shlib-undefined \
-     && LD_LIBRARY_PATH=/library/aarch64-linux-gnu /last_word; fi
+ && if [ "$(uname -m)" = aarch64 ]; then for c in last_word dark_sky; do \
+     aarch64-linux-gnu-gcc -std=gnu11 -DINDIGO_LINUX -Iindigo_libs /$c.c -o /$c -L/library/aarch64-linux-gnu -lindigo -Wl,--allow-shlib-undefined \
+     && LD_LIBRARY_PATH=/library/aarch64-linux-gnu /$c || exit 1; done; fi

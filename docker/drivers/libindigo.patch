@@ -208,3 +208,16 @@
  	int allocated_count;                ///< number of allocated property items
  	int count;                          ///< number of used property items
  	indigo_item items[];                ///< property items
+--- a/indigo_libs/indigo_raw_utils.c
++++ b/indigo_libs/indigo_raw_utils.c
+@@ -2861,7 +2861,9 @@
+ 									break;
+ 								}
+ 							}
+-							c_stddev = mad * 1.4826;
++							/* Samples are whole numbers: when more than half of them are the same, the spread is not nothing but less than can be seen. With nothing, every
++							   sample above the background would be a star. */
++							c_stddev = fmax(mad, 0.5) * 1.4826;
+ 							cell_medians[gy][gx] = (double)median_value;
+ 							cell_stddevs[gy][gx] = c_stddev;
+ 							free(dev_hist);

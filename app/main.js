@@ -35,7 +35,7 @@ function stop(event) {
   question = null;
   $('stop').classList.add('sent');
   setTimeout(() => $('stop').classList.remove('sent'), 400);
-  indigo.until(() => !mount().moving && !mount().tracking && !guide.now().running, 5).then(good => { stopFailed = !good; draw(); });
+  indigo.until(() => !mount().moving && !mount().tracking && !guide.now().busy, 5).then(good => { stopFailed = !good; draw(); });
   hand.drop();
   axle.end();
   app.evening.end();
@@ -137,7 +137,7 @@ async function free() {
   guide.end();
   app.evening.end();
   photos.end();
-  if (await indigo.until(() => !mount().moving && !guide.now().running && !m().value('ABORT_RELATED_PROCESS', 'GUIDER') && !photos.now().busy, 5)) return true;
+  if (await indigo.until(() => !mount().moving && !guide.now().busy && !m().value('ABORT_RELATED_PROCESS', 'GUIDER') && !photos.now().busy, 5)) return true;
   note = text.failed.busy;
   draw();
 }
@@ -365,6 +365,7 @@ function drawNow() {
   const now = mount();
   document.documentElement.classList.toggle('day', Boolean(saved.day));
   awake('open', Boolean(saved.awake));
+  awake('focus', page === 'guide' && guide.now().looks);  // both hands are at the telescope
 
   const state = !indigo.live ? text.silent : !now.connected ? text.noMount : now.parking ? text.parking : now.moving ? text.moving
     : now.parked ? text.parked : busyWords() || (now.tracking ? text.tracking : text.still);

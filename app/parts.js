@@ -40,7 +40,7 @@ export function awake(why, on) {
 
 // A picture from INDIGO, as wide as the page. At night only its red is left. `marks` draws over it, in the points of the
 // picture itself; `pressed` hears a finger, in the same points. `faint`: the sky behind the stars does not matter, it may go
-// dark. `seen` gets the stars that are in each new picture, and the moment at which INDIGO offered it. `sky` says where a picture should be looked for, or nothing
+// dark. `seen` gets the stars that are in each new picture, of a raw one the strongest (focus.js), and the moment at which INDIGO offered it. `sky` says where a picture should be looked for, or nothing
 // (picture-worker.js, where()); `solved` gets how far it has got, and the answer.
 export function view(app, { marks = () => {}, pressed = () => {}, faint = false, seen, sky = () => null, solved } = {}) {
   const canvas = h('canvas', { className: 'view', hidden: true }), worker = new Worker('picture-worker.js', { type: 'module' });
@@ -85,8 +85,8 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     if (mine) {
       image = data.picture ? data : null;
       if (image) canvas.hidden = false;
+      if (image) seen?.(data.stars, mine, data.width, data.height);  // before the marks, which may be about them
       paint();
-      if (image) seen?.(data.stars, mine, data.width, data.height);
     }
     app.draw();
   };

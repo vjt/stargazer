@@ -67,3 +67,13 @@ test('an agent that forgets its star because the mount starts is not at work', (
   says('Busy', [{ name: 'EXPOSURE', value: true }]);
   assert.equal(m.works('Imager Agent'), true);
 });
+
+test('a picture is new when its value comes, not when INDIGO says that it takes the next one', () => {
+  const m = new Mirror(), at = [], say = (kind, state, items) => { m.apply({ [`${kind}BLOBVector`]: { device: 'Guider Agent', name: 'CCD_IMAGE', state, items } }); at.push(m.given('CCD_IMAGE', 'Guider Agent')); };
+  say('def', 'Ok', [{ name: 'IMAGE', value: '/blob/old.raw' }]);  // of who knows when
+  say('set', 'Ok', [{ name: 'IMAGE', value: '/blob/1.raw' }]);
+  say('set', 'Busy', [{ name: 'IMAGE' }]);
+  assert.equal(at[0], undefined);
+  assert.ok(at[1] && at[2] === at[1], at.join());
+  assert.equal(m.value('CCD_IMAGE', 'IMAGE', 'Guider Agent'), '/blob/1.raw');
+});
