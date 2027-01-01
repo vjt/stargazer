@@ -28,7 +28,7 @@ onmessage = async ({ data: { path, when, wide, look, sky, drop } }) => {
     const at = sky && await where(await scaled(Math.min(1, Math.sqrt(FEW / (width * height)))), width, sky, signal, say);
     if (at && !signal.aborted) say({ where: at });
   } catch (why) {
-    say({ why: String(why) });
+    if (!signal.aborted) say({ why: String(why) });  // one that nobody wants may be asked for again meanwhile, and that one is not lost
   }
 };
 
