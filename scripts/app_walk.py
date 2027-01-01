@@ -147,6 +147,7 @@ async def way(i, b):
     await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": 100, "y": 250}])
     for k in range(1, 6):
         await b.call("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": 100 + k * 20, "y": 250}])
+    await asyncio.sleep(0.2)  # the finger rests before it leaves: after a throw Chrome takes the next tap for the hand that stops it, and there is no click (MEASURED)
     await b.call("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
     await b.press("Telescopio")
     await b.until("document.querySelector('#center').hidden", 3)
