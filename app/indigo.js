@@ -30,6 +30,7 @@ export class Mirror {
       const prop = this.props.get(key);
       if (body.state) prop.state = body.state;
       prop.at = Date.now();
+      prop.news = true;
       for (const item of body.items || []) prop.items[item.name] = { ...prop.items[item.name], ...item };
     } else if (kind === 'deleteProperty') {
       for (const k of this.props.keys()) if (body.name ? k === key : k.startsWith(body.device + '.')) this.props.delete(k);
@@ -42,6 +43,7 @@ export class Mirror {
   // Whenever the mount starts, its agent has the other two forget their star: Busy for some milliseconds, and no work.
   works(agent) { return this.state('AGENT_START_PROCESS', agent) === 'Busy' && !this.value('AGENT_START_PROCESS', 'CLEAR_SELECTION', agent); }
   at(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.at; }  // when INDIGO last spoke of it
+  news(name, agent = MOUNT) { return Boolean(this.props.get(`${agent}.${name}`)?.news); }  // it has happened since we listen; if not, it was so already, since who knows when
 }
 
 const SILENCE = 1000;  // ms after which we ask whether somebody is there
@@ -163,11 +165,12 @@ export class Indigo {
   said(agent) { return this.complaints.filter(([device]) => device === agent).map(([, words]) => words); }
 
   // Before an order goes how many STOPs we know of: one from before a STOP does nothing when it arrives after it.
-  change(name, items, agent = MOUNT) {
+  // What he has ordered once and goes in several steps says with each how many there were when he pressed: `knew`.
+  change(name, items, agent = MOUNT, knew = this.stops()) {
     this.complaints = [];
     this.refusal = null;
     if (!this.live) return;
-    if (this.stops() !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
+    if (knew !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: knew }));
     this.#ws.send(order(agent, name, items));
   }
   stops() { return this.mirror.value('STOPS', 'COUNT', BRAKE); }

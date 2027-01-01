@@ -18,11 +18,13 @@
 | `files.js` | the files on the telescope: their names, and what is in them |
 | `devices.js` | which cameras, what moves the mount for the guider, the focal lengths |
 | `parts.js` | the pieces that the pages are made of; `view`, a picture from INDIGO |
-| `picture-worker.js` | gets a picture, makes it small and finds its stars, in a thread of its own |
+| `picture-worker.js` | gets a picture, makes it small, finds its stars and where it looks, in a thread of its own |
 | `shift.js` | the stars in a picture, and how far they moved. No page in it |
 | `pole.js` | the axis to the pole: its page, its turning, its pictures |
 | `axis.js`, `axis-worker.js` | which stars are in a picture of the pole, and where the axis is. No page in the first |
 | `pole-stars.js` | the 167 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
+| `solve.js` | where a picture looks: its stars against those of the sky. No page in it |
+| `spots.js` | the stars in a picture, with the smallest error in their places. No page in it |
 | `best.js` | tonight's best, and the page of an object |
 | `night.js` | the sums for it: the dark, the Moon and its light, when an object stands well, what it is worth, how much a telescope sees. No page in it |
 | `setups.js` | the equipment, and the setups that are put together from it |
@@ -238,6 +240,19 @@ The page talks to the camera itself, not to an agent, so the guider and the pict
 
 `app_pole.py` tries it with pictures made for where the simulated mount is.
 
+**Where a picture looks.** Each light picture is compared with the stars of the sky, on the phone (`solve.js`, `picture-worker.js`). The page says how far the object is from the middle; "Centra" tells the mount where it really looks, sends it to the object again and takes another trial picture.
+
+- *Which stars.* Those of the package `stargazer-stars`, the same tiles that the sky is drawn from; nothing else is downloaded. Without the package the page says so, and that is all that is missing.
+- *How.* As for the pole: pairs of stars propose, the others vote, and seven that agree are a guess. So a picture with fewer than seven stars is not looked for at all. It gives the middle, the turn of the camera, whether it is mirrored, and the true focal length.
+- *When it is sure.* Seven can agree by chance: MEASURED, in 2 of 82 small pictures (800 x 600) of nothing. So each guess is counted again among fainter stars, and two in five of the picture's points must lie on one. That the focal length is the one that was typed proves nothing: typed 6% wrong, the true ones were found outside of that range, and the false ones lay in it.
+- *How far it searches.* First around the place that the mount says, then wider. The whole sky only for a trial picture, and only while the page is shown: it takes long, and a series would begin it again with each picture.
+- *What it teaches the mount.* Only a place that is still true. A picture that was there before this phone listened (INDIGO offers its last one at every new connection) or a mount that was moved since: then it says how far the object was, and "Centra" is not there. A mount that stands still has lost the sky meanwhile, and that is counted in (`behind`).
+- *"Centra" is several orders*: sync, goto, picture. A STOP between two of them ends all of it: each order says how many STOPs there were when he pressed, and the keeper refuses what is older than the last one. The same is now so for "Vai".
+- *The frame in the sky* is turned as the camera is, from the first picture that was recognised.
+
+`app_solve.py` tries it with pictures made for where the simulated mount is, wrong by some minutes of arc, by 25 degrees, with too few stars, turned by the camera, with a line that is slow or fails, and without the package.
+With `PICTURES=folder` its part `own` takes true pictures (the folder has a `list.json`: see the function); they are not in this repository.
+
 **The light of the polar scope** is on the same page, for who looks through it instead: ten buttons, 0 is off. Only a mount that offers it (`X_STARGO_POLAR_LIGHT`, ours) shows them. The StarGO does not say how bright it is, so the page shows the last number
 that was given through INDIGO, and what is changed with the keypad is not seen. Not tested: nobody has seen the light go on with it yet (`docs/findings.md`).
 
@@ -259,7 +274,7 @@ every phone finds the same. The phone keeps a copy, for a telescope that is new.
 
 **The frame** in the sky, and on the pictures of the survey, is as large as what is seen (`app_best.py frame`). It is whole where the telescope looks. While he looks somewhere else the same one is drawn in dashes in the middle of the screen, and he
 drags the sky under it to see what would be in it there; "Telescopio" brings him back, and the dashes go away. At night a second colour is not possible, so they differ by the line. How the camera is turned nobody knows until a picture has been
-compared with the stars (issue 2): both are drawn with the long side east-west, and the page says so. The engine has lines of one width and no dashes, so each frame is 48 narrow pieces: 2.9 ms for each picture of the sky on the Raspberry (MEASURED), no memory lost after 12000.
+compared with the stars: until then both are drawn with the long side east-west, and the page says so. The engine has lines of one width and no dashes, so each frame is 48 narrow pieces: 2.9 ms for each picture of the sky on the Raspberry (MEASURED), no memory lost after 12000.
 
 **The pictures** are a package of their own, `stargazer-pictures`: photographs that their authors gave away, each with the name and the licence under it, and around every object the Digitized Sky Survey, whose scale is known, so a frame can be drawn on it.
 At night they are behind a red glass: a layer that multiplies them with red, larger than the picture itself, because where two edges are blended some white went past it. Without the package the app has no pictures, and works.

@@ -92,6 +92,15 @@ One finger drags the sky, two make it larger; then "Cerca", a few letters, "Vai"
 
 ## 7. Pictures, with their flats and darks
 
+First a trial: the app recognises the stars in it, so it knows where the telescope really looks. The sky of these pictures is made by the tests.
+
+<table align="left"><tr><td width="276"><img src="screenshots/app-solve-beside.jpg" width="250" alt="The object is not in the middle"><br>"Prova": how far the object is from the middle. "Centra" tells the mount, goes there again and takes another trial.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-solve-there.jpg" width="250" alt="The object is in the middle"><br>The next one.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-solve-frame.jpg" width="250" alt="The frame in the sky"><br>In the sky the frame is now turned as the camera is.</td></tr></table>
+<br clear="all">
+<table align="left"><tr><td width="276"><img src="screenshots/app-solve-lost.jpg" width="250" alt="The whole sky is searched"><br>A mount that does not know where it looks: the trial is searched for in the whole sky.</td></tr></table>
+<br clear="all">
+
 The three buttons at the top are the order of the evening: flats, pictures, darks. Each one says how many there are and which is next.
 
 <table align="left"><tr><td width="276"><img src="screenshots/app-flats.jpg" width="250" alt="Flats"><br>Flats: what light they need.</td></tr></table>
@@ -144,6 +153,6 @@ By day the sky of the tests has a Sun in it. `LONGITUDE` and `TIMEZONE` put them
 
 ```sh
 export LONGITUDE=135 TIMEZONE=Asia/Tokyo
-scripts/app_walk.py; scripts/app_best.py; scripts/app_evening.py; scripts/app_darks.py; scripts/app_off.py; scripts/app_safe.py; scripts/app_pole.py
+scripts/app_walk.py; scripts/app_best.py; scripts/app_evening.py; scripts/app_darks.py; scripts/app_off.py; scripts/app_safe.py; scripts/app_pole.py; scripts/app_solve.py
 scripts/app_film.py docs/tour/choose
 ```

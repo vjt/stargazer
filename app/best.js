@@ -36,7 +36,7 @@ export function best(app, setups) {
   function frame(sees, wide) {
     if (!sees.width) return null;
     const part = x => `${100 * x / wide}%`;
-    return h('i', { className: sees.round ? 'round' : '', style: `width: ${part(sees.width)}; height: ${part(sees.height)}` });
+    return h('i', { className: sees.round ? 'round' : '', style: `width: ${part(sees.width)}; height: ${part(sees.height)}; --turn: ${-(sees.turn || 0)}rad` });  // north is up
   }
   function pictures(o) {
     const has = album[o.key], sees = setups.now(), list = [];

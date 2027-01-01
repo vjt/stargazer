@@ -40,12 +40,12 @@ export function awake(why, on) {
 
 // A picture from INDIGO, as wide as the page. At night only its red is left. `marks` draws over it, in the points of the
 // picture itself; `pressed` hears a finger, in the same points. `faint`: the sky behind the stars does not matter, it may go
-// dark. `seen` gets the stars that are in each new picture, and the moment at which INDIGO offered it. `sky` says where a picture should be looked for, or nothing
-// (picture-worker.js, where()); `solved` gets how far it has got, and the answer.
+// dark. `seen` gets the stars that are in each new picture, the moment at which INDIGO offered it, its size, and its `id`. `sky` says where a picture should be
+// looked for, or nothing (picture-worker.js, where()); `solved` gets how far it has got, and the answer. Far away it is looked for only while he sees the picture.
 export function view(app, { marks = () => {}, pressed = () => {}, faint = false, seen, sky = () => null, solved } = {}) {
   const canvas = h('canvas', { className: 'view', hidden: true }), worker = new Worker('picture-worker.js', { type: 'module' });
   const sharp = Math.min(devicePixelRatio, 2);
-  let image = null, at = 0, wanted = null, scale = 1, left = 0, top = 0;
+  let image = null, at = 0, wanted = null, waits = false, scale = 1, left = 0, top = 0;
 
   function paint() {
     const { clientWidth: width, clientHeight: height } = canvas, ink = canvas.getContext('2d');
@@ -71,12 +71,20 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     ink.lineWidth = 2;
     marks(ink, (x, y) => [left + x * scale, top + y * scale]);
   }
-  new ResizeObserver(paint).observe(canvas);  // also when it comes into sight
+  function goOn() {
+    if (!waits || !canvas.clientWidth) return;
+    waits = false;
+    worker.postMessage({});
+  }
+  new ResizeObserver(() => { paint(); goOn(); }).observe(canvas);  // also when it comes into sight
   canvas.onclick = e => image && pressed((e.offsetX - left) / scale, (e.offsetY - top) / scale);
 
   worker.onmessage = ({ data }) => {
     if ('search' in data || 'where' in data) {
-      if (image && wanted === null) solved(data, image);
+      if (image?.when !== data.when) return;  // it was cleared, or there is another one
+      waits = 'search' in data;
+      goOn();
+      solved(data, image);
       if (data.where) paint();
       return app.draw();
     }
@@ -86,7 +94,7 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
       image = data.picture ? data : null;
       if (image) canvas.hidden = false;
       paint();
-      if (image) seen?.(data.stars, mine, data.width, data.height);
+      if (image) seen?.(data.stars, mine, data.width, data.height, data.id);
     }
     app.draw();
   };
@@ -99,7 +107,7 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     show(path, when) {
       if (wanted !== null || at === when) return;
       at = wanted = when;
-      worker.postMessage({ path: `${path}?${when}`, wide: innerWidth * sharp, look: Boolean(seen), sky: sky() });
+      worker.postMessage({ path: `${path}?${when}`, when, wide: innerWidth * sharp, look: Boolean(seen), sky: sky() });
     },
     // What it shows is of another place, or of who knows when. With `coming` it keeps its room, empty, for the picture that will
     // come: otherwise that one would push the buttons away from under a finger.

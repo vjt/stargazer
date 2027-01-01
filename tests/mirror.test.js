@@ -67,3 +67,14 @@ test('an agent that forgets its star because the mount starts is not at work', (
   says('Busy', [{ name: 'EXPOSURE', value: true }]);
   assert.equal(m.works('Imager Agent'), true);
 });
+
+test('what has happened since we listen is told from what was so already', () => {
+  const m = new Mirror(), say = (kind, state) => m.apply({ [`${kind}BLOBVector`]: { device: 'Imager Agent', name: 'CCD_PREVIEW_IMAGE', state, items: [{ name: 'IMAGE', value: '/blob/1.jpeg' }] } });
+  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
+  say('def', 'Ok');  // the last picture, however old
+  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
+  say('set', 'Ok');
+  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), true);
+  say('def', 'Ok');  // a new connection, or another camera
+  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
+});

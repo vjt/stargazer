@@ -127,7 +127,7 @@ nav button { flex: 0 0 76px; height: 84px; padding: 0; font-size: 16px; }
 .glass::after { content: ''; position: absolute; inset: -2px; background: #f00; mix-blend-mode: multiply; }
 .day .glass img { filter: none; }
 .day .glass::after { display: none; }
-.glass i { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid var(--fore); }
+.glass i { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--turn)); border: 2px solid var(--fore); }
 .day .glass i { border-color: #ff3a28; }
 .glass i.round { border-radius: 50%; }
 .thumb { flex: 0 0 64px; height: 64px; background: var(--key); }
