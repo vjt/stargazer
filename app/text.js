@@ -75,8 +75,8 @@ export const text = {
   refused: {
     target: () => 'Non so dov’è: non ci vado.',
     site: () => 'Prima dimmi dove sei.',
-    sun: ({ distance, way }) => way ? `Mentre si gira per arrivarci, il telescopio passerebbe troppo vicino al Sole: a ${degrees(distance)}.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
-    low: ({ altitude, lowest, way }) => way ? `Mentre si gira per arrivarci, il telescopio punterebbe troppo in basso: sotto i ${number(lowest)}°, il minimo che hai scelto.` : altitude < 0
+    sun: ({ distance, way }) => way ? `Per arrivarci, girando, il telescopio passerebbe troppo vicino al Sole: a ${degrees(distance)}.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
+    low: ({ altitude, lowest, way }) => way ? `Per arrivarci, girando, il telescopio punterebbe più in basso di ${number(lowest)}°, il limite che hai messo.` : altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${number(Math.floor(altitude))}°, il minimo è ${number(lowest)}°.`,
     touches: ({ limit }) => `Non ci vado: il tubo toccherebbe. Da quella parte l’AR arriva fino a ${number(Math.abs(limit))}° da casa.`,

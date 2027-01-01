@@ -296,7 +296,7 @@ closed and opened. Now the worker says it, and as soon as somebody looks at the 
 MEASURED in the headless Chromium, with the loss provoked (`app_sky_back.py`): the sky is back after 2 to 4 seconds. That it is this loss which makes it black on an iPhone is READ (WebKit's bugs 261331 and 262628), not measured.
 
 **The sky stands still.** The engine holds the view by the horizon, and the sky turns past it, 15 seconds of arc a second: in a view of one degree 1.6 points of the phone each second. So after every step of its clock the view goes back to the place in the sky that it showed, at every zoom,
-unless it follows the telescope. So what is chosen stays where it is, also after he has dragged it aside, and the Moon or a planet, which goes its own way, takes the view with it. The horizon stays level: the sky turns around the middle of the screen, by 15 degrees in an hour or so, which a hundred points from there is half a point a minute, and a place that sets goes under the ground.
+unless it follows the telescope. What is chosen stays where it is, also after he has dragged it aside, and the Moon or a planet, which goes its own way, takes the view with it. The horizon stays level: the sky turns around the middle of the screen, by 15 degrees in an hour or so, which a hundred points from there is half a point a minute, and a place that sets goes under the ground.
 While a finger holds the sky its clock waits. `app_look.py hold` puts the clock forward.
 
 The data of the engine is a sample, and `docker/sky/catalog.py` mends it: two wrong names (M 48, M 93); every Theta was called Eta, 76 stars; and the places of the stars were rounded, MEASURED up to 23 seconds of arc off, a minute for the quick ones. They now come from the Hipparcos catalogue
