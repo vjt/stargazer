@@ -290,6 +290,10 @@ export const text = {
   pictures: {
     open: 'Foto',
     many: 'Quante', seconds: 'Secondi l’una', long: seconds => `Dura almeno ${lasts(seconds)}.`,
+    // `first`: no other picture is on the page, which could be taken for this one
+    fromCamera: first => `${first ? 'La foto' : 'La prossima'} esce dalla camera…`,
+    fromThere: (first, got, all) => `Scarico ${first ? 'la foto' : 'la prossima'}${!got ? '…' : `: ${number(got / 1e6, 1)}${got < all ? ` di ${number(all / 1e6, 1)}` : ''} MB`}`,
+    lost: 'La foto non è arrivata fin qui.',
     try: 'Prova', start: 'Inizia', end: 'Basta foto', endTrial: 'Lascia stare',
     looking: 'Cerco dove guarda questa foto.',
     farther: (far, known) => `Non guarda entro ${number(far)}° da ${known ? 'dove dice la montatura' : 'sopra la testa'}: cerco più in là. Ma se non è a fuoco, o la focale qui sotto è sbagliata, non lo trovo.`,
@@ -302,7 +306,7 @@ export const text = {
     poor: 'Per dire dove guarda mi mancano le stelle deboli: sono il pacchetto stargazer-stars.',
     trial: 'Foto di prova', tried: 'Prova: non resta sul telescopio',
     count: (n, all, kind) => `${TAKEN[kind] || 'Foto'} ${number(n)} di ${number(all)}`,
-    rest: seconds => seconds > 0 ? `Questa: ancora ${number(Math.ceil(seconds))} s.` : 'Questa: la scarico.',
+    rest: seconds => seconds > 0 ? `Questa: ancora ${number(Math.ceil(seconds))} s.` : 'Questa: esce dalla camera.',
     dither: 'Sposta le stelle', yes: 'sì', no: 'no',
     dithering: ({ every, seconds }) => `${every > 1 ? `Ogni ${number(every)} foto` : 'Dopo ogni foto'}, contro i difetti della camera: costa almeno ${lasts(seconds)}.`,
     unguided: 'Tra una foto e l’altra non sposta le stelle: per quello deve guidare.',

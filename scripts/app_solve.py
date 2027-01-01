@@ -42,7 +42,7 @@ SKY = r"""(() => {
     for (const i of b.items) if (i.value !== undefined && ['RA', 'DEC'].includes(i.name)) sky.at = { ...sky.at, [i.name.toLowerCase()]: i.value }; };  // only what changed is said
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (m) {
-    sky.bins = by => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ setNumberVector: { device: 'Imager Agent', name: 'CCD_BIN', state: 'Ok', items: [{ name: 'HORIZONTAL', value: by }, { name: 'VERTICAL', value: by }] } }) }));
+    sky.hears = (kind, name, state, items) => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ [`set${kind}Vector`]: { device: 'Imager Agent', name, state, items: Object.entries(items).map(([name, value]) => ({ name, value })) } }) }));
     const order = typeof m === 'string' && Object.values(JSON.parse(m))[0], of = n => order.items?.find(i => i.name === n)?.value;
     if (order?.name === 'AGENT_MOUNT_EQUATORIAL_COORDINATES') sky.goal = { ra: of('RA'), dec: of('DEC') };
     if (order?.name === 'ASK' && sky.slow) return void (sky.late = () => send.call(this, m));  // the keeper is asked before a goto: a line that is slow at that moment
@@ -82,12 +82,23 @@ SKY = r"""(() => {
   };
 })()"""
 # And in the thread that reads it: the picture comes with the message, and the tiles from the site, or not (`tiles`). `searches`: how often it has said how far it is.
+# `line`: the picture comes at once, or in ten parts in three seconds ('slow'), or half of it ('breaks').
 READER = """(() => { let jpeg; const real = fetch, post = postMessage; addEventListener('message', e => { jpeg = e.data.jpeg || jpeg; });
-  Object.assign(globalThis, { tiles: 'come', searches: 0, free: () => {} });
+  Object.assign(globalThis, { line: 'good', tiles: 'come', searches: 0, free: () => {} });
   postMessage = (m, ...rest) => { if ('search' in m) searches++; post(m, ...rest); };
+  const drips = () => new Response(new ReadableStream({ async start(out) {
+    const bytes = new Uint8Array(3e6), part = 3e5;  // as heavy as a camera's: what follows the end of a JPEG is not looked at
+    bytes.set(new Uint8Array(await jpeg.arrayBuffer()));
+    for (let at = 0; at < bytes.length; at += part) {
+      if (line === 'breaks' && at > bytes.length / 2) return out.error(new TypeError('the line'));
+      out.enqueue(bytes.slice(at, at + part));
+      await new Promise(done => setTimeout(done, 300));
+    }
+    out.close();
+  } }), { headers: { 'Content-Length': 3e6 } });
   fetch = async (...what) => {
     await new Promise(done => setTimeout(done));
-    if (jpeg && String(what[0]).startsWith('/blob')) return new Response(jpeg);
+    if (jpeg && String(what[0]).startsWith('/blob')) return line === 'good' ? new Response(jpeg) : drips();
     if (tiles === 'break' && String(what[0]).endsWith('.eph')) throw new TypeError('the line');
     if (tiles === 'wait' && String(what[0]).endsWith('.eph')) await new Promise(done => { const before = free; free = () => { before(); done(); }; });
     return real(...what);
@@ -246,7 +257,7 @@ async def arrow(i, rate):
     """Somebody else's finger, for a second: what nobody watches the brake ends at once."""
     was = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
     await i.change(M, "MOUNT_SLEW_RATE", {rate: True})
-    await i.change("Brake", "BRAKE", {"SECONDS": 3, "STOPS": i.get("Brake", "STOPS", "COUNT")})
+    await i.change("Brake", "BRAKE", {"SECONDS": 2, "STOPS": i.get("Brake", "STOPS", "COUNT")})
     await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": True})
     await asyncio.sleep(1)
     await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": False})
@@ -314,7 +325,7 @@ async def shapes(i, b):
     """Binned: the keeper lets nobody change that, so only the page hears of it, as from a camera that was so already."""
     await begin(i, b)
     for name, change, bin in (("as many points as the camera", "fake.wide = 1600", 1), ("held on its side", "fake.wide = 800, fake.held = true", 1), ("binned", "fake.held = false", 2)):
-        await b.js(f"{change}, fake.bins({bin}), 0")
+        await b.js(f"{change}, fake.hears('Number', 'CCD_BIN', 'Ok', {{ HORIZONTAL: {bin}, VERTICAL: {bin} }}), 0")
         await asyncio.sleep(0.5)
         await trial(b)
         await b.until(BESIDE, 30)
@@ -421,6 +432,41 @@ async def absent(b, message):
         b.session = page
 
 
+COMES = "(document.querySelector('.comes:not([hidden])')?.innerText || '')"
+MOVES = "Boolean(document.querySelector('.comes:not([hidden]) i')?.getAnimations({ subtree: true }).some(a => a.playState === 'running'))"
+
+
+async def comes(i, b):
+    """What is seen from the end of the exposure until the picture is there. The camera's own wait is short here: the page is told of a longer one."""
+    await begin(i, b)
+    await trial(b)
+    await b.until(BESIDE, 30)
+    await b.js("fake.hears('Number', 'AGENT_IMAGER_STATS', 'Busy', { EXPOSURE: 0 }), fake.hears('Switch', 'AGENT_START_PROCESS', 'Busy', { EXPOSURE: true }), 0")
+    await asyncio.sleep(0.5)
+    print("the camera gives it away:", await b.js(COMES), "; something moves:", await b.js(MOVES))
+    assert "dalla camera" in await b.js(COMES) and await b.js(MOVES)
+    await b.js("fake.hears('Switch', 'AGENT_START_PROCESS', 'Ok', { EXPOSURE: false }), 0")
+    await readers(b, "line = 'slow'; 0")
+    await b.js(f"""(() => {{ fake.said = [];
+      new MutationObserver(() => {{ const says = {COMES}; if (says && says !== fake.said.at(-1)?.[0]) fake.said.push([says, {BESIDE} || '']); }})
+        .observe(document.querySelector('.comes'), {{ attributes: true, childList: true, subtree: true }}); return 0; }})()""")
+    shown = await b.js("fake.seen")
+    await b.press("Prova", ".verdict")
+    await b.until(f"{COMES}.includes(' di ')", 30)
+    await b.picture("app-solve-comes")
+    await b.until(f"fake.seen > {shown}", 30)
+    said = await b.js("fake.said")
+    assert not any(beside for words, beside in said if "Scarico" in words), "the distance of the picture before"
+    said = [words for words, _ in said]
+    print("on its way:", said)
+    assert len([w for w in said if " di " in w]) >= 3 and not await b.js(COMES)
+    await readers(b, "line = 'breaks'; 0")
+    await b.press("Prova", ".verdict")
+    await b.until(f"{COMES}.includes('non è arrivata')", 30)
+    print("the line breaks:", await b.js(COMES), "; something moves:", await b.js(MOVES))
+    assert not await b.js("Boolean(document.querySelector('.comes i'))")
+
+
 OWN = os.environ.get("PICTURES")
 
 
@@ -457,7 +503,7 @@ async def own(i, b):
         print(f"{what}: {all[len(all) // 2]:.1f} in the middle, {all[-1]:.1f} at most; {len(all)} pictures")
 
 
-PARTS = {f.__name__: f for f in (center, lost, steps, stale, nudged, shapes, blind, tiles, rest, poor, own)}
+PARTS = {f.__name__: f for f in (center, lost, steps, stale, nudged, shapes, blind, tiles, rest, poor, comes, own)}
 
 
 async def main():

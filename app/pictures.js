@@ -245,7 +245,7 @@ export function pictures(app, devices, guide) {
   const centre = () => center().finally(() => { centring = false; app.draw(); });
 
   function whereWords() {
-    if (eye.empty() || kind() !== 'light') return '';
+    if (eye.empty() || eye.comes() || kind() !== 'light') return '';
     if (looking !== null) return looking < NEAR ? text.pictures.looking : text.pictures.farther(Math.floor(looking), app.mount().known);
     if (!found) return devices.focal('camera') ? '' : text.pictures.focal;
     if (found.poor) return text.pictures.poor;
@@ -256,6 +256,22 @@ export function pictures(app, devices, guide) {
   const mayLearn = () => !eye.empty() && found?.look && found.when === offer.when && app.mount().connected && !app.mount().parked;  // not while another one is on its way
 
   const eye = view(app, { seen: shown, sky, solved, marks: ring });
+  // What the picture that comes is waiting for: [words, which part of it is here], the part undefined when nobody knows it.
+  function coming() {
+    const { busy, left: rest, moves } = now(), comes = eye.comes(), first = eye.empty();
+    if (kind() !== 'light' || eye.canvas.hidden) return null;
+    if (comes?.lost) return [text.pictures.lost, null];
+    if (comes) return [text.pictures.fromThere(first, comes.got, comes.all), comes.got < comes.all ? comes.got / comes.all : undefined];
+    return busy && !moves && rest <= 0 ? [text.pictures.fromCamera(first)] : null;
+  }
+  const comes = h('div', { className: 'comes' }), glass = h('div', { className: 'eye' }, eye.canvas, comes);
+  function comesWords() {
+    const [says, part] = coming() || [];
+    comes.hidden = !says;
+    glass.classList.toggle('old', Boolean(says));
+    if (says) put(comes, [says, part], () => [h('p', {}, says), part !== null && h('i', { className: part === undefined ? 'moves' : '', style: `--part: ${part}` })]);
+  }
+
   // While something is taken, on whatever page of the three.
   function busyWords() {
     const { busy, trial, kind, frame, frames, left: rest, moves, closing } = now();
@@ -298,7 +314,7 @@ export function pictures(app, devices, guide) {
     if (!indigo.live || !devices.used('camera')) return eye.clear();
     const at = indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER);
     if (kind() !== 'light') return void (plain = at);  // of a flat or a dark there is nothing to see
-    if (now().busy) eye.waits();
+    if (now().busy || eye.comes()?.got) eye.waits();
     if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok' && at !== plain) {
       if (at !== offer.when) {
         const began = indigo.mirror.began('CCD_PREVIEW_IMAGE', IMAGER) && indigo.mirror.began('CCD_EXPOSURE', IMAGER);
@@ -311,11 +327,13 @@ export function pictures(app, devices, guide) {
   // A page: the order of the evening, the last picture, what there is to say and to press.
   const sheet = (id, words) => ({
     what: () => indigo.live,
-    build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, h('div', { className: 'steps pair' }), id === 'pictures' && eye.canvas, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
+    build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, h('div', { className: 'steps pair' }), id === 'pictures' && glass, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
     fill(box) {
       const [steps, key, words_, sets] = ['.steps', '.key', '.verdict', '.sets'].map(c => box.querySelector(c));
       const missing = indigo.live && devices.missing('camera');
+      if (id === 'pictures') comesWords();
       key.hidden = id !== 'pictures' || kind() !== 'light' || eye.empty();
+      key.style.visibility = glass.classList.contains('old') ? 'hidden' : '';  // it is the name of the new one; the buttons below stay where they are
       steps.hidden = !indigo.live || Boolean(missing);
       if (!indigo.live) return put(words_, 0, () => [h('h1', {}, text.looking), h('p', {}, text.lookingText)]);
       if (missing) { put(words_, missing.what, missing.build); return sets.replaceChildren(); }

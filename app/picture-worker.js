@@ -8,17 +8,19 @@ import { spots } from './spots.js';
 const MOST = 4e6;  // points in which to look for stars; and a phone (iOS) refuses to hold more than 16 million in one piece
 const FEW = 1.5e6;  // enough for the bright ones: with these all the 67 pictures of the owner were recognised
 
-// All that it says has the `when` of the picture of which it speaks. A message without a `path`: it may go on, see where().
+// All that it says has the `when` of the picture of which it speaks: first how much of it has come, { got, all }, in bytes, `all` 0 when the server does not say it.
+// A message without a `path`: it may go on, see where(); with `drop` nobody wants the picture any more.
 let last = new AbortController(), goOn = () => {};
-onmessage = async ({ data: { path, when, wide, look, sky } }) => {
+onmessage = async ({ data: { path, when, wide, look, sky, drop } }) => {
+  if (drop) last.abort();
   if (!path) return goOn();
   last.abort();  // nobody wants to know any more where the one before looks
   goOn();
   const { signal } = last = new AbortController(), say = (what, ...more) => postMessage({ when, ...what }, ...more);
   try {
-    const answer = await fetch(path);
+    const answer = await fetch(path, { signal });
     if (!answer.ok) throw answer.status;  // INDIGO goes on offering a picture that it has thrown away
-    const bytes = await answer.arrayBuffer(), [width, height] = size(new DataView(bytes)), jpeg = new Blob([bytes]);
+    const bytes = await whole(answer, say), [width, height] = size(new DataView(bytes)), jpeg = new Blob([bytes]);
     const scaled = scale => createImageBitmap(jpeg, { resizeWidth: Math.round(width * scale), resizeHeight: Math.round(height * scale), resizeQuality: 'medium' });
     const picture = await scaled(Math.min(1, wide / width));
     const found = look && find(await scaled(Math.min(1, Math.sqrt(MOST / (width * height)))), width);
@@ -29,6 +31,18 @@ onmessage = async ({ data: { path, when, wide, look, sky } }) => {
     say({ why: String(why) });
   }
 };
+
+async function whole(answer, say) {
+  const all = Number(answer.headers.get('Content-Length')), parts = [], body = answer.body.getReader();
+  let got = 0;
+  for (;;) {
+    say({ got, all });
+    const { done, value } = await body.read();
+    if (done) return new Blob(parts).arrayBuffer();
+    parts.push(value);
+    got += value.length;
+  }
+}
 
 // A JPEG has its size in the block that begins with FF C0, FF C1 or FF C2: length, bits, height, width. In one before it, FF E1 and "Exif", a camera
 // writes how it was held, and the browser would turn the picture: here it lies as on the sensor, always, and the word goes.

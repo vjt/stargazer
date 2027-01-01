@@ -45,7 +45,7 @@ export function awake(why, on) {
 export function view(app, { marks = () => {}, pressed = () => {}, faint = false, seen, sky = () => null, solved } = {}) {
   const canvas = h('canvas', { className: 'view', hidden: true }), worker = new Worker('picture-worker.js', { type: 'module' });
   const sharp = Math.min(devicePixelRatio, 2);
-  let image = null, at = 0, wanted = null, waits = false, scale = 1, left = 0, top = 0;
+  let image = null, at = 0, wanted = null, comes = null, waits = false, scale = 1, left = 0, top = 0;
 
   function paint() {
     const { clientWidth: width, clientHeight: height } = canvas, ink = canvas.getContext('2d');
@@ -88,14 +88,17 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
       if (data.where) paint();
       return app.draw();
     }
-    const mine = wanted === at && at;  // else it was cleared meanwhile
-    wanted = null;
-    if (mine) {
-      image = data.picture ? data : null;
-      if (image) canvas.hidden = false;
-      paint();
-      if (image) seen?.(data.stars, mine, data.width, data.height, data.id);
+    if (data.when !== wanted) return;  // it was cleared meanwhile
+    if ('got' in data) {
+      comes = data;
+      return app.draw();
     }
+    wanted = null;
+    comes = data.picture ? null : { lost: true };
+    image = data.picture ? data : null;
+    if (image) canvas.hidden = false;
+    paint();
+    if (image) seen?.(data.stars, data.when, data.width, data.height, data.id);
     app.draw();
   };
 
@@ -107,6 +110,7 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     show(path, when) {
       if (wanted !== null || at === when) return;
       at = wanted = when;
+      comes = { got: 0, all: 0 };
       worker.postMessage({ path: `${path}?${when}`, when, wide: innerWidth * sharp, look: Boolean(seen), sky: sky() });
     },
     // What it shows is of another place, or of who knows when. With `coming` it keeps its room, empty, for the picture that will
@@ -114,11 +118,13 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     clear(coming = false) {
       canvas.hidden = !coming;
       if (!image && !at) return;
-      image = null;
+      if (wanted !== null) worker.postMessage({ drop: true });
+      image = wanted = comes = null;
       at = 0;
       paint();
     },
     waits() { canvas.hidden = false; },
     empty: () => !image,
+    comes: () => comes,  // of the one that is on its way { got, all }, in bytes; { lost: true } when it did not come
   };
 }

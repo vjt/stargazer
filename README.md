@@ -174,7 +174,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/clock.py` | the clock of the machine jumps by hours while the mount follows (with `compose.clock.yaml`) |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
-| `scripts/app_solve.py` | our app: where a picture looks, "Centra", a mount that is lost, a STOP in the middle of it, slow and broken lines; true pictures with `PICTURES=folder` |
+| `scripts/app_solve.py` | our app: where a picture looks, "Centra", a mount that is lost, a STOP in the middle of it, slow and broken lines, what is shown while a picture comes; true pictures with `PICTURES=folder` |
 | `scripts/app_darks.py` | our app: flats that find their time, darks with the cap off and on, what is missing, the list on the telescope with two phones at once |
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
 | `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |
