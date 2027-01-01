@@ -9,6 +9,10 @@ const QUICK = [6, 10], THOROUGH = [14, 30];
 const ROUGH = 0.004;  // how far a guess from two stars may be wrong, for each point of distance: the sky is taken as flat there, and the two stars are not measured better
 const KEPT = 300;     // tiles that stay in memory, the last used ones: a search through the whole sky opens thousands
 const SOME = 5;       // stars that must be near their places before all of them are counted
+// Seven stars that agree (axis.js) are only a guess. MEASURED: of 82 small pictures (800 x 600) of nothing two had them; and a true picture, given a wrong focal length,
+// had some with the right place and a wrong lens. So the guess is counted again, among DEEPER fainter stars for each point of the picture. Of 40 points, 67 true pictures had
+// 23 or more that agree, and wrong guesses 11 at most, with eight focal lengths from 20% too long to 10% too short: PART lies between the two.
+const DEEPER = 1.5, PART = 0.4;
 
 // ---- the stars
 
@@ -101,7 +105,7 @@ export function* places(at, step, far) {
 // One place of the sky: does the picture show it? `points`: [x, y] of its stars, the brightest first; `short`, `long`: between what the
 // focal length is, in points; `sides`: 1 for a picture that is not mirrored, -1 for one that is, both when it is not known.
 // The sky around the place is laid flat; of two stars of the picture and two of the sky, as far from each other, follows where all the others are.
-function guesses(points, { width, height, short, long, sides, first }, at, stars, accept) {
+function* guesses(points, { width, height, short, long, sides, first }, at, stars, accept) {
   const east = unit([-at[1], at[0], 0]), north = [-at[2] * east[1], at[2] * east[0], at[0] * east[1] - at[1] * east[0]];
   const flat = stars.map(s => { const z = s[0] * at[0] + s[1] * at[1] + s[2] * at[2]; return [(s[0] * east[0] + s[1] * east[1]) / z, (s[0] * north[0] + s[1] * north[1] + s[2] * north[2]) / z]; });
   const seen = points.map(([x, y]) => [x - width / 2, height / 2 - y]), wide = hypot(width, height);
@@ -135,11 +139,10 @@ function guesses(points, { width, height, short, long, sides, first }, at, stars
         const dir = (x, y) => { const d = to(x, y).map((e, i) => e - middle[i]), along = d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2]; return unit(d.map((e, i) => e - along * forward[i])); };  // across the view, not in the flat sky
         const right = dir(mirrored, 0), down = dir(0, -1);
         const found = accept({ look: [right, down, forward], focal: 1 / size, mirrored });
-        if (found) return found;
+        if (found) yield found;
       }
     }
   }
-  return null;
 }
 
 // How the camera is turned: the angle from the top of the picture to the north, in radians, to the west: as the hands of a clock go for who looks at the sky.
@@ -151,11 +154,15 @@ const turned = ({ look: [right, down, at] }) => { const up = [0, 1, 2].map(i => 
 export async function solve(points, { width, height, lens, loose = 0.05, sides = [1, -1], thorough = false }, at, far, around, wanted = () => true) {
   const half = hypot(width, height) / 2 / lens, exact = agreed(points, { width, height }), [first, per] = thorough ? THOROUGH : QUICK;
   const frame = { width, height, short: lens * (1 - loose), long: lens * (1 + loose), sides, first }, many = Math.round(per * PI * (1.5 * half) ** 2 / (width * height / lens ** 2));
+  const corner = hypot(width, height) / 2, deep = Math.round(points.length * DEEPER * PI * corner ** 2 / (width * height));
   let steps = 0;
   for (const place of places(at, 0.8 * half, far)) {
     if (!await wanted(steps++, Math.acos(Math.min(1, dot(place, at))))) return null;
-    const stars = await around(place, 1.5 * half, many), found = guesses(points, frame, place, stars, one => exact(one, stars));
-    if (found) return { ...found, turn: turned(found), steps };
+    const stars = await around(place, 1.5 * half, many);
+    for (const guess of guesses(points, frame, place, stars, one => exact(one, stars))) {
+      const found = exact(guess, await around(guess.look[2], corner / guess.focal, deep));
+      if (found?.found >= PART * points.length) return { ...found, turn: turned(found), steps };
+    }
   }
   return null;
 }
