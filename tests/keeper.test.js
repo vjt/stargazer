@@ -31,7 +31,7 @@ const give = (keeper, client, ...orders) => {
   return all;
 };
 // What went to INDIGO, short: "Mount Agent.AGENT_START_PROCESS.SLEW"
-const names = up => up.map(o => { const [body] = Object.values(JSON.parse(o)); return `${body.device}.${body.name}.${body.items?.map(i => i.name)}`; });
+const names = (up = []) => up.map(o => { const [body] = Object.values(JSON.parse(o)); return `${body.device}.${body.name}.${body.items?.map(i => i.name)}`; });
 const refused = ({ back }) => { const r = back.map(m => Object.values(m)[0]).find(b => b.name === 'REFUSED'); return r && JSON.parse(r.items.find(i => i.name === 'NO').value); };
 // What the keeper says of itself: the last word of each of its properties, as items.
 const facts = (keeper, name) => { const v = keeper.state(keeper.joined()).map(m => Object.values(m)[0]).find(b => b.name === name); return Object.fromEntries(v.items.map(i => [i.name, i.value])); };
@@ -395,6 +395,51 @@ test('the mount has its settings back before it moves', () => {
   assert.equal(refused(give(keeper, b, order(MOUNT, 'MOUNT_MOTION_DEC', { NORTH: true }))).why, 'settling');
   [say('setNumber', MOUNT, 'MOUNT_X_STARGO_TOP_SPEED', { TOP: 6 }), say('setSwitch', MOUNT, 'MOUNT_X_STARGO_ARROWS', { MOTOR: false, SKY: true }), say('setNumber', MOUNT, 'MOUNT_X_STARGO_SPEEDS', { CENTERING: 8.25, FIND: 132.5 })].forEach(m => keeper.heard(m));
   assert.equal(give(keeper, b, ...go(ALSO)).up.length, 5);
+});
+
+// A mount that aligns with one star, with many, or in a way that is neither.
+const ALIGN = 'MOUNT_X_MOUNT_ALIGNMENT', aligns = (way, kind = 'def', state) => say(`${kind}Switch`, MOUNT, ALIGN, { ONE: way === 'ONE', MANY: way === 'MANY' }, state), choose = way => order(MOUNT, ALIGN, { [way]: true });
+
+test('a mount that can align in more ways has the one that he chose, and one star when nobody did', () => {
+  const first = telescope(), a = phone(first.keeper, 'a');
+  for (const way of ['MANY', 'neither']) assert.deepEqual(names(first.begin(aligns(way)).up), [`Mount Agent.${ALIGN}.ONE`], way);
+  assert.deepEqual(names(first.begin(aligns('ONE')).up), [], 'it has it');
+  assert.deepEqual(names(first.begin().up), [], 'it has no such choice');
+  first.begin(aligns('ONE'));
+  assert.deepEqual(names(give(first.keeper, a, choose('MANY')).up), ['Brake.KNOWS.STOPS', `Mount Agent.${ALIGN}.MANY`]);
+  const { keeper, begin } = telescope({ remembered: first.saved.at(-1) });
+  assert.deepEqual(names(begin(aligns('ONE')).up), [`Mount Agent.${ALIGN}.MANY`]);
+  assert.equal(keeper.heard(place({ ra: 5.6, dec: 20.1 })).up, undefined, 'once');
+});
+
+test('the way to align is changed only while the mount stands, and nobody remembers an order that did not go', () => {
+  const { keeper, saved } = telescope({ more: [aligns('ONE')] }), a = phone(keeper, 'a'), change = () => refused(give(keeper, a, choose('MANY')))?.why;
+  keeper.heard(place({ ra: 5.6, dec: 20.1 }, 'Busy'));
+  assert.equal(change(), 'moves');
+  keeper.heard(place({ ra: 5.6, dec: 20.1 }));
+  keeper.heard(tracks(true));
+  assert.equal(change(), 'follows');
+  assert.notEqual(saved.at(-1).alignment, 'MANY');
+  keeper.heard(tracks(false));
+  assert.equal(change(), undefined);
+  assert.equal(saved.at(-1).alignment, 'MANY');
+});
+
+test('nothing goes before the mount aligns as he chose; one that does not take it goes all the same', () => {
+  const { keeper, begin } = telescope(), a = phone(keeper, 'a');
+  begin(aligns('MANY'));
+  keeper.heard(aligns('MANY', 'set', 'Busy'));
+  assert.equal(refused(give(keeper, a, ...go(ALSO))).why, 'settling');
+  keeper.heard(aligns('MANY', 'set', 'Alert'));
+  assert.equal(give(keeper, a, ...go(ALSO)).up.length, 5);
+});
+
+test('a mount that follows the stars keeps its alignment until it stands', () => {
+  const { keeper, begin } = telescope(), a = phone(keeper, 'a');
+  assert.deepEqual(names(begin(aligns('MANY'), tracks(true)).up).filter(n => n.includes(ALIGN)), []);
+  assert.equal(give(keeper, a, ...go(ALSO)).up.length, 5, 'and goes on with it');
+  assert.deepEqual(names(keeper.heard(tracks(false)).up), [], 'it is looked at with the next position');
+  assert.deepEqual(names(keeper.heard(place({ ra: 5.6, dec: 20.1 })).up), [`Mount Agent.${ALIGN}.ONE`]);
 });
 
 test('the machine asks what the mount does, before it sets its clock or goes off', () => {

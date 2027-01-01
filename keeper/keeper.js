@@ -9,7 +9,7 @@
 //   COMMAND  MINE, OTHER           who commands: this phone, another one, or nobody. The order TAKE takes it
 //   PHONE    ID                    only an order: the name of a phone, so it is the same one after it has slept
 //   REFUSED  NO, ORDER             why the last order of this phone did not go on: the words of refusal() and touches(), or one of these:
-//                                  other, stopped, moves, busy, parked, lost, blind, mount, settings, settling, side, pole, unknown
+//                                  other, stopped, moves, follows, busy, parked, lost, blind, mount, settings, settling, side, pole, unknown
 //   ASK      TARGET, PLACES        only an order: may it go there, [RA, DEC] or "PARK"? The answer is MAY: TARGET again, NO, why not; FIRST, which one
 //                                  of the PLACES it can go to first, when only the way is wrong
 //   HAND     NORTH, SOUTH, EAST, WEST   for each arrow and each of the four speeds why it is off, or nothing: "", "", "low", "low"
@@ -30,7 +30,7 @@ const LISTS = { FILTER_CCD_LIST: null, FILTER_RELATED_AGENT_LIST: null }, ABORT 
 const VIEW = { CCD_PREVIEW: null, CCD_JPEG_SETTINGS: null };
 const ORDERS = {
   [MOUNT]: { ...LISTS, ...ABORT, FILTER_MOUNT_LIST: null, GEOGRAPHIC_COORDINATES: null, MOUNT_TRACKING: null, AGENT_MOUNT_EQUATORIAL_COORDINATES: null, AGENT_START_PROCESS: ['SLEW', 'SYNC', 'PARK'],
-    MOUNT_PARK: ['UNPARKED'], MOUNT_HOME_SET: ['CURRENT'], MOUNT_SLEW_RATE: null, MOUNT_MOTION_RA: null, MOUNT_MOTION_DEC: null, MOUNT_X_STARGO_ARROWS: null, MOUNT_X_STARGO_POLAR_LIGHT: null, MOUNT_X_STARGO_TOP_SPEED: null },
+    MOUNT_PARK: ['UNPARKED'], MOUNT_HOME_SET: ['CURRENT'], MOUNT_SLEW_RATE: null, MOUNT_MOTION_RA: null, MOUNT_MOTION_DEC: null, MOUNT_X_STARGO_ARROWS: null, MOUNT_X_STARGO_POLAR_LIGHT: null, MOUNT_X_STARGO_TOP_SPEED: null, MOUNT_X_MOUNT_ALIGNMENT: null },
   [GUIDER]: { ...LISTS, ...ABORT, ...VIEW, FILTER_GUIDER_LIST: null, CCD_GAIN: null, CCD_LENS: null, CCD_UPLOAD_MODE: null, AGENT_GUIDER_SETTINGS: null, AGENT_PROCESS_FEATURES: null, AGENT_GUIDER_STARS: null, AGENT_GUIDER_SELECTION: null,
     AGENT_GUIDER_DITHERING_STRATEGY: null, AGENT_START_PROCESS: null },
   [IMAGER]: { ...LISTS, ...ABORT, ...VIEW, CCD_LENS: null, CCD_UPLOAD_MODE: null, DSLR_DELETE_IMAGE: null, DSLR_CAPTURE_DESTINATION: null, CCD_MODE: null, CCD_IMAGE_FORMAT: null, CCD_LOCAL_MODE: null, AGENT_PROCESS_FEATURES: null,
@@ -54,7 +54,7 @@ const stills = (device, name, items) => name === 'AGENT_ABORT_PROCESS' || device
 // The devices that he has chosen, to be loaded again.
 const CHOICES = { [MOUNT]: ['FILTER_MOUNT_LIST', 'FILTER_RELATED_AGENT_LIST'], [GUIDER]: ['FILTER_CCD_LIST', 'FILTER_GUIDER_LIST', 'FILTER_RELATED_AGENT_LIST'], [IMAGER]: ['FILTER_CCD_LIST', 'FILTER_RELATED_AGENT_LIST'] };
 
-const TOP = 'MOUNT_X_STARGO_TOP_SPEED', TUNED = 'MOUNT_X_STARGO_SPEEDS', ARROWS = 'MOUNT_X_STARGO_ARROWS';
+const TOP = 'MOUNT_X_STARGO_TOP_SPEED', TUNED = 'MOUNT_X_STARGO_SPEEDS', ARROWS = 'MOUNT_X_STARGO_ARROWS', ALIGNMENT = 'MOUNT_X_MOUNT_ALIGNMENT';
 const PACES = ['GUIDE', 'CENTERING', 'FIND', 'MAX'];
 const STARS = 15.041 / 3600;  // degrees a second
 const FASTEST = 885;          // by hand, in times the stars, on a mount that does not say how fast it is
@@ -67,7 +67,7 @@ const said = (kind, name, items, state = 'Ok') => {
   return { [`${kind}${type}Vector`]: { version: 512, device: KEEPER, name, group: 'Main', label: name, perm: 'rw', ...(type === 'Switch' && { rule: 'AnyOfMany' }), state, items: Object.entries(items).map(([name, value]) => ({ name, label: name, value })) } };
 };
 const whole = (x, least, most) => typeof x === 'number' && x >= least && x <= most;
-const NEW = { lowest: 15, before: 2, marks: [], speeds: [132, 33, 3], top: null, arrows: null, devices: {}, alerts: [] };
+const NEW = { lowest: 15, before: 2, marks: [], speeds: [132, 33, 3], top: null, arrows: null, alignment: 'ONE', devices: {}, alerts: [] };
 
 export class Keeper {
   mirror = new Mirror();
@@ -308,13 +308,17 @@ export class Keeper {
 
   // What he has chosen and the mount does not have: it forgets it when it is switched off, and a goto uses the greatest speed.
   #forgot() {
-    const { top, arrows } = this.#kept, has = (name, item) => this.mirror.value(name, item);
+    const { top, arrows, alignment } = this.#kept, has = (name, item) => this.mirror.value(name, item);
     return [
       top && has(TOP, 'TOP') !== undefined && has(TOP, 'TOP') !== top && [TOP, { TOP: top }],
       arrows && has(ARROWS, arrows) === false && [ARROWS, { [arrows]: true }],
+      // In another way to align the mount takes its place for another one: not while it follows a star.
+      has(ALIGNMENT, alignment) === false && !has('MOUNT_TRACKING', 'ON') && [ALIGNMENT, { [alignment]: true }],
       has(TUNED, 'FIND') === 0 && [TUNED, { CENTERING: this.#times(1), FIND: this.#times(2) }],  // 0: nobody has told it since it was connected
     ].filter(Boolean);
   }
+  // What of it a movement waits for. A mount that was told how to align, and has answered that it goes on in its own way, may go all the same.
+  #waits() { return this.#forgot().filter(([name]) => name !== ALIGNMENT || this.mirror.state(name) === 'Busy'); }
   #gives(all) { return all.filter(([name]) => this.mirror.state(name) !== 'Busy').map(([name, items]) => (this.#given.add(name), order(MOUNT, name, items))); }
 
   // The order of the one who commands: what goes to INDIGO, or { why }.
@@ -334,6 +338,12 @@ export class Keeper {
         this.#save();
         this.#given.delete(name);  // it gets it as soon as it stands still, also when it does not take this order
         return now.moving ? {} : { up: [up] };
+      case ALIGNMENT:
+        if (now.moving || now.tracking) return { why: now.moving ? 'moves' : 'follows' };
+        this.#kept.alignment = what;
+        this.#save();
+        this.#given.add(name);  // what the mount makes of it is its answer: nobody tells it again until it is connected anew
+        return { up: [up] };
       // The speed that the guiding uses stays as it is: the first one of ours is the second one of the mount, made slower.
       case 'MOUNT_SLEW_RATE':
         this.#pace = what;
@@ -351,7 +361,7 @@ export class Keeper {
       return no || { up: [order(MOUNT, 'AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec }), up] };
     }
     const goes = () => { this.#stopped = ''; return { up: [up] }; };
-    const forgot = this.#bars(now) ? [] : this.#forgot(), late = forgot.length && !now.moving ? { why: 'settling', up: this.#gives(forgot) } : null;
+    const forgot = this.#bars(now) ? [] : this.#waits(), late = forgot.length && !now.moving ? { why: 'settling', up: this.#gives(forgot) } : null;
     if (name.startsWith('MOUNT_MOTION_')) {
       const other = name.endsWith('RA') ? 'MOUNT_MOTION_DEC' : 'MOUNT_MOTION_RA', turns = this.mirror.items(other);
       const no = this.#by_hand([what, ...Object.keys(turns).filter(way => turns[way].value)], this.#chosen(), now) || late;

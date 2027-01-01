@@ -22,6 +22,7 @@ RUN for t in arm-linux-gnueabihf aarch64-linux-gnu; do /library.sh outside $t > 
 # And after a sync it reports for a moment where it was before, which was taken for a sync that failed.
 # And the light of its polar scope can be set, and the speeds of its arrows; and it no longer stops and starts for an order that changes nothing.
 # And while it moves its position is read more often.
+# And one can choose whether it aligns with one star or with a model of many, and read how many stars that model has.
 # And the library lost the last word about a property, when it was said while the word before was still being told (docs/findings.md).
 # And it took hot points for stars in a dark sky of 8 bits, where more than half of the points are the same.
 COPY ccd_ptp.patch mount_lx200.patch libindigo.patch last_word.c dark_sky.c /

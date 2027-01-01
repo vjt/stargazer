@@ -11,7 +11,7 @@ import { view } from './night.js';
 
 // What is known of each thing: the numbers to be typed, and which of them may be missing. A camera gives its own.
 const FIELDS = { tubes: ['aperture', 'focal'], eyepieces: ['focal', 'field', 'stop'], lenses: ['factor'], cameras: ['width', 'height', 'pixel'] };
-const KINDS = Object.keys(FIELDS), MAY_LACK = ['stop'];
+const KINDS = Object.keys(FIELDS), MAY_LACK = ['stop'], ALIGNMENT = 'MOUNT_X_MOUNT_ALIGNMENT';
 
 export function setups(app, gear) {
   const { indigo } = app;
@@ -94,6 +94,14 @@ export function setups(app, gear) {
     return it.camera && !it.away ? find('cameras', s.camera)?.name === it.title && Math.abs(camera().focal - focal(s)) < 1 : s.id === all.eye;
   }
 
+  // How the mount aligns, when it is one that lets him choose: what it says, and not what he has pressed.
+  function alignment() {
+    const { mirror } = indigo, { ONE, MANY } = mirror.items(ALIGNMENT), { COUNT } = mirror.items(`${ALIGNMENT}_STARS`);
+    if (!MANY) return null;
+    const { moving, tracking } = app.mount(), why = moving ? 'moves' : tracking ? 'follows' : '';
+    return { ONE: ONE.value, MANY: MANY.value, state: mirror.state(ALIGNMENT), why, stars: MANY.value && COUNT && [COUNT.value, COUNT.max] };
+  }
+
   // ---- the pages
 
   const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.some(Boolean) && h('div', {}, ...acts));
@@ -106,12 +114,15 @@ export function setups(app, gear) {
     dark: () => all.dark || 21,  // magnitudes per square second of arc straight up: the country, until he says otherwise
     pages: {
       gear: {
-        what: () => [all, now(), failed, camera()?.name],
+        what: () => [all, now(), failed, camera()?.name, alignment()],
         build: () => {
-          const it = now(), there = camera(), idle = (it.away || !it.camera) && there;
+          const it = now(), there = camera(), idle = (it.away || !it.camera) && there, aligns = alignment();
           return h('div', { className: 'rows' }, unsaved(),
             row(text.gear.now, it.title ? h('b', {}, it.title) : text.gear.nothing, it.width && h('p', { className: 'key' }, text.gear.sees(it)),
               it.away && h('p', {}, text.gear.away(it.away)), idle && h('p', {}, text.gear.idle(idle.name, it.away)), idle && button(text.gear.take(idle.name), () => { all.byEye = false; keep(); })),
+            aligns && h('section', {}, h('h2', {}, text.gear.align), aligns.stars && h('b', {}, text.gear.stars(...aligns.stars)), aligns.state === 'Alert' && h('p', { className: 'loud' }, text.gear.alignFailed),
+              h('p', { className: 'key' }, aligns.why ? app.refused(aligns) : text.gear.alignText),
+              h('div', {}, ...['ONE', 'MANY'].map(way => button(text.gear[way], () => indigo.change(ALIGNMENT, { [way]: true }), aligns[way] ? 'chosen' : '', Boolean(aligns.why) || aligns.state === 'Busy')))),
             row(text.gear.setups, '', ...all.setups.map(s => choice(title(s), () => show('setup', 'setups', s), used(s))), button(text.gear.compose, () => show('setup', 'setups', { ...add('setups'), ...(all.tubes.length === 1 && { tube: all.tubes[0].id }) }), 'main', !all.tubes.length)),
             ...KINDS.map(k => row(text.gear.kinds[k], '', ...all[k].map(t => button(name(k, t), () => show('thing', k, t))), k !== 'cameras' && button(text.gear.add[k], () => show('thing', k, { ...add(k), ...(k === 'tubes' && !all.tubes.length && app.saved.focal?.camera && { focal: app.saved.focal.camera }) })),
               k === 'cameras' && !all.cameras.length && h('p', { className: 'key' }, text.gear.cameras))),
