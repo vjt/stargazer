@@ -73,13 +73,13 @@ export const text = {
   refused: {
     target: () => 'Non so dov’è: non ci vado.',
     site: () => 'Prima dimmi dove sei.',
-    sun: ({ distance, way }) => way ? `Per strada passerebbe a ${degrees(distance)} dal Sole.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
-    low: ({ altitude, lowest, way }) => way ? `Per strada scenderebbe sotto i ${number(lowest)}°.` : altitude < 0
+    sun: ({ distance, way }) => way ? `Mentre si gira per arrivarci, il telescopio passerebbe troppo vicino al Sole: a ${degrees(distance)}.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
+    low: ({ altitude, lowest, way }) => way ? `Mentre si gira per arrivarci, il telescopio punterebbe troppo in basso: sotto i ${number(lowest)}°, il minimo che hai scelto.` : altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${number(Math.floor(altitude))}°, il minimo è ${number(lowest)}°.`,
     touches: ({ limit }) => `Non ci vado: il tubo toccherebbe. Da quella parte l’AR arriva fino a ${number(Math.abs(limit))}° da casa.`,
     // a way that is refused has another one
-    via: name => `Prima vai su ${name}: da lì si può.`, noVia: 'Prima portalo più in alto.',
+    via: name => `Vai prima su ${name}: così lo evita.`, noVia: 'Prima portalo tu più in alto, con le frecce.',
     lost: () => 'Non sa dove guarda: da solo non va da nessuna parte.',
     mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
     other: () => 'Non è partito: comanda un altro telefono.', stopped: () => 'Non è partito: nel frattempo qualcuno ha premuto STOP.',
