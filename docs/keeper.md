@@ -26,6 +26,8 @@ A goto is judged before it leaves:
 2. **The way.** READ in the logs of a true StarGO (findings.md): both axes begin together, equally fast, and the shorter one ends first. So the way is known before. When the mount says a side of the pier that is not the one that the target needs, or
    none, it may turn over the pole: then both ways must be good. A small correction stays on its side, and only its short way is judged.
    About 1 goto in 20 between places above 15 degrees is refused for its way (20000 made-up ones, seen from 45 north). The page then names a famous object that can be reached, and from which the goal can: the keeper finds it, he chooses it.
+   **The way begins where the axes are by the count of the mount**, and is counted as the mount counts: each place on it is turned to the sky of today only to look at it. Until 1 January 2027 its two ends were turned first. That moves the pole by 0.15 degrees and, seen from home, the hour angle by up to half a turn. Of 4000 made-up gotos from home, at any hour of a year, it refused 779 that were free, and let 8 go whose way leads to the Sun. Now it lets none of those go, and refuses 125 free ones,
+   all by day, for the Sun: when the mount says the other side of the pier both ways are judged, as above. `tests/guard.test.js` compares the way with the axes of `reach.js`, and goes from home to the whole sky.
 3. **The start.** A telescope that stands in a forbidden place may leave it, never go deeper.
 4. **What goes on.** Not while the mount moves, is parked, or does not know where it looks; not while guiding or pictures work.
 
@@ -48,8 +50,9 @@ A mark is a limit of the right ascension axis, on its side of home.
 - **The mount does not know where it looks** (switched on, before its home): the marks are worth nothing, because they are counted from home. The keeper then lets nothing go by itself, neither a goto, nor the park, nor following. By hand everything is on, at every speed: there is a finger
   on the arrow and an eye on the tube, and it is the only way home. A mark cannot be made.
 - **It knows where it looks, but not on which side of the pier**: with marks there, nothing moves, also not by hand.
-- **On the exact pole** a StarGO does not say how far its right ascension has turned (MEASURED: turned by 76 degrees it said 0). With marks there, east and west are off, `pole`; north and south are on and lead away from there. A goto that begins there is judged as one that begins at home, which looks at the pole.
-  No mark can be made there.
+- **On the exact pole** a StarGO does not say how far its right ascension has turned (MEASURED: turned by 76 degrees it said 0). So the keeper remembers what happened there: after a parking, or when the mount is told that this is home, it is at home; following the stars turns it by 15 degrees an hour; after any other movement, and when
+  the keeper or INDIGO has started again while it stood there unparked, nobody knows. Then no goto goes, `pole`, with marks or without, until it is told its home or its declination has left the pole a little: from there it says it. With marks there, east and west are off; north and south are on and lead away from there.
+  No mark can be made there. What is turned with the keypad on the pole the keeper cannot see; then only the watch is left, which looks at each position on the way.
 
 ## What it remembers
 

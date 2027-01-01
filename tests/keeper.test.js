@@ -435,6 +435,60 @@ test('whoever asks hears the judgement of the order, and the way round', () => {
   assert.equal(ask('PARK'), '');
 });
 
+// ---- on the pole, where a StarGO says that its right ascension is the one of home, however far it has turned (docs/findings.md)
+
+const dusk = new Date('2026-12-27T16:50:00Z');  // the sidereal time there is nearly 0
+const POLE = date => ({ ra: (sidereal(10, date) + 5.69) % 24, dec: 90 }), NEPTUNE = { ra: 0.05, dec: -1.3 }, WESTERN = { ra: 23.4, dec: -20 };  // in the south, and 10 degrees west of it
+const PARKED = on => say('setSwitch', MOUNT, 'MOUNT_PARK', { PARKED: on, UNPARKED: !on }), HOME = state => say('setSwitch', MOUNT, 'MOUNT_HOME_SET', { CURRENT: false }, state);
+function atHome({ more = [], ...how } = {}) {
+  const it = telescope({ ...how, at: POLE(dusk), side: 'WEST', more: [say('defSwitch', MOUNT, 'MOUNT_HOME_SET', { CURRENT: false }), ...more] }), a = phone(it.keeper, 'a');
+  it.clock.date = dusk;
+  const wait = seconds => { it.clock.date = new Date(+it.clock.date + seconds * 1000); it.keeper.heard(TIME); };
+  const ask = at => { const [m] = give(it.keeper, a, order('Keeper', 'ASK', { TARGET: JSON.stringify([at.ra, at.dec]), PLACES: '[]' })).back, { value } = Object.values(m)[0].items.find(i => i.name === 'NO'); return value && JSON.parse(value).why; };
+  return { ...it, a, wait, ask };
+}
+
+test('out of the park it goes wherever it is high enough: the way begins at home', () => {
+  const { keeper, a, ask, wait } = atHome({ more: [PARKED(true)] });
+  wait(1);
+  keeper.heard(PARKED(false));
+  wait(1);
+  assert.deepEqual([ask(NEPTUNE), ask(WESTERN)], ['', '']);
+  assert.equal(give(keeper, a, ...go(NEPTUNE)).up.length, 5);
+});
+
+test('on the pole nobody knows how far the axis has turned, and nothing goes until somebody does', () => {
+  const { keeper, a, ask, wait } = atHome();
+  wait(1);
+  assert.equal(ask(NEPTUNE), 'pole', 'it was there before us');
+  assert.equal(refused(give(keeper, a, ...go(NEPTUNE))).why, 'pole');
+  assert.equal(ask({ ra: 0.05, dec: -70 }), 'low', 'what is never allowed is said first');
+  keeper.heard(HOME('Busy'));
+  assert.equal(ask(NEPTUNE), 'pole');
+  keeper.heard(HOME('Ok'));
+  assert.equal(ask(NEPTUNE), '', 'it was told that this is home');
+  // The arrow to the east for a moment, between two looks. The place that it says is the same.
+  keeper.heard(say('defSwitch', MOUNT, 'MOUNT_MOTION_RA', { EAST: true, WEST: false }, 'Busy'));
+  keeper.heard(say('setSwitch', MOUNT, 'MOUNT_MOTION_RA', { EAST: false, WEST: false }));
+  wait(1);
+  assert.equal(ask(NEPTUNE), 'pole');
+  // A little to the south it says it: 76 degrees east of home. From there this one is too low on the way.
+  keeper.heard(place({ ra: (sidereal(10, dusk) + 166 / 15) % 24, dec: 89.5 }));
+  assert.equal(ask(NEPTUNE), 'low');
+});
+
+test('what follows the stars on the pole turns too', () => {
+  const later = { ra: (WESTERN.ra + 5) % 24, dec: WESTERN.dec };  // what stands there five hours later
+  const waist = marked([{ ra: 80, dec: 1 }, { ra: 20, dec: 15 }, { ra: 80, dec: 30 }]);  // whoever comes from the west of home touches on the way down
+  for (const [on, how, no] of [[false, {}, ''], [true, {}, 'low'], [false, waist, ''], [true, waist, 'touches']]) {
+    const { keeper, ask, wait } = atHome(how);
+    keeper.heard(HOME('Ok'));
+    keeper.heard(tracks(on));
+    for (let n = 0; n < 5 * 60; n++) wait(60);
+    assert.equal(ask(later), no, on ? '75 degrees west of home' : 'it stood still');
+  }
+});
+
 // ---- somebody was not there
 
 const alerts = keeper => JSON.parse(facts(keeper, 'ALERTS').LIST).map(({ id, ...a }) => a), before = s => +night - s * 1000;

@@ -128,6 +128,7 @@ class Phone(pages.Browser):
 
     async def vai(self):
         """Vai, and before it the way out of the park when the mount is in it: there the card has no Vai. The darks of the pictures that another test took: later."""
+        await self.until("[...document.querySelectorAll('#acts button')].some(b => ['Togli dal parcheggio', 'Vai'].includes(b.innerText))", 5)  # the page may not have drawn what was just chosen
         if await self.js("[...document.querySelectorAll('#acts button')].some(b => b.innerText === 'Togli dal parcheggio')"):
             await self.press("Togli dal parcheggio", "#acts")
             await self.press("Sì, è al polo", "#acts")
