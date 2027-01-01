@@ -398,7 +398,7 @@ function drawNow() {
   $('sky').classList.toggle('nowhere', !told.site);  // the sky of a place that nobody gave would be a lie
 
   $('center').hidden = skyState || following || !now.at;
-  put($('view'), !skyState && told.site && view ? text.view(view) : '', s => s);
+  put($('view'), !skyState && told.site && view ? text.view(view, indigo.live && kit.now().away) : '', s => s);
   if (sky) tellSky(now);
   photos.watch();
   app.evening.watch();

@@ -69,7 +69,7 @@ export const text = {
   aim: ({ altitude, azimuth }) => `${number(altitude)}° a ${wind(azimuth)}`,
   short: altitude => altitude > 0 ? `${number(altitude)}°` : 'sotto',
   // how much of the sky he sees, from side to side; and where, when that is not where the telescope looks
-  view: ({ width, at }) => [`Campo ${wide(width)}`, at && `Centro ${text.coords(at, true)}`].filter(Boolean).join('\n'),
+  view: ({ width, at }, away) => [away && 'Camera non collegata', `Campo ${wide(width)}`, at && `Centro ${text.coords(at, true)}`].filter(Boolean).join('\n'),
   size: minutes => minutes >= 60 ? `largo ${(minutes / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : `largo ${number(minutes)}′`,
 
   refused: {
@@ -120,7 +120,7 @@ export const text = {
       const lit = Math.round(steps[Math.floor(steps.length / 2)].moon.lit * 100), up = steps[0].moon.altitude > 0;
       return `${deep ? 'Buio' : 'Quasi buio'} dalle ${hour(from)} alle ${hour(to)}. ` + (rises ? `La Luna (${lit}%) sorge alle ${hour(rises)}.` : sets ? `La Luna (${lit}%) tramonta alle ${hour(sets)}.` : up ? `La Luna (${lit}%) c’è tutta la notte.` : 'Senza Luna.');
     },
-    with: ({ camera, title }) => camera ? `Foto con ${title}` : `A occhio: ${title}`, noGear: 'A occhio. Con che cosa guardi?',
+    with: ({ camera, away, title }) => away ? `Solo inquadratura: ${title}, non collegata` : camera ? `Foto con ${title}` : `A occhio: ${title}`, noGear: 'A occhio. Con che cosa guardi?',
     now: 'Adesso', first: 'Appena è buio', later: 'Più tardi',
     until: date => `fino alle ${hour(date)}`, at: date => `alle ${hour(date)}`,
   },
@@ -172,8 +172,8 @@ export const text = {
     name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
     missing: 'Manca ancora qualcosa.', use: 'Usa questo', back: 'Indietro',
     noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
-    notThere: name => `${name} non è collegata. Accendila, collegala dalla pagina «Foto», poi riprova.`, another: (there, wanted) => `È collegata ${there}, e questo setup è per ${wanted}.`,
-    byEye: name => `${name} è collegata, ma adesso guardi tu.`, toCamera: 'Passa alla camera',
+    away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
+    idle: (name, away) => away ? `È collegata ${name}.` : `${name} è collegata, ma adesso guardi tu.`, take: name => `Usa ${name}`,
     sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
     skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
     failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',
