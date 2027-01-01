@@ -33,6 +33,9 @@ I, M = "Imager Agent", "Mount Agent"
 # mount does: with an order to synchronise the place that it is told becomes the one where it looks.
 SKY = r"""(() => {
   const sky = globalThis.fake = { error: [0.11, -0.07], turn: 0.6, mirrored: -1, focal: 1.02 * 1140 / 5.2 * 1000, kind: 'stars', wide: 800, held: false, at: null, goal: null, synced: 0, made: 0, seen: 0 };
+  const { drawImage, arc } = CanvasRenderingContext2D.prototype;  // whether the picture that is shown has the ring around the object
+  CanvasRenderingContext2D.prototype.drawImage = function (...what) { if (this.canvas.className === 'view') sky.ring = false; return drawImage.apply(this, what); };
+  CanvasRenderingContext2D.prototype.arc = function (...what) { if (this.canvas.className === 'view') sky.ring = true; return arc.apply(this, what); };
   const D = Math.PI / 180, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const truth = () => { const dec = sky.at.dec + sky.error[1]; return { ra: sky.at.ra + sky.error[0] / 15 / Math.cos(sky.at.dec * D), dec }; };
   sky.truth = truth;
@@ -133,7 +136,8 @@ async def trial(b):
     await b.until(f"fake.seen > {before}", 30)
 
 
-BESIDE = "document.querySelector('.verdict')?.innerText.split('\\n').find(l => l.includes('dal centro della foto'))"
+SAID = "(document.querySelector('.caption:not([hidden])')?.innerText || '')"  # of the picture
+BESIDE = SAID + ".split('\\n').find(l => l.includes('dal centro della foto'))"
 
 
 async def centers(b, most=2):
@@ -177,19 +181,20 @@ async def lost(i, b):
     await b.until(BESIDE, 30)
     await b.js("fake.error = [3, -25]; 0")
     await trial(b)
-    await b.until("/Non guarda entro \\d+°/.test(document.querySelector('.verdict').innerText)", 60)
+    await b.until(f"/Non guarda entro \\d+°/.test({SAID}) && (fake.early ??= String(fake.ring))", 60)
     await b.picture("app-solve-lost")
+    assert await b.js("fake.early") == "false", "the ring is where the object was in the picture before"
     began = asyncio.get_event_loop().time()
     while not (said := await b.js(BESIDE)):
-        print(await b.js("document.querySelector('.verdict').innerText.match(/entro \\d+°/)?.[0]"), flush=True)
+        print(await b.js(SAID + ".match(/entro \\d+°/)?.[0]"), flush=True)
         await asyncio.sleep(10)
     print(f"found after {asyncio.get_event_loop().time() - began:.0f} more seconds:", said)
     await centers(b)
 
 
-WORDS = "document.querySelector('.verdict').innerText"
+WORDS = f"({SAID} + '\\n' + document.querySelector('.verdict').innerText)"
 CENTRA = "[...document.querySelectorAll('.verdict button')].some(b => ['Centra', 'Impara da qui'].includes(b.innerText))"
-STALE = "document.querySelector('.verdict')?.innerText.includes('Per centrare fanne un’altra')"
+STALE = SAID + ".includes('Per centrare fanne un’altra')"
 
 
 async def says(b, words, seconds=30):
@@ -399,7 +404,7 @@ async def rest(i, b):
     print("the phone away:", away)
     assert closed == 0 and again > 0 and away == 0
     await b.js("window.away = false; document.dispatchEvent(new Event('visibilitychange'))")
-    await b.until("[...document.querySelectorAll('.verdict button')].some(b => b.innerText === 'Inizia')", 20)  # the line is there again
+    await b.until("[...document.querySelectorAll('.verdict button')].some(b => b.innerText === 'Inizia')", 20)  # the line is there again. What is said of the picture changes now, and must not move the button
     await b.press("Inizia", ".verdict")
     await b.until("/Foto finite: 2/.test(document.querySelector('.verdict').innerText)", 60)
     await says(b, "Fai una prova", 60)
@@ -431,8 +436,9 @@ async def absent(b, message):
         b.session = page
 
 
-COMES = "(document.querySelector('.comes:not([hidden])')?.innerText || '')"
-MOVES = "Boolean(document.querySelector('.comes:not([hidden]) i')?.getAnimations({ subtree: true }).some(a => a.playState === 'running'))"
+COMES = "(document.querySelector('.eye.old .caption')?.innerText || '')"
+TOP = "[...document.querySelectorAll('.verdict button')].find(b => b.innerText === 'Inizia')?.getBoundingClientRect().top"
+MOVES = "Boolean(document.querySelector('.caption:not([hidden]) i')?.getAnimations({ subtree: true }).some(a => a.playState === 'running'))"
 
 
 async def comes(i, b):
@@ -448,12 +454,18 @@ async def comes(i, b):
     await readers(b, "line = 'slow'; 0")
     await b.js(f"""(() => {{ fake.said = [];
       new MutationObserver(() => {{ const says = {COMES}; if (says && says !== fake.said.at(-1)?.[0]) fake.said.push([says, {BESIDE} || '']); }})
-        .observe(document.querySelector('.comes'), {{ attributes: true, childList: true, subtree: true }}); return 0; }})()""")
+        .observe(document.querySelector('.caption'), {{ attributes: true, childList: true, subtree: true }}); return 0; }})()""")
     shown = await b.js("fake.seen")
     await b.press("Prova", ".verdict")
     await b.until(f"{COMES}.includes(' di ')", 30)
     await b.picture("app-solve-comes")
-    await b.until(f"fake.seen > {shown}", 30)
+    places = []  # of a button: what comes and goes above it must not push it away from under a finger
+    while await b.js("fake.seen") == shown:
+        places.append(await b.js(TOP))
+        await asyncio.sleep(0.1)
+    places.append(await b.js(TOP))
+    print("the place of \"Inizia\", in points:", set(places))
+    assert len(set(places) - {None}) == 1  # None: INDIGO has not yet said that the trial is over
     said = await b.js("fake.said")
     assert not any(beside for words, beside in said if "Scarico" in words), "the distance of the picture before"
     said = [words for words, _ in said]
@@ -463,7 +475,7 @@ async def comes(i, b):
     await b.press("Prova", ".verdict")
     await b.until(f"{COMES}.includes('non è arrivata')", 30)
     print("the line breaks:", await b.js(COMES), "; something moves:", await b.js(MOVES))
-    assert not await b.js("Boolean(document.querySelector('.comes i'))")
+    assert not await b.js("Boolean(document.querySelector('.caption i'))")
 
 
 OWN = os.environ.get("PICTURES")

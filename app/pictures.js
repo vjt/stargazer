@@ -245,7 +245,7 @@ export function pictures(app, devices, guide) {
   const centre = () => center().finally(() => { centring = false; app.draw(); });
 
   function whereWords() {
-    if (eye.empty() || eye.comes() || kind() !== 'light') return '';
+    if (eye.empty() || kind() !== 'light') return '';
     if (looking !== null) return looking < NEAR ? text.pictures.looking : text.pictures.farther(Math.floor(looking), app.mount().known);
     if (!found) return devices.focal('camera') ? '' : text.pictures.focal;
     if (found.poor) return text.pictures.poor;
@@ -264,12 +264,14 @@ export function pictures(app, devices, guide) {
     if (comes) return [text.pictures.fromThere(first, comes.got, comes.all), comes.got < comes.all ? comes.got / comes.all : undefined];
     return busy && !moves && rest <= 0 ? [text.pictures.fromCamera(first)] : null;
   }
-  const comes = h('div', { className: 'comes' }), glass = h('div', { className: 'eye' }, eye.canvas, comes);
-  function comesWords() {
-    const [says, part] = coming() || [];
-    comes.hidden = !says;
-    glass.classList.toggle('old', Boolean(says));
-    if (says) put(comes, [says, part], () => [h('p', {}, says), part !== null && h('i', { className: part === undefined ? 'moves' : '', style: `--part: ${part}` })]);
+  // Under the picture, and over its edge when there is more to say: what comes and goes here never moves a button from under a finger.
+  const caption = h('div', { className: 'caption' }), glass = h('div', { className: 'eye' }, eye.canvas, caption);
+  function captionWords() {
+    const wait = coming(), part = wait ? wait[1] : null;
+    const says = wait ? [wait[0]] : busyWords() ? [] : [whereWords(), mayLearn() && !looks() && text.pictures.stale].filter(Boolean);
+    caption.hidden = !says.length;
+    glass.classList.toggle('old', Boolean(wait));
+    put(caption, [says, part], () => [...says.map(l => h('p', {}, l)), part !== null && h('i', { className: part === undefined ? 'moves' : '', style: `--part: ${part}` })]);
   }
 
   // While something is taken, on whatever page of the three.
@@ -293,7 +295,7 @@ export function pictures(app, devices, guide) {
     const type = (label, x, unit, done) => [label, text.number(x) + (unit && ' ' + unit), () => app.type(label, unit, x, done)];
     return {
       title: before || app.goalName(),
-      lines: [whereWords(), mayLearn() && !looks() && text.pictures.stale, broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
+      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
               text.pictures.long(count * seconds + dither.seconds)],
       fields: [type(text.pictures.many, count, '', n => keep({ count: Math.round(n) })), type(text.pictures.seconds, seconds, 's', n => keep({ seconds: n })),
                iso() !== undefined && [text.iso.name, String(iso()), () => app.open('iso')],
@@ -311,7 +313,7 @@ export function pictures(app, devices, guide) {
     awake('trial', now().trial || centring || looking !== null && eye.canvas.clientWidth > 0);
     if (indigo.live) finishing();
     if (app.saved.iso && devices.used('camera') && !now().busy && !app.asking() && !app.evening.works()) giveBack();
-    if (!indigo.live || !devices.used('camera')) return eye.clear();
+    if (!indigo.live || !devices.used('camera')) return eye.clear(!indigo.live && !eye.canvas.hidden);  // with the line the last picture comes back: to the same place
     const at = indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER);
     if (kind() !== 'light') return void (plain = at);  // of a flat or a dark there is nothing to see
     if (now().busy || eye.comes()?.got) eye.waits();
@@ -331,7 +333,7 @@ export function pictures(app, devices, guide) {
     fill(box) {
       const [steps, key, words_, sets] = ['.steps', '.key', '.verdict', '.sets'].map(c => box.querySelector(c));
       const missing = indigo.live && devices.missing('camera');
-      if (id === 'pictures') comesWords();
+      if (id === 'pictures') captionWords();
       key.hidden = id !== 'pictures' || kind() !== 'light' || eye.empty();
       key.style.visibility = glass.classList.contains('old') ? 'hidden' : '';  // it is the name of the new one; the buttons below stay where they are
       steps.hidden = !indigo.live || Boolean(missing);

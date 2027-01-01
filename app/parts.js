@@ -96,9 +96,11 @@ export function view(app, { marks = () => {}, pressed = () => {}, faint = false,
     wanted = null;
     comes = data.picture ? null : { lost: true };
     image = data.picture ? data : null;
-    if (image) canvas.hidden = false;
+    if (image) {
+      canvas.hidden = false;
+      seen?.(data.stars, data.when, data.width, data.height, data.id);  // before it is painted: the marks are of this one
+    }
     paint();
-    if (image) seen?.(data.stars, data.when, data.width, data.height, data.id);
     app.draw();
   };
 

@@ -216,7 +216,8 @@ the guiding a tap there chooses another star. `app_evening.py pictures` presses 
 the worker: with the picture of a camera of 20 million points, decoding on the page held it for 250 ms each time, and with it STOP.
 
 *Until it is there* the page shows which of two waits it is. From the end of the exposure until INDIGO offers the picture ("esce dalla camera") nobody knows how long it takes: something moves, and that is all. From the telescope to the
-phone the server says how heavy the picture is: a bar, and how much of it has come. The picture before stays, dimmed, without its distance and its name. When it does not come, the page says so and nothing moves.
+phone the server says how heavy the picture is: a bar, and how much of it has come. The picture before stays, dimmed, without its distance and its name. When it does not come, the page says so and nothing moves. All that is said of a picture stands under it, in a room of its own, and over its edge when it is long: it comes and goes, and must not
+move the buttons from under a finger. The room stays also while the line is gone.
 
 **How far the stars moved**, from the first picture of the series that this phone saw to the last one, in points of the camera. This is what the guider cannot see: a tube that bends, a field that turns.
 It is 40 lines in `shift.js`: the 30 brightest stars of each preview; each pair of stars proposes a movement; the one that at least half of the stars agree on is the answer, and otherwise it says that it does not know.
