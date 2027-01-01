@@ -56,9 +56,12 @@ A mark is a limit of the right ascension axis, on its side of home.
 
 ## What it remembers
 
-`keeper.json`, on the telescope, one for all phones: the lowest height; the marks and the degrees before them; the speeds of the arrows, the greatest speed and the sense of the arrows; the devices that he chose; the alerts that nobody has read.
+`keeper.json`, on the telescope, one for all phones: the lowest height; the marks and the degrees before them; the speeds of the arrows, the greatest speed and the sense of the arrows; the way to align; the devices that he chose; the alerts that nobody has read.
 
 - **Speeds.** A mount forgets them when it is switched off, and a goto uses the greatest one. So they are given back when the mount is there again, before anything moves: an order that comes earlier is refused, `settling`.
+- **The way to align**, with one star or with more, on a mount that offers it (`X_MOUNT_ALIGNMENT`; the keeper does not ask which mount it is). One star when nobody has chosen: in a model of many a single wrong sync stays in every goto after it. A StarGO keeps its way when it is switched off, and another program can have changed it,
+  so it gets his choice when it is connected, once. Another way changes the place that the mount believes ([findings.md](findings.md)). So it is changed only while the mount stands: the order is refused while it moves (`moves`) or follows the sky (`follows`), and is not remembered then; a mount that follows when it is connected gets it as soon as it stands.
+  After the change the mount does not know where it looks, and the rules for that hold: nothing goes by itself, and the page asks. Nothing new was made for it. A mount that does not take his choice says so, and may go all the same.
 - **Devices.** When INDIGO alone starts again, the keeper connects them again. After a start of the machine it does not: the clock and the place must be right before the mount.
 - **When it cannot be read**, nobody knows the marks. Then nothing moves, by hand neither, and the page says why and offers to begin anew. The broken file stays beside the new one. When it cannot be written, the page says that too.
 

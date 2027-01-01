@@ -46,10 +46,10 @@ test('a line that is cut for a moment does not take the camera away', () => {
 // The page, as a list of its sections: the words in each, and its buttons.
 globalThis.document = { createElement: tag => ({ tag, children: [], append(...all) { this.children.push(...all); } }) };
 const words = e => typeof e === 'string' ? e : e.children.map(words).join('|'), buttons = e => e.tag === 'button' ? [e] : (e.children || []).flatMap(buttons);
-function alignment({ way, count = 0, state = 'Ok', ...mount }) {
+function alignment({ way, count = 0, state = 'Ok', known = true, ...mount }) {
   const orders = [], it = { MOUNT_X_MOUNT_ALIGNMENT: way && { ONE: { value: way === 'ONE' }, MANY: { value: way === 'MANY' } }, MOUNT_X_MOUNT_ALIGNMENT_STARS: way && { COUNT: { value: count, max: 24 } } };
   const mirror = { value() {}, items: name => it[name] || {}, state: () => state };
-  const { what, build } = setups({ indigo: { live: true, mirror, change: (...o) => orders.push(o) }, mount: () => mount, refused: no => text.refused[no.why](no), saved: { gear: GEAR }, save() {}, draw() {} }, { used() {}, focal: () => 0 }).pages.gear;
+  const { what, build } = setups({ indigo: { live: true, mirror, change: (...o) => orders.push(o) }, mount: () => ({ known, ...mount }), refused: no => text.refused[no.why](no), saved: { gear: GEAR }, save() {}, draw() {} }, { used() {}, focal: () => 0 }).pages.gear;
   const part = build().children.find(s => words(s).startsWith('Allineamento'));
   return { orders, what: JSON.stringify(what()), words: part && words(part), buttons: part && buttons(part) };
 }
@@ -74,5 +74,6 @@ test('it cannot be changed while the mount moves or follows, and the page says w
     assert.match(it.words, why);
   }
   assert.match(alignment({ way: 'ONE', state: 'Alert' }).words, /non ha cambiato/);
+  assert.match(alignment({ way: 'MANY', known: false }).words, /non sa dove guarda/, 'after a change');
   assert.notEqual(alignment({ way: 'MANY', count: 1 }).what, alignment({ way: 'MANY', count: 2 }).what, 'it is drawn again');
 });

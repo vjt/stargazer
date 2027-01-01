@@ -79,6 +79,9 @@ The stick reaches the fastest speed only at its rim, where the hand feels that i
 arrow must do the same; on the map north must be north. So the page asks ("Nord e sud seguono"): the mount, which is the default, or the sky. With the mount the two arrows change their names with the side, so what is written on them is always true.
 Only a mount that offers the switch (`X_STARGO_ARROWS`, ours) shows it.
 
+**One star or more.** A mount that lets us choose how it aligns (`X_MOUNT_ALIGNMENT`; the page looks for that, and not for the name of the mount) has "Allineamento" in "Attrezzatura": "Una stella" or "Più stelle". What is marked is what the mount says, and with more stars the page says how many it has and how many it can have, also in
+its words ("3 stelle su 24", `X_MOUNT_ALIGNMENT_STARS`). Each "È già qui" from another place adds one. While the mount moves or follows the sky the two buttons are off, and the page says why. After a change the mount does not know where it looks: the page says it, and the map asks, as after switching on ([keeper.md](keeper.md)).
+
 **How far from home.** "Sposta" says for each axis how many degrees it is away from home, the pole with the weights down, by the count of the mount: the right ascension grows to the west, the declination is negative while the tube is in the west of the pier. These are
 the numbers to say when somebody at the mount finds where something would touch; right ascension and declination change with the time and do not help there. On the pole itself the right ascension cannot be read from where it looks: a dash. They stand above the arrows, to be read with a finger on one.
 
@@ -93,7 +96,7 @@ something almost touches, and presses "Qui quasi tocca". That is a mark: the deg
 - *One list*, kept by the keeper for every phone. It is about what is mounted now: with another tube or camera the marks are taken off and made again. It is not a safety device: a motor that slips, or a home that was given at
   the wrong place, makes the count wrong, and the marks with it.
 
-**A mount that does not know where it looks.** A StarGO that has just been switched on says so (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
+**A mount that does not know where it looks.** A StarGO that has just been switched on says so, and one whose way to align was changed (`MOUNT_SIDE_OF_PIER` without a side: a patch of ours to its driver). Then the app shows no position, goes nowhere by itself, and asks: at the pole with the weights
 down (`MOUNT_HOME_SET`), on a star (he brings it there and names it: `SYNC` of the agent), or never mind. After "never mind" it moves only by hand, and the page says that it cannot keep it away from the Sun. "È già qui" on a chosen star corrects it at any time;
 it asks once, because a wrong answer sends every later goto to a wrong place.
 With a controller his eye is at the eyepiece, so its first button says the same at once, without the question: for the star he has chosen, or else for the place where the mount was last sent. The page names it before he presses, and says afterwards what it

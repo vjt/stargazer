@@ -175,7 +175,7 @@ export const text = {
     away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
     idle: (name, away) => away ? `È collegata ${name}.` : `${name} è collegata, ma adesso guardi tu.`, take: name => `Usa ${name}`,
     align: 'Allineamento', ONE: 'Una stella', MANY: 'Più stelle', stars: (n, most) => `${one(n, 'stella', 'stelle')} su ${number(most)}`,
-    alignText: 'Se lo cambi, poi devi dirle di nuovo dove guarda.', alignFailed: 'La montatura non ha cambiato.',
+    alignText: 'Se cambi, poi devi ridire alla montatura dove guarda.', alignLost: 'Adesso la montatura non sa dove guarda: diglielo quando torni al cielo.', alignFailed: 'La montatura non ha cambiato.',
     sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
     skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
     failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',

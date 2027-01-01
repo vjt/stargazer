@@ -98,8 +98,8 @@ export function setups(app, gear) {
   function alignment() {
     const { mirror } = indigo, { ONE, MANY } = mirror.items(ALIGNMENT), { COUNT } = mirror.items(`${ALIGNMENT}_STARS`);
     if (!MANY) return null;
-    const { moving, tracking } = app.mount(), why = moving ? 'moves' : tracking ? 'follows' : '';
-    return { ONE: ONE.value, MANY: MANY.value, state: mirror.state(ALIGNMENT), why, stars: MANY.value && COUNT && [COUNT.value, COUNT.max] };
+    const { moving, tracking, known } = app.mount(), why = moving ? 'moves' : tracking ? 'follows' : '';
+    return { ONE: ONE.value, MANY: MANY.value, state: mirror.state(ALIGNMENT), why, known, stars: MANY.value && COUNT && [COUNT.value, COUNT.max] };
   }
 
   // ---- the pages
@@ -121,7 +121,7 @@ export function setups(app, gear) {
             row(text.gear.now, it.title ? h('b', {}, it.title) : text.gear.nothing, it.width && h('p', { className: 'key' }, text.gear.sees(it)),
               it.away && h('p', {}, text.gear.away(it.away)), idle && h('p', {}, text.gear.idle(idle.name, it.away)), idle && button(text.gear.take(idle.name), () => { all.byEye = false; keep(); })),
             aligns && h('section', {}, h('h2', {}, text.gear.align), aligns.stars && h('b', {}, text.gear.stars(...aligns.stars)), aligns.state === 'Alert' && h('p', { className: 'loud' }, text.gear.alignFailed),
-              h('p', { className: 'key' }, aligns.why ? app.refused(aligns) : text.gear.alignText),
+              h('p', { className: 'key' }, aligns.why ? app.refused(aligns) : aligns.known ? text.gear.alignText : text.gear.alignLost),
               h('div', {}, ...['ONE', 'MANY'].map(way => button(text.gear[way], () => indigo.change(ALIGNMENT, { [way]: true }), aligns[way] ? 'chosen' : '', Boolean(aligns.why) || aligns.state === 'Busy')))),
             row(text.gear.setups, '', ...all.setups.map(s => choice(title(s), () => show('setup', 'setups', s), used(s))), button(text.gear.compose, () => show('setup', 'setups', { ...add('setups'), ...(all.tubes.length === 1 && { tube: all.tubes[0].id }) }), 'main', !all.tubes.length)),
             ...KINDS.map(k => row(text.gear.kinds[k], '', ...all[k].map(t => button(name(k, t), () => show('thing', k, t))), k !== 'cameras' && button(text.gear.add[k], () => show('thing', k, { ...add(k), ...(k === 'tubes' && !all.tubes.length && app.saved.focal?.camera && { focal: app.saved.focal.camera }) })),
