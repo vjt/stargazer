@@ -376,7 +376,8 @@ MEASURED on 2026-12-28 with all of them attached to the hub of the EAGLE CORE (O
   full after 0.28 s, nobody queued them again for 0.45 to 0.7 s, and the camera lost the rest: 1048581 bytes (64 × 16384 + 5) instead of 1228805, and "The camera gave no whole picture" for 7 exposures of 1 s out of 9. On arm64
   both have 64 bits. The thread now calls `libusb_handle_events_completed`, which has no time among its arguments. Not `libusb_handle_events`: when another thread collects the last transfer that was cancelled, this one can wait for 60 s with nothing
   left to come (READ in `io.c` of 1.0.28, and MEASURED there: 60 s, against 4 µs), and so would whoever closes the camera. What else our drivers, the two patched ones and the library import (`nm -D`): a time goes only to the C
-  library, which has the functions for both sizes. NOT MEASURED yet: pictures of the cameras with this change.
+  library, which has the functions for both sizes. MEASURED with this change, the same evening, the PoleMaster alone: 19 whole pictures
+  out of 20 exposures of 1 s, and no thread that turns for nothing. The one that failed was the first after connecting; why is not known.
 
 ## How bright a raw picture is
 
