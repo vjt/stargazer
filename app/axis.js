@@ -5,20 +5,20 @@ import { STARS } from './pole-stars.js';
 
 const { PI, sin, cos, hypot } = Math, RAD = PI / 180;
 const NEAR = 3;     // points: a star of the catalogue and one of the picture, this near, may be the same
-const ENOUGH = 7;   // stars that must agree. Two make the guess, and the others agree by chance once in a thousand each (30 stars in
+export const ENOUGH = 7;   // stars that must agree. Two make the guess, and the others agree by chance once in a thousand each (30 stars in
                     // 1280 x 960 points): five more never do, not even in the hundred thousand guesses of a picture.
 const FIRST = 14;   // the brightest of a picture, from which the guesses come
 const LENS = 0.05;  // how far the true focal length may be from the one that is written on the lens
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = a => { const l = hypot(...a); return a.map(x => x / l); };
+export const unit = a => { const l = hypot(...a); return a.map(x => x / l); };
 const turn = (m, v) => m.map(row => dot(row, v));                                      // a matrix is its three rows
 const flip = m => [0, 1, 2].map(i => m.map(row => row[i]));
 const times = (a, b) => { const c = flip(b); return a.map(row => c.map(col => dot(row, col))); };
 const about = (axis, angle) => { const c = cos(angle), s = sin(angle);
   return axis === 'z' ? [[c, -s, 0], [s, c, 0], [0, 0, 1]] : [[c, 0, s], [0, 1, 0], [-s, 0, c]]; };
-const place = (ra, dec) => [cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec)];
+export const place = (ra, dec) => [cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec)];
 
 const days = when => when / 86400000 - 10957.5;  // since noon of 1 January 2000
 
@@ -70,12 +70,9 @@ function attitude(pairs) {
           [2 * (x * w + y * q), 2 * (y * w - x * q), q * q - x * x - y * y + w * w]];
 }
 
-// Which stars are in a picture, and so how the camera looks at the sky. `points`: [x, y] of its stars, the brightest first; `lens`:
-// the focal length in points. Gives { look, focal, mirrored, found, off } or null: `look` turns a direction of the sky into one of the
-// camera (x to the right, y down, z forward), `off` is by how many points the stars are beside their places.
-// `known` is an earlier answer of the same camera: it has the same lens and is mirrored in the same way.
-export function recognise(points, { width, height, lens, known }, stars) {
-  if (points.length < ENOUGH) return null;
+// Of a guess how the camera looks at the sky, { look, focal, mirrored }, the exact answer: { look, focal, mirrored, found, off }, or null
+// when fewer than ENOUGH stars agree. `points`, `stars`: see recognise().
+export function agreed(points, { width, height }) {
   const seen = points.map(([x, y]) => [x - width / 2, y - height / 2]);
   const ray = ([x, y], f, m) => unit([m * x, y, f]);
   // Which point is near a place of the picture: a table of squares as wide as NEAR, each with the points in it and around it.
@@ -83,7 +80,7 @@ export function recognise(points, { width, height, lens, known }, stars) {
   const square = (x, y) => (Math.floor((x + width / 2) / NEAR) + 1) + wide * (Math.floor((y + height / 2) / NEAR) + 1);
   for (const p of seen) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) (table[square(...p) + i + j * wide] ||= []).push(p);
   // The pairs [point, star, points between them] that agree with an answer. It is asked a hundred thousand times.
-  function agree({ look: [a, b, c], focal, mirrored }) {
+  function agree({ look: [a, b, c], focal, mirrored }, stars) {
     const pairs = [];
     for (const star of stars) {
       const z = (c[0] * star[0] + c[1] * star[1] + c[2] * star[2]) / focal;
@@ -96,6 +93,35 @@ export function recognise(points, { width, height, lens, known }, stars) {
     }
     return pairs;
   }
+
+  // All of them together, a few times: the more stars agree, the better the answer, and then more of them do.
+  return (best, stars) => {
+    let pairs = [];
+    for (let k = 0; k < 8; k++) {
+      pairs = agree(best, stars);
+      if (pairs.length < ENOUGH) return null;
+      const { focal, mirrored: m } = best, look = attitude(pairs.map(([p, star]) => [ray(p, focal, m), star]));
+      let up = 0, down = 0;
+      for (const [p, star] of pairs) {
+        const z = dot(look[2], star), x = m * dot(look[0], star) / z, y = dot(look[1], star) / z;
+        up += p[0] * x + p[1] * y;
+        down += x * x + y * y;
+      }
+      best = { look, focal: up / down, mirrored: m };
+    }
+    return { ...best, found: pairs.length, off: Math.sqrt(pairs.reduce((sum, p) => sum + p[2] ** 2, 0) / pairs.length) };
+  };
+}
+
+// Which stars are in a picture, and so how the camera looks at the sky. `points`: [x, y] of its stars, the brightest first; `lens`:
+// the focal length in points. Gives { look, focal, mirrored, found, off } or null: `look` turns a direction of the sky into one of the
+// camera (x to the right, y down, z forward), `off` is by how many points the stars are beside their places.
+// `known` is an earlier answer of the same camera: it has the same lens and is mirrored in the same way.
+export function recognise(points, { width, height, lens, known }, stars) {
+  if (points.length < ENOUGH) return null;
+  const seen = points.map(([x, y]) => [x - width / 2, y - height / 2]);
+  const ray = ([x, y], f, m) => unit([m * x, y, f]);
+  const exact = agreed(points, { width, height });
 
   // Two points of the picture are two stars that are as far from each other. Of the two the angle gives the focal length too.
   const [short, long] = known ? [known.focal * 0.998, known.focal * 1.002] : [lens * (1 - LENS), lens * (1 + LENS)];
@@ -117,31 +143,15 @@ export function recognise(points, { width, height, lens, known }, stars) {
           const camera = flip(frame(ray(p, focal, mirrored), ray(q, focal, mirrored)));
           for (const [a, b] of [[far[n][1], far[n][2]], [far[n][2], far[n][1]]]) {
             const one = { look: times(camera, frame(stars[a], stars[b])), focal, mirrored };
-            if (agree(one).length >= ENOUGH) return one;
+            const found = exact(one, stars);
+            if (found) return found;
           }
         }
       }
     }
     return null;
   }
-  let best = guess();
-  if (!best) return null;
-
-  // All of them together, a few times: the more stars agree, the better the answer, and then more of them do.
-  let pairs = [];
-  for (let k = 0; k < 8; k++) {
-    pairs = agree(best);
-    if (pairs.length < ENOUGH) return null;
-    const { focal, mirrored: m } = best, look = attitude(pairs.map(([p, star]) => [ray(p, focal, m), star]));
-    let up = 0, down = 0;
-    for (const [p, star] of pairs) {
-      const z = dot(look[2], star), x = m * dot(look[0], star) / z, y = dot(look[1], star) / z;
-      up += p[0] * x + p[1] * y;
-      down += x * x + y * y;
-    }
-    best = { look, focal: up / down, mirrored: m };
-  }
-  return { ...best, found: pairs.length, off: Math.sqrt(pairs.reduce((sum, p) => sum + p[2] ** 2, 0) / pairs.length) };
+  return guess();
 }
 
 // The axis in the camera, from answers at different angles of it: [{ look, ground }], `ground` is what earth() gave for that moment.

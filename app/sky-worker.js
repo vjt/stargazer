@@ -56,7 +56,7 @@ function look(at, seconds) {
 }
 
 // What is seen through the telescope, as large as it is, a circle or a rectangle: whole where the telescope looks, in dashes in the middle
-// of the screen while he looks somewhere else, to see what would be in it there. Nobody knows yet how the camera is turned: its long side lies east-west.
+// of the screen while he looks somewhere else, to see what would be in it there. As the camera is turned when a picture has said it (`turn`, solve.js); until then its long side lies east-west.
 function drawFrames() {
   const sees = frame?.width, { yaw, pitch } = core.observer;
   const whole = sees && telescope ? pieces(vector(telescope)) : [];
@@ -74,9 +74,9 @@ const SQUARE = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], i, all) => 
 });
 // The engine has lines of one width only, and no dashes: this line is made of 48 narrow pieces, as wide on the screen whatever the zoom.
 function pieces([x, y, z]) {
-  const flat = Math.hypot(x, y) || 1, east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat];
+  const flat = Math.hypot(x, y) || 1, east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat], c = Math.cos(frame.turn || 0), s = Math.sin(frame.turn || 0);
   const edge = more => (frame.round ? ROUND : SQUARE).map(([a, b]) => {
-    const [e, n] = [a * (Math.tan(frame.width / 120 * D) + more), b * (Math.tan(frame.height / 120 * D) + more)];
+    const [right, up] = [a * (Math.tan(frame.width / 120 * D) + more), b * (Math.tan(frame.height / 120 * D) + more)], e = up * s - right * c, n = up * c + right * s;
     return stel.c2s([x, y, z].map((v, i) => v + east[i] * e + north[i] * n)).slice(0, 2).map(v => v / D);
   });
   const inside = edge(0), outside = edge(core.fov / 260);

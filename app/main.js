@@ -198,7 +198,7 @@ async function go(target, sure) {
   if (!await free()) return;
   save({ goal: target });
   sky?.({ follow: true });
-  ask(text.asking, () => {
+  return ask(text.asking, () => {
     // The keeper sends the order to follow the stars with it: a phone may sleep before it arrives.
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
@@ -208,8 +208,11 @@ async function go(target, sure) {
 // The mount does not know where it looks when it is switched on: he brings it on a star by hand, and tells it which one.
 function align(star) {
   question = null;
-  stopFailed = false;
   save({ goal: star });
+  return learn(star);
+}
+function learn(star) {
+  stopFailed = false;
   let began = false;  // when it was nearly right before, only this tells that it has learned
   return ask(text.asking, () => {
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec });
@@ -329,6 +332,7 @@ const app = {
   parkHere: () => m().state('MOUNT_HOME_SET') && (() => parkHere()),
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
+  learn, go, goal: () => same(saved.goal, mount().goal) ? saved.goal : null,
   goalName: () => goalName(mount().goal),
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : '',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
@@ -516,8 +520,10 @@ const know = o => { const k = key(o.names); return { ...o, ...facts[k], key: k }
 
 const WONDER = 60000;  // for each minute of arc that a planet is wide: with this Jupiter is worth as much as the most famous nebulae (night.js)
 let told = {};
+// How the camera is turned, when a picture has said it: it stays so until he turns it by hand.
+const turned = sees => sees.camera && saved.lens?.camera === sees.title ? { ...sees, turn: saved.lens.turn } : sees;
 function tellSky(now) {
-  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: kit.now() };
+  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: turned(kit.now()) };
   for (const [name, value] of Object.entries(news)) {
     const key = JSON.stringify(value);
     if (told[name] === key || name === 'site' && !value) continue;
