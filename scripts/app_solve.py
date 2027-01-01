@@ -169,7 +169,6 @@ async def center(i, b):
     half = 800 / (true["lens"])
     print(f"the corner of the frame is {x / z / half:.3f} to the right and {-y / z / half * 4 / 3:.3f} up; 1 and 1 are the corner of the picture")
     assert abs(x / z / half - 1) < 0.05 and abs(-y / z / half * 4 / 3 - 1) < 0.05  # 0.02 of it: the focal length that was typed
-    await b.picture("app-solve-frame")
 
 
 async def lost(i, b):

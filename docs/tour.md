@@ -96,10 +96,9 @@ First a trial: the app recognises the stars in it, so it knows where the telesco
 
 <table align="left"><tr><td width="276"><img src="screenshots/app-solve-beside.jpg" width="250" alt="The object is not in the middle"><br>"Prova": how far the object is from the middle. "Centra" tells the mount, goes there again and takes another trial.</td></tr></table>
 <table align="left"><tr><td width="276"><img src="screenshots/app-solve-there.jpg" width="250" alt="The object is in the middle"><br>The next one.</td></tr></table>
-<table align="left"><tr><td width="276"><img src="screenshots/app-solve-frame.jpg" width="250" alt="The frame in the sky"><br>In the sky the frame is now turned as the camera is.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-solve-comes.jpg" width="250" alt="A picture is on its way"><br>While a picture comes, the one before stays, dimmed.</td></tr></table>
 <br clear="all">
 <table align="left"><tr><td width="276"><img src="screenshots/app-solve-lost.jpg" width="250" alt="The whole sky is searched"><br>A mount that does not know where it looks: the trial is searched for in the whole sky.</td></tr></table>
-<table align="left"><tr><td width="276"><img src="screenshots/app-solve-comes.jpg" width="250" alt="A picture is on its way"><br>While a picture comes, the one before stays, dimmed.</td></tr></table>
 <br clear="all">
 
 The three buttons at the top are the order of the evening: flats, pictures, darks. Each one says how many there are and which is next.
