@@ -68,13 +68,18 @@ test('an agent that forgets its star because the mount starts is not at work', (
   assert.equal(m.works('Imager Agent'), true);
 });
 
-test('what has happened since we listen is told from what was so already', () => {
+test('what has happened since we listen is told from what was so already', t => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const m = new Mirror(), say = (kind, state) => m.apply({ [`${kind}BLOBVector`]: { device: 'Imager Agent', name: 'CCD_PREVIEW_IMAGE', state, items: [{ name: 'IMAGE', value: '/blob/1.jpeg' }] } });
-  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
+  const began = () => m.began('CCD_PREVIEW_IMAGE', 'Imager Agent'), turned = () => m.turned('CCD_PREVIEW_IMAGE', 'Imager Agent');
+  assert.equal(began(), undefined);
   say('def', 'Ok');  // the last picture, however old
-  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
   say('set', 'Ok');
-  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), true);
+  assert.deepEqual([began(), turned()], [undefined, undefined]);
+  t.mock.timers.tick(1000); say('set', 'Busy');
+  t.mock.timers.tick(1000); say('set', 'Busy');  // it goes on
+  t.mock.timers.tick(1000); say('set', 'Ok');
+  assert.deepEqual([began(), turned()], [1000, 3000]);
   say('def', 'Ok');  // a new connection, or another camera
-  assert.equal(m.news('CCD_PREVIEW_IMAGE', 'Imager Agent'), false);
+  assert.deepEqual([began(), turned()], [undefined, undefined]);
 });

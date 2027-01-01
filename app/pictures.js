@@ -4,6 +4,7 @@ import { place, spot } from './axis.js';
 import { one, plan } from './dither.js';
 import { distance, sidereal } from './guard.js';
 import { GUIDER, IMAGER, MOUNT } from './indigo.js';
+import { MOVES } from './mount.js';
 import { awake, button, h, put, view } from './parts.js';
 import { shift } from './shift.js';
 import { text } from './text.js';
@@ -197,7 +198,7 @@ export function pictures(app, devices, guide) {
 
   // The picture says where the telescope looked when it was taken. The mount may learn from it only when it has not been moved since, and that is known only of a
   // picture that this phone has seen begin: INDIGO offers the last one again at every new connection, however old it is.
-  let exposes, still = false;  // whether a picture is being taken, unknown without a line; whether the mount has not moved since this one began, as far as this phone has seen
+  const moved = since => MOVES.some(name => indigo.mirror.state(name) === 'Busy' || indigo.mirror.turned(name) > since);
   let offer = {}, seen = {};  // the last picture that was offered, { when, stood }, and the last one that was shown, { id, stood }: where the mount said that it was then, or nothing
   function stands() {
     const { RA, DEC } = indigo.mirror.items('MOUNT_EQUATORIAL_COORDINATES', MOUNT);
@@ -290,11 +291,7 @@ export function pictures(app, devices, guide) {
   let plain = 0;  // when INDIGO offered the last one that is no picture of the sky
   // Every picture that comes while this phone is awake, on whatever page: the first one of a series is needed at its end.
   function watch() {
-    const exposing = indigo.live ? indigo.mirror.state('CCD_EXPOSURE', IMAGER) === 'Busy' : undefined, { moving } = app.mount();
-    if (exposing && exposes === false) still = true;
-    exposes = exposing;
-    if (moving || exposing === undefined) still = false;
-    if (moving) offer.stood = seen.stood = null;
+    if (offer.stood && moved(offer.stood.when)) offer.stood = seen.stood = null;
     awake('trial', now().trial || centring || looking !== null && eye.canvas.clientWidth > 0);
     if (indigo.live) finishing();
     if (app.saved.iso && devices.used('camera') && !now().busy && !app.asking() && !app.evening.works()) giveBack();
@@ -303,7 +300,10 @@ export function pictures(app, devices, guide) {
     if (kind() !== 'light') return void (plain = at);  // of a flat or a dark there is nothing to see
     if (now().busy) eye.waits();
     if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok' && at !== plain) {
-      if (at !== offer.when) offer = { when: at, stood: still && indigo.mirror.news('CCD_PREVIEW_IMAGE', IMAGER) && stands() };
+      if (at !== offer.when) {
+        const began = indigo.mirror.began('CCD_PREVIEW_IMAGE', IMAGER) && indigo.mirror.began('CCD_EXPOSURE', IMAGER);
+        offer = { when: at, stood: began && !moved(began) && stands() };
+      }
       eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), at);
     }
   }

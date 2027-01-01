@@ -28,9 +28,10 @@ export class Mirror {
       this.props.set(key, { at: Date.now(), state: body.state, items: Object.fromEntries((body.items || []).map(i => [i.name, { ...i }])) });
     } else if (kind.startsWith('set') && this.props.has(key)) {
       const prop = this.props.get(key);
-      if (body.state) prop.state = body.state;
       prop.at = Date.now();
-      prop.news = true;
+      if (body.state && body.state !== prop.state) prop.turned = prop.at;
+      if (body.state === 'Busy' && prop.state !== 'Busy') prop.began = prop.at;
+      if (body.state) prop.state = body.state;
       for (const item of body.items || []) prop.items[item.name] = { ...prop.items[item.name], ...item };
     } else if (kind === 'deleteProperty') {
       for (const k of this.props.keys()) if (body.name ? k === key : k.startsWith(body.device + '.')) this.props.delete(k);
@@ -43,7 +44,9 @@ export class Mirror {
   // Whenever the mount starts, its agent has the other two forget their star: Busy for some milliseconds, and no work.
   works(agent) { return this.state('AGENT_START_PROCESS', agent) === 'Busy' && !this.value('AGENT_START_PROCESS', 'CLEAR_SELECTION', agent); }
   at(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.at; }  // when INDIGO last spoke of it
-  news(name, agent = MOUNT) { return Boolean(this.props.get(`${agent}.${name}`)?.news); }  // it has happened since we listen; if not, it was so already, since who knows when
+  // When it was last Busy for the first moment, and when its state last changed; nothing when that was not since we listen. A page that draws may miss a short one.
+  began(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.began; }
+  turned(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.turned; }
 }
 
 const SILENCE = 1000;  // ms after which we ask whether somebody is there
