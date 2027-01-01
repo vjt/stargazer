@@ -214,6 +214,7 @@ async def steps(i, b):
     await says(b, "a 3′ dal centro")
     del log[:]
     await b.press("Centra", ".verdict")
+    await says(b, "Lo porto al centro")  # from the moment that it is drawn
     offers = []
     while BUSY not in [t for _, t in order(log)]:
         offers += await b.js("[...document.querySelectorAll('.verdict button')].filter(b => b.checkVisibility()).map(b => b.innerText)")
@@ -222,7 +223,7 @@ async def steps(i, b):
     print("what INDIGO said, in order:", [t for _, t in order(log)], "; the page:", await b.js(BESIDE))
     said = [t for _, t in order(log)]
     assert said[:said.index(BUSY)].count("mount Ok") == 2 and said[said.index(BUSY) - 1] == "mount Ok", "the picture began before the goto had ended"
-    assert not {"Prova", "Inizia", "Centra"} & set(offers[5:]), f"on the way it offers {set(offers)}"
+    assert not {"Prova", "Inizia", "Centra"} & set(offers), f"on the way it offers {set(offers)}"
     # a STOP while the keeper is asked about the goto: nothing may begin after it
     await b.js("fake.error = [0.11, -0.07]; 0")
     await trial(b)
