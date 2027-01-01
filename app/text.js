@@ -36,7 +36,7 @@ const sixty = (x, [whole, minute, second], brief) => {
 };
 
 export const text = {
-  search: 'Cerca', menu: 'Altro', close: 'Chiudi', center: 'Telescopio',
+  search: 'Cerca', menu: 'Menu', close: 'Chiudi', back: 'Indietro', center: 'Telescopio',
 
   // the line at the top
   silent: 'Nessun contatto', noMount: 'Montatura scollegata', moving: 'Si muove', parking: 'Si parcheggia',
@@ -104,7 +104,7 @@ export const text = {
     read: 'Ho letto',
     // why it stands still, though nobody has stopped it
     stopped: ({ why, what, lowest }) => why === 'unwatched' ? 'Si è fermato: per un momento nessuno lo sorvegliava.'
-      : what === 'park' ? why === 'low' ? `Fermo a metà strada: verso il parcheggio scende sotto i ${number(lowest)}°. Abbassa l’altezza minima, in «Altro», e parcheggialo di nuovo. O portalo tu, con le frecce.`
+      : what === 'park' ? why === 'low' ? `Fermo a metà strada: verso il parcheggio scende sotto i ${number(lowest)}°. Abbassa l’altezza minima, in «Menu», e parcheggialo di nuovo. O portalo tu, con le frecce.`
         : why === 'touches' ? 'Fermo a metà strada: verso il parcheggio il tubo toccherebbe. Portalo tu, con le frecce.'
         : 'Fermo a metà strada: verso il parcheggio passa troppo vicino al Sole. Portalo tu, con le frecce, girando largo.'
       : why === 'touches' ? what === 'follow' ? 'Non segue più il cielo: ancora un po’ e il tubo toccava.' : 'Si è fermato: ancora un po’ e il tubo toccava.'
@@ -170,7 +170,7 @@ export const text = {
     },
     sees: ({ camera, round, width, height, scale, power, pupil }) => round ? `${number(power)} ingrandimenti, campo ${wide(width)}, pupilla ${number(pupil, 1)} mm` : `Campo ${wide(width)} × ${wide(height)}, ${number(scale, 1)}″ per punto`,
     name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
-    missing: 'Manca ancora qualcosa.', use: 'Usa questo', back: 'Indietro',
+    missing: 'Manca ancora qualcosa.', use: 'Usa questo',
     noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
     away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
     idle: (name, away) => away ? `È collegata ${name}.` : `${name} è collegata, ma adesso guardi tu.`, take: name => `Usa ${name}`,

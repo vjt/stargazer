@@ -39,7 +39,7 @@ async def main():
             assert now == n, when
 
         await b.go()
-        await b.press("Altro")
+        await b.press("Menu")
         await held(0, "nothing chosen")
         await b.press("Resta acceso", "#page")
         await held(1, "chosen")
@@ -48,14 +48,14 @@ async def main():
         await b.js(HIDE.format("false"))
         await held(1, "back, without a tap")
         await b.js("held.forEach(one => one.release())")
-        await b.press("Chiudi")
+        await b.shut()
         await held(1, "taken away by the phone, then a tap")
         await asyncio.sleep(5)  # the last tap does not count any more
         await b.go()
         await held(0, "opened again, no tap yet")
         await b.press("Cerca")
         await held(1, "the first tap")
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Si spegne", "#page")
         await held(0, "not wanted any more")
         print("errors:", b.errors)

@@ -138,9 +138,15 @@ class Phone(pages.Browser):
             await self.press("Dopo, a casa", "#acts")
 
     async def park(self):
-        await self.press("Altro")
+        await self.press("Menu")
         await self.press("Parcheggia", "#page")
         await self.press("Sì, parcheggia", "#acts")
+
+    async def shut(self):
+        """Back to the sky, also from a page under a page."""
+        while await self.js("document.querySelector('#menu').innerText === 'Indietro'"):
+            await self.press("Indietro", "nav")
+        await self.press("Chiudi", "nav")
 
     async def press(self, label, within="body"):
         """A finger on the button with this word, when it comes."""

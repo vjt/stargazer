@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Tonight's best, the page of an object and the equipment, in a phone-sized browser, against the simulators.
 
-usage: app_best.py [PART ...]     parts: gear, best, frame   (all of them if none is given)
+usage: app_best.py [PART ...]     parts: gear, best, back, frame   (all of them if none is given)
 
   gear    a telescope, eyepieces and a Barlow lens are written with our own keys, a setup is put together, and another phone finds it
   best    the list is in the order of the night; an object has its pictures, its numbers and its curve; Go sends the telescope there
+  back    from a page under a page the button at the bottom goes back to the one before, where he had scrolled it; from the first page it closes
   frame   what the camera sees, and what the eyepiece sees, is drawn in the sky as large as it is, where the telescope looks; the same in dashes where he looks, when that is another place
 Every page is red on black at night, and its buttons are big enough. Pictures go to docs/screenshots/app-best-*.jpg.
 """
@@ -61,7 +62,7 @@ async def gear(i, b):
     await b.go()
     await b.js("fetch('/gear.json', { method: 'PUT', body: '{}' }).then(() => localStorage.clear())")
     await b.go()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Attrezzatura")
     await red(b, "the empty equipment")
     await b.press("+ telescopio")
@@ -96,7 +97,7 @@ async def gear(i, b):
     await b.picture("app-best-gear")
     await b.js("localStorage.clear()")  # another phone
     await b.go()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Attrezzatura")
     await b.until("document.querySelector('#page b')?.innerText === 'RIFRATTORE 160 + 31 mm 82°'", 3)
     assert not await b.js("fetch('/gear.json').then(a => a.headers.get('X-Nothing'))")
@@ -136,20 +137,20 @@ async def gear(i, b):
     sees = {k: v for k, v in (await kept(b))["cameras"][0].items()}
     wide, drawn = (sees["width"] * sees["pixel"] / 1000 / 1140 * 57.2958 * 60, await b.worker("frame"))
     assert abs(drawn["width"] / wide - 1) < 0.01 and not drawn.get("round"), (drawn, wide)
-    await b.press("Chiudi")
+    await b.shut()
     await b.until("document.querySelector('#view').innerText.includes('Camera non collegata')", 2)
     await b.worker("core.fov = 2 * D, wake(2000), 0")
     await asyncio.sleep(2)
     await b.picture("app-best-away-sky")
     # No pictures with it. Connected from the page, as he does it, it is the one in use, and INDIGO computes with the focal length of the setup.
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Foto")
     await b.until("document.querySelector('#page h1')?.innerText === 'Quale camera fa le foto?'", 3)
     await b.press("CCD Imager Simulator", "#page")
     await i.until(lambda: i.get(I, "CCD_LENS", "FOCAL_LENGTH") == 114, 20, "the focal length of the setup")
-    await b.press("Chiudi")
+    await b.shut()
     await b.until("!document.querySelector('#view').innerText.includes('non collegata')", 3)
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Attrezzatura")
     await seen("CCD Imager Simulator")
     # Another camera than the connected one: the same, until he takes the connected one.
@@ -161,7 +162,7 @@ async def gear(i, b):
     await b.until(f"{now}.includes('ALTRA non è collegata') && {now}.includes('È collegata CCD Imager Simulator')", 3)
     await b.press("Usa CCD Imager Simulator")
     await seen("CCD Imager Simulator")
-    await b.press("Chiudi")
+    await b.shut()
 
 
 async def best(i, b):
@@ -182,6 +183,49 @@ async def best(i, b):
     print("object:", (await b.js("document.querySelector('#page').innerText")).replace("\n", " | "))
     await red(b, "an object")
     await b.picture("app-best-object")
+
+
+async def back(i, b):
+    await calm(i)
+    await b.go()
+    async def below(*words):
+        seen = await b.js("[...document.querySelectorAll('nav button')].map(e => e.innerText)")
+        assert seen == list(words), (seen, words)
+    title = lambda words: b.until(f"[...document.querySelectorAll('#sheet h1, #sheet h2')].some(e => e.innerText === {words!r})", 5)
+    await below("Cerca", "STOP", "Menu")
+    await b.press("Menu")
+    await below("Cerca", "STOP", "Chiudi")
+    await b.press("Il meglio di stanotte", "#page")
+    await b.until("document.querySelector('.best .up')", 5)
+    await below("Cerca", "STOP", "Indietro")
+    last = "[...document.querySelectorAll('.best button:not(.with)')].at(-1)"
+    await b.js(f"{last}.scrollIntoView({{ block: 'center' }})")
+    down = await b.js("document.querySelector('#sheet .rows, #sheet .list').scrollTop")
+    assert down > 100, down
+    await b.js(f"{last}.click()")
+    await b.until("document.querySelector('.object h1')", 5)
+    await below("Cerca", "STOP", "Indietro")
+    await b.picture("app-best-back")
+    await b.press("Indietro", "nav")
+    await b.until("document.querySelector('.best .up')", 5)
+    again = await b.js("document.querySelector('#sheet .rows, #sheet .list').scrollTop")
+    assert abs(again - down) < 2, f"the list was at {down}, and comes back at {again}"
+    await b.press("Indietro", "nav")
+    await title("Posizione")
+    await below("Cerca", "STOP", "Chiudi")
+    print("the object, the list where it was, the menu")
+    await b.press("Foto", "#page")
+    for tab in ("Guida", "Sposta"):  # beside each other: the way does not grow
+        await b.press(tab, ".tabs")
+    await b.press("Indietro", "nav")
+    await title("Posizione")
+    await b.press("Attrezzatura", "#page")
+    await b.press("Cerca", "nav")  # begins anew
+    await below("Chiudi", "STOP", "Menu")
+    await b.press("Chiudi", "nav")
+    await below("Cerca", "STOP", "Menu")
+    assert await b.js("document.querySelector('#page').hidden")
+    print("the tabs are one step, a search begins anew")
 
 
 async def drawn(b):
@@ -254,7 +298,7 @@ async def frame(i, b):
     print("a finger inside:", await b.js("document.querySelector('#card h1').innerText"))
 
 
-PARTS = {"gear": gear, "best": best, "frame": frame}
+PARTS = {"gear": gear, "best": best, "back": back, "frame": frame}
 
 
 async def main():

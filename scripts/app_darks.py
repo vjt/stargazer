@@ -239,7 +239,7 @@ async def goto(i, b):
     await number(b, "Secondi l’una", "2")
     await b.press("Inizia", ".verdict")
     await says(b, "Dark: nessuno", 20)
-    await b.press("Chiudi")
+    await b.shut()
     print("on the sky:", (await b.js("document.querySelector('#card').innerText")).replace("\n", " / "))
     await b.picture("app-darks-card")
     other = [n for n, h in await up(b) if h > 30 and n not in PLANETS][1]
@@ -310,8 +310,8 @@ async def look(i, b):
         places.add(await b.js(STOP_ON_TOP))
     print("STOP on every page (left, top, width, height):", places)
     assert len(places) == 1 and False not in places
-    await b.press("Chiudi")
-    await b.press("Altro")
+    await b.shut()
+    await b.press("Menu")
     await b.press("Giorno", "#page")
     await b.press("Foto", "#page")
     await b.press("Flat", ".steps")

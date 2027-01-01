@@ -575,15 +575,24 @@ function choose(object) {
 
 // ---- the pages over the sky
 
-let page = null, typed = '', field = 'lat', places = {}, typing = {};
+let page = null, trail = [], downs = {}, typed = '', field = 'lat', places = {}, typing = {};
+const FIRST = ['search', 'menu'], BESIDE = [...WORK, 'flats', 'darks'];  // FIRST: nothing is under them. BESIDE: one takes the place of the other
+
+// `trail`: the pages through which he came here, this one the last. A page that is in it already is the way back, to where he had scrolled it. null: the sky.
 function open(name) {
   if (page === 'pole') axle.end();  // it would go on turning, and nobody would see it
-  page = page === name ? null : name;
+  const back = trail.indexOf(name);
+  if (page) downs[page] = scrolls()?.scrollTop;
+  if (back < 0) delete downs[name];
+  trail = !name ? [] : FIRST.includes(name) ? [name] : back >= 0 ? trail.slice(0, back + 1) : [...(BESIDE.includes(name) && BESIDE.includes(page) ? trail.slice(0, -1) : trail), name];
+  page = trail.at(-1) || null;
   typed = '';
   if (page === 'site') { const s = saved.site || site(); places = s ? { lat: String(+s.lat.toFixed(4)), lon: String(+s.lon.toFixed(4)) } : { lat: '', lon: '' }; field = 'lat'; }
   $('sheet').says = null;
   draw();
 }
+
+const scrolls = () => $('sheet').querySelector('.rows, .list');
 
 // A page that changes while a finger is on it (guiding, pictures) builds its boxes once, and then fills them.
 function drawPage() {
@@ -591,9 +600,10 @@ function drawPage() {
   const home = page ? $('page') : $('low');  // an alarm is seen on every page
   if ($('alarm').parentNode !== home) page ? home.append($('alarm'), $('fell'), $('other')) : home.prepend($('alarm'), $('fell'), $('other'));
   put($('search'), page === 'search' ? text.close : text.search, s => s);
-  put($('menu'), page && page !== 'search' ? text.close : text.menu, s => s);
+  put($('menu'), trail.length > 1 ? text.back : page && page !== 'search' ? text.close : text.menu, s => s);
   if (!page) return;
-  const sheet = $('sheet'), scrolls = () => sheet.querySelector('.rows, .list'), old = sheet.says && scrolls(), down = old?.scrollTop;
+  const sheet = $('sheet'), old = sheet.says && scrolls(), down = old ? old.scrollTop : downs[page];
+  delete downs[page];
   put(sheet, pages[page].what(), pages[page].build);
   const now = scrolls();
   if (down && now && now !== old) now.scrollTop = down;  // the same page, built again: it stays where he had moved it
@@ -748,8 +758,8 @@ async function readClock(again) {
 
 // ---- start
 
-$('search').onclick = () => open('search');
-$('menu').onclick = () => open(page && page !== 'search' ? null : 'menu');
+$('search').onclick = () => open(page === 'search' ? null : 'search');
+$('menu').onclick = () => open(trail.length > 1 ? trail.at(-2) : page && page !== 'search' ? null : 'menu');
 $('other').lastChild.onclick = () => indigo.change('COMMAND', { TAKE: true }, KEEPER);
 $('shut').ariaLabel = text.close;
 $('shut').onclick = () => choose(null);

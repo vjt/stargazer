@@ -17,7 +17,7 @@ async def main():
             app_browser.URL = "http://gate:8080/app/?" + hash.strip("#") + hash
             await b.go(0)
             assert not await b.js("isSecureContext")
-            await b.press("Altro")
+            await b.press("Menu")
             await b.press("Usa il GPS", "#page")
             found = await b.js("[...document.querySelectorAll('#sheet button')].map(e => e.innerText.trim())")
             assert found == ways, found
@@ -27,7 +27,7 @@ async def main():
 
         app_browser.URL = trusted
         await b.go(0)
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Usa il GPS", "#page")
         words = await b.words()
         assert "protetta" not in words, words

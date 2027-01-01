@@ -140,7 +140,7 @@ export function setups(app, gear) {
             row(text.gear.kinds.lenses, '', choice(text.gear.without, () => set({ lens: undefined }), !open.lens), ...pick('lenses', 'lens')),
             row(text.gear.behind, !all.eyepieces.length && !all.cameras.length && text.gear.none, ...pick('eyepieces', 'eyepiece', { camera: undefined }), ...pick('cameras', 'camera', { eyepiece: undefined })),
             h('section', {}, why && h('p', { className: 'loud' }, why), h('div', {},
-              button(text.gear.use, () => use(open), 'main'), button(text.gear.back, () => app.open('gear')),
+              button(text.gear.use, () => use(open), 'main'),
               button(text.gear.remove, () => { all.setups = all.setups.filter(s => s.id !== open.id); keep(); app.open('gear'); }))));
         },
       },

@@ -26,7 +26,7 @@ async def main():
     async with Indigo("off") as i, Phone(NETWORK) as b:
         await calm(i)
         await b.go(0)
-        await b.press("Altro")
+        await b.press("Menu")
         assert "Spegni" not in await buttons(b), "a button without a door"
         print("no door, no button")
 
@@ -40,7 +40,7 @@ async def main():
         await i.until(lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") == "Busy", 5, "the departure")
         going = lambda: i.state(M, "MOUNT_EQUATORIAL_COORDINATES") == "Busy" or i.get(M, "MOUNT_TRACKING", "ON")  # or it has arrived, and follows
 
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Spegni", "#page")
         await title(b, "Spengo tutto?")
         await b.picture("app-71-off-asks")
@@ -49,21 +49,21 @@ async def main():
         print("left on: nothing was touched")
 
         await b.js("window.gives = 502")
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Spegni", "#page")
         await b.press("Spegni", "#card")
         await b.until("document.querySelector('#card').innerText.includes('Non si è spento')", 12)
         print("a door that does not answer: said")
 
         await b.js("window.gives = 409")
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Spegni", "#page")
         await b.press("Spegni", "#card")
         await b.until("document.querySelector('#card').innerText.includes('si muove ancora')", 5)
         print("a mount that still moves: said")
 
         await b.js("window.gives = 204")
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Spegni", "#page")
         await b.press("Spegni", "#card")
         await title(b, "Si spegne")

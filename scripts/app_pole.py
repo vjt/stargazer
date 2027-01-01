@@ -109,7 +109,7 @@ async def opened(b, **how):
         await b.worker(READER, reader)
     for name, value in how.items():
         await b.js(f"fake.{name} = {str(value).lower()}; 0")
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("L’asse al polo", "#page")
 
 
@@ -232,7 +232,7 @@ async def stops(i, b):
     await b.until(f"fake.turned.length > {shown + 1}", 20)
     await b.picture("app-96-stars")
     assert not moved and i.get(CAMERA, "CONNECTION", "CONNECTED"), "it moved and nobody had asked"
-    for end in ("STOP", "Chiudi"):
+    for end in ("STOP", "Indietro"):  # the page before it is the menu
         from_here = ra()
         await b.press("Gira" if end == "STOP" else "Comincia", ".verdict")
         await i.until(turns, 30, "the turning")
@@ -311,8 +311,8 @@ async def main():
                 try:
                     await PARTS[name](i, b)
                 except Exception:
-                    await b.press("Chiudi", "nav")
-                    await b.press("Altro", "nav")
+                    await b.shut()
+                    await b.press("Menu", "nav")
                     print("  the last movement:", [w for w in (await b.js("document.querySelector('#sheet').innerText")).split("\n") if "Finito" in w])
                     raise
                 assert not b.errors, b.errors

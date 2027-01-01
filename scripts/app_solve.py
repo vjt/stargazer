@@ -164,7 +164,7 @@ async def center(i, b):
     await b.picture("app-solve-beside")
     await centers(b)
     await b.picture("app-solve-there")
-    await b.press("Chiudi")
+    await b.shut()
     # the frame in the sky lies as the camera does
     await asyncio.sleep(1)
     edge = await b.worker("(() => { const whole = edges.whole[0][0], [x, y] = [whole[0] * D, whole[1] * D]; return [Math.cos(y) * Math.cos(x), Math.cos(y) * Math.sin(x), Math.sin(y)]; })()")  # the corner that is right and up in the picture
@@ -390,11 +390,11 @@ async def rest(i, b):
         await asyncio.sleep(4)
         return sum(await many()) - before
     print("on the page it says how far it is", await moves(), "times in 4 s")
-    await b.press("Chiudi")
+    await b.shut()
     await asyncio.sleep(1)
     closed = await moves()
     print("the page closed:", closed)
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Foto", "#page")
     await asyncio.sleep(1)
     again = await moves()
@@ -421,7 +421,7 @@ async def poor(i, b):
     await says(b, "stargazer-stars", 20)
     print("without the faint stars:", await b.js(WORDS + ".split('\\n').slice(0, 3)"), len(missing), "asked for")
     assert not await b.js(CENTRA)
-    await b.press("Chiudi")
+    await b.shut()
     await b.worker("core.fov = 2 * D; wake(); 0")
     await asyncio.sleep(3)
     print("in the console:", sorted(set(b.errors)))

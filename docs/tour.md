@@ -17,7 +17,7 @@ STOP is on every page, always in the same place. It is an outline when nothing m
 <br clear="all">
 <table align="left"><tr><td width="276"><img src="screenshots/app-15-unpark.jpg" width="250" alt="Is it at the pole, with the weights down?"><br>"Togli dal parcheggio" asks one thing: is it at the pole, with the weights down? From there the mount counts.</td></tr></table>
 <table align="left"><tr><td width="276"><img src="screenshots/app-64-lost.jpg" width="250" alt="Where does it look?"><br>A mount that has just been switched on and does not know where it looks: at the pole, on a star, or skip it and move by hand.</td></tr></table>
-<table align="left"><tr><td width="276"><img src="screenshots/app-11-menu.jpg" width="250" alt="The other page"><br>"Altro", all the rest: the pages, the place, the lowest height, the clock, night and day.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-11-menu.jpg" width="250" alt="The other page"><br>"Menu", all the rest: the pages, the place, the lowest height, the clock, night and day.</td></tr></table>
 <br clear="all">
 
 The first time, the phone needs a certificate to give its position to the page. The app says how:

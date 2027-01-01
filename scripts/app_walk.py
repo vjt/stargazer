@@ -67,7 +67,7 @@ async def up(b):
     await b.press("Cerca")
     await b.until("document.querySelector('.typed.empty')", 2)  # until the next frame the page still has what was searched before
     names = await b.js("[...document.querySelectorAll('.list button')].map(e => [e.innerText.split('\\n')[0], parseInt(e.querySelector('.up').innerText) || 0])")
-    await b.press("Chiudi")
+    await b.shut()
     return names
 
 
@@ -154,7 +154,7 @@ async def way(i, b):
     await b.until("document.querySelector('#center').hidden", 3)
     print(f"two fingers: from {before:.0f} to {after:.0f} degrees of sky")
     assert after < before / 2
-    await b.press("Altro")
+    await b.press("Menu")
     await b.picture("app-11-menu")
     await b.press("Parcheggia")
     await b.press("Sì, parcheggia", "#acts")
@@ -186,7 +186,7 @@ async def park(i, b):
     await b.press("Lascialo lì", "#acts")
     await asyncio.sleep(1)
     assert not orders() and await buttons() == ["Togli dal parcheggio", "Foto e dati"], (orders(), await buttons())
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Togli dal parcheggio", "#page")
     await b.press("Sì, è al polo", "#acts")
     await b.until("[...document.querySelectorAll('#acts button')].some(e => e.innerText === 'Vai')", 12)
@@ -199,14 +199,14 @@ async def park(i, b):
     await b.vai()
     await b.until("document.querySelector('#words p')?.innerText === 'Puntato su'", 60)
     b.wire.clear()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Parcheggia", "#page")
     print("into the park:", await b.words())
     await b.picture("app-16-park")
     await b.press("Resta qui", "#acts")
     await asyncio.sleep(1)
     assert not orders() and i.get(M, "MOUNT_TRACKING", "ON"), orders()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Parcheggia", "#page")
     await i.change(M, "AGENT_START_PROCESS", {"PARK": True})  # another phone, while the question is here
     await state(b, "Si parcheggia", 10)
@@ -376,18 +376,18 @@ async def refuse(i, b):
         assert await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
     await b.picture("app-15-refused")
     low = [n for n, h in await up(b) if h < 45 and n != "Giove"][0]  # which is one of the examples in the field, and always there
-    await b.press("Altro")
+    await b.press("Menu")
     for _ in range(6):
         await b.press("+", "#page")
-    await b.press("Chiudi")
+    await b.shut()
     assert low not in [n for n, _ in await up(b)], "it offers what it would refuse"  # not in the words of the page: its example of a name is Giove
-    await b.press("Altro")
+    await b.press("Menu")
     for _ in range(6):
         await b.press("−", "#page")
     await b.press("Usa il GPS", "#page")
     await b.until("document.querySelector('#words .loud')", 25)
     print("no GPS:", await b.words())
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Scrivi", "#page")
     for _ in range(8):
         await b.press("⌫", "#page")
@@ -444,7 +444,7 @@ async def stays(i, b):
     await b.go()
     down = lambda: b.js("document.querySelector('#sheet .rows, #sheet .list').scrollTop")
     move = lambda n: b.js(f"document.querySelector('#sheet .rows, #sheet .list').scrollTop = {n}")
-    await b.press("Altro")
+    await b.press("Menu")
     await move(250)
     for label in ("Giorno", "Notte", "Resta acceso", "Si spegne", "+", "−"):
         await b.js(f"[...document.querySelectorAll('#page button')].find(e => e.innerText === {label!r}).click()")  # press() would scroll to it
@@ -473,21 +473,21 @@ async def night(i, b):
     print(f"{len(worst)} pictures of the loading, the most green or blue in each (of 255): {worst}")
     assert max(worst) < 70
     places = {await b.js(STOP_ON_TOP)}
-    for page in ("Cerca", "Altro"):
+    for page in ("Cerca", "Menu"):
         await b.press(page)
         shot = (await b.call("Page.captureScreenshot", format="png"))["data"]
         print(f"{page}: most green or blue {not_red(shot)}, buttons under 44 points: {await b.js(SMALL)}")
         places.add(await b.js(STOP_ON_TOP))
-        await b.press("Chiudi")
+        await b.shut()
     await search(b, "VEGA", "Vega")
     places.add(await b.js(STOP_ON_TOP))
     print("STOP on every page (left, top, width, height):", places)
     assert len(places) == 1 and False not in places
     print("card: buttons under 44 points:", await b.js(SMALL))
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Giorno", "#page")
     await b.picture("app-day-menu")
-    await b.press("Chiudi")
+    await b.shut()
     name = (await up(b))[4][0]
     await b.press("Cerca")
     await b.picture("app-day-search")
@@ -499,11 +499,11 @@ async def night(i, b):
 async def hand(i, b):
     await calm(i)
     await b.go()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Sposta", "#page")
     assert "È parcheggiato" in await b.words(), await b.words()
     assert await b.js("[...document.querySelectorAll('.pad button')].every(e => e.disabled)")
-    await b.press("Chiudi")
+    await b.shut()
     target = next(n for n, h in await up(b) if h > 25 and n in FAR)
     await search(b, target.split()[-1].upper()[:5], target)
     await b.vai()
@@ -617,7 +617,7 @@ async def hand(i, b):
     await i.until(lambda: moves(), 5, "the pad to move")
     await button(12, False)
     await i.until(lambda: not moves(), 5, "the end")
-    await b.press("Chiudi")
+    await b.shut()
     await button(12, True)
     await i.until(lambda: moves(), 5, "the pad to move without the page of the arrows")
     await button(12, False)
@@ -736,7 +736,7 @@ async def here(i, b):
     assert 0 < off(at(), star) < 0.1, off(at(), star)
     await learn(star, name)
     # Another star under his eyes: the page says which one it is before he presses.
-    await b.press("Chiudi")
+    await b.shut()
     await search(b, other.split()[-1].upper()[:5], other)
     assert f"✕ (o A): {other} è al centro." in await b.words(), await b.words()
     # Nobody went anywhere and nothing is chosen

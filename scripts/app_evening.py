@@ -273,7 +273,7 @@ async def focus(i, b):
     await says(b, "Non guida", 5)
     await i.change(G, "AGENT_START_PROCESS", {"PREVIEW": True})
     await b.until(LOOKS, 5)
-    await b.press("Chiudi")
+    await b.shut()
     print("  and so does Vai, to", await go_to(b, 2))
     await arrived(b)
     assert i.state(G, "AGENT_START_PROCESS") == "Ok"
@@ -326,7 +326,7 @@ async def guide(i, b):
     start = loop.time()
     print(f"no more stars: {await says(b, 'Stella persa', 15)} (after {loop.time() - start:.1f} s)")
     await b.picture("app-36-lost")
-    await b.press("Chiudi")
+    await b.shut()
     print("  on the sky:", await b.js("document.querySelector('#alarm').innerText"))
     await b.picture("app-37-lost-sky")
     await b.press("Guida", "#acts")
@@ -603,7 +603,7 @@ async def middle(i, b):
             await b.press(MAIN, "#page")
         await b.press("Inizia", ".verdict")
         await says(b, "Foto 1 di", 5)
-        await b.press("Chiudi")
+        await b.shut()
 
     def busy():
         return [a for a in (M, G, I) if i.state(a, "AGENT_START_PROCESS") == "Busy"]
@@ -630,7 +630,7 @@ async def middle(i, b):
     assert i.get(G, "AGENT_GUIDER_SELECTION", "X") == 0
 
     await both()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Parcheggia", "#page")
     await asks(b)
     await b.press("Resta qui", "#acts")
@@ -649,7 +649,7 @@ async def middle(i, b):
     print("a new Vai, to", await go_to(b, 5))
     await arrived(b)
     await both()
-    await b.press("Altro")
+    await b.press("Menu")
     await b.press("Parcheggia", "#page")
     await b.press("Parcheggia lo stesso", "#acts")
     await state(b, "Parcheggiato", 60)
@@ -675,8 +675,8 @@ async def light(i, b):
         places.add(await b.js(STOP_ON_TOP))
     print("STOP on every page (left, top, width, height):", places)
     assert len(places) == 1 and False not in places
-    await b.press("Chiudi")
-    await b.press("Altro")
+    await b.shut()
+    await b.press("Menu")
     await b.press("Giorno", "#page")
     await b.press("Guida", "#page")
     await asyncio.sleep(2)
@@ -697,7 +697,7 @@ async def cables(i, b):
     await number(b, "Secondi l’una", "5")
     await b.press("Inizia", ".verdict")
     await says(b, "Foto 1", 5)
-    await b.press("Chiudi")
+    await b.shut()
 
     async def alarm(words):
         await b.until(f"!document.querySelector('#alarm').hidden && document.querySelector('#alarm').innerText.includes({words!r})", 30)
@@ -767,7 +767,7 @@ async def trouble(i, b):
     lat, high, dec = math.radians(45), math.radians(17), math.radians(20)
     hours = math.degrees(math.acos((math.sin(high) - math.sin(lat) * math.sin(dec)) / math.cos(lat) / math.cos(dec))) / 15
     await slew_to(i, (i.get(M, "MOUNT_LST_TIME", "TIME") - hours) % 24, math.degrees(dec))
-    await b.press("Chiudi")
+    await b.shut()
     await b.until("!document.querySelector('#alarm').hidden", 5)
     print("something that sinks:", await b.words())
     await b.picture("app-62-sinks")

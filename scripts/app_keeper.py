@@ -86,7 +86,7 @@ async def two(i, b):
         print("STOP is his too")
         await b.press("Comanda tu", "#other")
         await b.until(f"{BAND} === ''", 2)
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Sposta", "#page")
         await finger(b, "west")
         await i.until(lambda: i.get(M, "MOUNT_MOTION_RA", "WEST"), 2, "the arrow")
@@ -97,8 +97,8 @@ async def two(i, b):
         await b.until(f"{BAND} === 'Comanda un altro telefono'", 2)
         await b.picture("app-keeper-lost")
         await finger(b, "west", False)
-        await b.press("Chiudi", "nav")
-        await b.press("Altro")
+        await b.shut()
+        await b.press("Menu")
         assert "altro telefono" in await b.js("document.querySelector('#sheet').innerText"), "the menu does not say who ended it"
     await i.change(K, "COMMAND", {"TAKE": True})
 
@@ -140,7 +140,7 @@ async def way(i, b):
 async def half(i, b):
     await up_there(i, b)
     await i.change(K, "LIMITS", {"LOWEST": 60.0})  # above the pole, where it parks
-    await b.press("Altro")
+    await b.press("Menu")
     await b.until("document.querySelector('#sheet').innerText.includes('60°')", 3)
     await b.press("Parcheggia", "#page")
     await b.press("Sì, parcheggia", "#acts")
@@ -148,7 +148,7 @@ async def half(i, b):
     print("under the lowest height on its way to the park:", await b.words())
     assert not busy(i) and not follows(i) and not i.get(M, "MOUNT_PARK", "PARKED") or i.state(M, "MOUNT_PARK") != "Ok"
     await b.picture("app-keeper-half")
-    await b.press("Altro")
+    await b.press("Menu")
     while i.get(K, "LIMITS", "LOWEST") > 25:
         await b.press("−", "#page")
     await b.until("document.querySelector('#sheet').innerText.includes('25°')", 3)
@@ -180,7 +180,7 @@ async def marks(i, b):
     await up_there(i, b, dec=45.0)
     listed = "[...document.querySelectorAll('.mark span')].map(e => e.innerText)"
     async with Phone("second") as p:
-        await b.press("Altro")
+        await b.press("Menu")
         await b.press("Sposta", "#page")
         assert await b.js(listed) == [], await b.js(listed)
         await b.press("Qui quasi tocca", "#page")
