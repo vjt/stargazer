@@ -3,14 +3,22 @@
 import { place, spot } from './axis.js';
 import { one, plan } from './dither.js';
 import { distance, sidereal } from './guard.js';
-import { GUIDER, IMAGER } from './indigo.js';
-import { button, h, put, view } from './parts.js';
+import { GUIDER, IMAGER, MOUNT } from './indigo.js';
+import { MOVES } from './mount.js';
+import { awake, button, h, put, view } from './parts.js';
 import { shift } from './shift.js';
 import { text } from './text.js';
 
 // The Canon's own code for RAW and a JPEG of half the width. INDIGO shows the JPEG: of a RAW alone it shows nothing, and to
 // develop one takes the EAGLE CORE twenty seconds.
 const RAW_JPEG = '1006000410010e03';
+
+// How many hours the sky has gone on without a mount that said `then` and says `now`, { ra, dec, when }: none when it follows the stars, all that have passed when it
+// stands still. Null when it has been moved: the same place is less than 0.1 degrees away, as everywhere in the app.
+export function behind(then, now) {
+  const passed = (now.when - then.when) / 3600000 * 1.0027, late = Math.min(passed, Math.max(0, (now.ra - then.ra + 36) % 24 - 12));
+  return distance({ ra: then.ra + late, dec: then.dec }, now) < 0.1 ? late : null;
+}
 
 export function pictures(app, devices, guide) {
   const { indigo } = app;
@@ -169,23 +177,48 @@ export function pictures(app, devices, guide) {
 
   const DEGREE = Math.PI / 180, NEAR = 5;  // degrees: where a mount that knows something of the sky is looked for first, in every way
   let found = null, looking = null;  // what picture-worker.js says of the picture that is shown; how many degrees from where the mount believes to be it has looked, null when it does not look
-  const points = () => value('CCD_FRAME', 'WIDTH') / value('CCD_BIN', 'HORIZONTAL');
+  const points = () => value('CCD_FRAME', 'WIDTH') / value('CCD_BIN', 'HORIZONTAL'), isTrial = () => value('CCD_UPLOAD_MODE', 'CLIENT');
   // The focal length is the one that he typed, and may be wrong by some hundredths. Once a picture has measured it, it is that one: then a place takes
-  // a tenth of the time. First around the place where the mount believes to be, then the whole sky: from the zenith, when it believes nothing.
+  // a tenth of the time. First around the place where the mount believes to be. Then the whole sky, from the zenith when it believes nothing: that takes minutes,
+  // so only for a trial, which waits for an answer, and only while he looks at it.
   function sky() {
     const each = devices.pixel('camera'), { at } = app.mount(), here = app.site();
-    looking = each && points() && (at || here) ? 0 : null;
-    if (looking === null) return null;
+    if (!each || !points() || !(at || here)) return null;
     const typed = { lens: 206265 / each }, { lens: was } = app.saved, known = was?.camera === devices.used('camera') && was.said === each && { lens: was.lens, loose: 0.005, sides: [was.mirrored] };
     return { at: at || { ra: sidereal(here.lon, new Date()), dec: here.lat }, width: points(),
-             tries: [...at ? [known && { ...known, far: NEAR * DEGREE }, { ...typed, far: NEAR * DEGREE }, { ...typed, far: DEGREE, thorough: true }] : [], { ...(known || typed), far: at ? Math.PI : Math.PI / 2 }].filter(Boolean) };
+             tries: [...at ? [known && { ...known, far: NEAR * DEGREE }, { ...typed, far: NEAR * DEGREE }, { ...typed, far: DEGREE, thorough: true }] : [],
+                     isTrial() && { ...(known || typed), far: at ? Math.PI : Math.PI / 2, waits: true }].filter(Boolean) };
   }
-  function solved({ search, where }, { width, height }) {
+  function solved({ search, where }, { when, width, height }) {
     looking = search ?? null;
     if (!where) return;
-    found = { ...where, width, height };
+    found = { ...where, when, width, height };
     if (where.look) app.save({ lens: { camera: devices.used('camera'), said: devices.pixel('camera'), lens: where.lens, mirrored: where.mirrored, turn: where.turn } });
   }
+
+  // The picture says where the telescope looked when it was taken. The mount may learn from it only when it has not been moved since, and that is known only of a
+  // picture that this phone has seen begin: INDIGO offers the last one again at every new connection, however old it is.
+  const moved = since => MOVES.some(name => indigo.mirror.state(name) === 'Busy' || indigo.mirror.turned(name) > since);
+  let offer = {}, seen = {};  // the last picture that was offered, { when, stood }, and the last one that was shown, { id, stood }: where the mount said that it was then, or nothing
+  function stands() {
+    const { RA, DEC } = indigo.mirror.items('MOUNT_EQUATORIAL_COORDINATES', MOUNT);
+    return RA && DEC && { ra: RA.value, dec: DEC.value, when: Date.now() };
+  }
+  function shown(stars, when, width, height, id) {
+    found = null;
+    looking = sky() && 0;
+    if (when === offer.when) {
+      if (id === seen.id) offer.stood ||= seen.stood;  // it is the same, after a line that broke or a phone that was away
+      seen = { id, stood: offer.stood };
+    }
+    compare(stars, when, width);
+  }
+  // Where the telescope looks now, or null.
+  function looks() {
+    const now = stands(), late = now && mayLearn() && offer.stood ? behind(offer.stood, now) : null;
+    return late === null ? null : { ra: (found.ra + late) % 24, dec: found.dec };
+  }
+
   // What he sent the telescope to, as long as it is that: a place in the picture, and a ring around it.
   const aim = () => app.mount().known && app.goal();
   function ring(ink, to) {
@@ -195,26 +228,56 @@ export function pictures(app, devices, guide) {
     ink.arc(...to(...spot(at, found, found)), 14, 0, 2 * Math.PI);
     ink.stroke();
   }
-  // The mount learns where the picture looks. Then it goes again to what it was sent to, and takes another picture, so that he sees.
+
+  // The mount learns where the picture looks. Then it goes again to what it was sent to, and takes another picture, so that he sees. A STOP on the way, or an order that is
+  // refused, ends all of it. What he could press meanwhile is not offered: it would end the goto, or the goto it.
+  let centring = false;
   async function center() {
-    const goal = aim();
-    if (!await app.learn({ ra: found.ra, dec: found.dec })) return;
+    const goal = aim(), at = looks(), knew = indigo.stops(), stopped = () => indigo.refusal || indigo.stops() !== knew;
+    centring = Boolean(goal);
+    if (!at || !await app.learn(at, knew)) return;
     found = null;
-    if (goal && await app.go(goal, true) && await indigo.until(() => !app.mount().moving, 120) && distance(app.mount().at, goal) < 0.1) start(true);
+    if (!goal) return app.say(text.pictures.learned);
+    let began = false;  // it is near already: only this tells that it goes there
+    const there = indigo.until(m => stopped() || (began ||= m.state('AGENT_START_PROCESS') === 'Busy' && m.value('AGENT_START_PROCESS', 'SLEW')) && !app.mount().moving, 120);
+    if (await app.go(goal, true, knew) && await there && !stopped() && aim() === goal && distance(app.mount().at, goal) < 0.1) start(true);
   }
+  const centre = () => center().finally(() => { centring = false; app.draw(); });
+
   function whereWords() {
     if (eye.empty() || kind() !== 'light') return '';
-    if (looking !== null) return looking < NEAR ? text.pictures.looking : text.pictures.farther(Math.floor(looking));
-    if (!found) return '';
+    if (looking !== null) return looking < NEAR ? text.pictures.looking : text.pictures.farther(Math.floor(looking), app.mount().known);
+    if (!found) return devices.focal('camera') ? '' : text.pictures.focal;
     if (found.poor) return text.pictures.poor;
-    if (!found.look) return text.pictures.blind(found.blind, found.enough);
+    if (found.cut) return text.pictures.cut;
+    if (!found.look) return text.pictures.blind(found.blind, found.enough, isTrial());
     return aim() ? text.pictures.beside(app.goalName(), distance(found, aim())) : text.pictures.there(text.coords(found));
   }
+  const mayLearn = () => !eye.empty() && found?.look && found.when === offer.when && app.mount().connected && !app.mount().parked;  // not while another one is on its way
 
-  const eye = view(app, { seen(...what) { found = null; compare(...what); }, sky, solved, marks: ring });
+  const eye = view(app, { seen: shown, sky, solved, marks: ring });
+  // What the picture that comes is waiting for: [words, which part of it is here], the part undefined when nobody knows it.
+  function coming() {
+    const { busy, left: rest, moves } = now(), comes = eye.comes(), first = eye.empty();
+    if (kind() !== 'light' || eye.canvas.hidden) return null;
+    if (comes?.lost) return [text.pictures.lost, null];
+    if (comes) return [text.pictures.fromThere(first, comes.got, comes.all), comes.got < comes.all ? comes.got / comes.all : undefined];
+    return busy && !moves && rest <= 0 ? [text.pictures.fromCamera(first)] : null;
+  }
+  // Under the picture, and over its edge when there is more to say: what comes and goes here never moves a button from under a finger.
+  const caption = h('div', { className: 'caption' }), glass = h('div', { className: 'eye' }, eye.canvas, caption);
+  function captionWords() {
+    const wait = coming(), part = wait ? wait[1] : null;
+    const says = wait ? [wait[0]] : busyWords() ? [] : [whereWords(), mayLearn() && !looks() && text.pictures.stale].filter(Boolean);
+    caption.hidden = !says.length;
+    glass.classList.toggle('old', Boolean(wait));
+    put(caption, [says, part], () => [...says.map(l => h('p', {}, l)), part !== null && h('i', { className: part === undefined ? 'moves' : '', style: `--part: ${part}` })]);
+  }
+
   // While something is taken, on whatever page of the three.
   function busyWords() {
     const { busy, trial, kind, frame, frames, left: rest, moves, closing } = now();
+    if (centring) return { title: text.pictures.centring };
     if (app.asking()) return { title: app.asking() };
     if (trial) return { title: text.pictures.trial, lines: [text.pictures.rest(rest)], acts: [[text.pictures.endTrial, end]] };
     return busy && {
@@ -232,13 +295,13 @@ export function pictures(app, devices, guide) {
     const type = (label, x, unit, done) => [label, text.number(x) + (unit && ' ' + unit), () => app.type(label, unit, x, done)];
     return {
       title: before || app.goalName(),
-      lines: [whereWords(), broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
+      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
               text.pictures.long(count * seconds + dither.seconds)],
       fields: [type(text.pictures.many, count, '', n => keep({ count: Math.round(n) })), type(text.pictures.seconds, seconds, 's', n => keep({ seconds: n })),
                iso() !== undefined && [text.iso.name, String(iso()), () => app.open('iso')],
                guide.now().guides && count > 1 && [text.pictures.dither, dither.on ? text.pictures.yes : text.pictures.no, () => keep({ dither: !dither.on })]].filter(Boolean),
       why: dither.on ? text.pictures.dithering(dither) : dither.missed && text.pictures.unguided,  // under the fields: they stay under the finger when it comes and goes
-      acts: [!eye.empty() && found?.look && app.mount().connected && !app.mount().parked && [aim() ? text.pictures.center : text.pictures.learn, center],
+      acts: [looks() && [aim() ? text.pictures.center : text.pictures.learn, centre],
              [text.pictures.try, () => start(true)], [text.pictures.start, () => start(false), true]].filter(Boolean),
     };
   }
@@ -246,23 +309,33 @@ export function pictures(app, devices, guide) {
   let plain = 0;  // when INDIGO offered the last one that is no picture of the sky
   // Every picture that comes while this phone is awake, on whatever page: the first one of a series is needed at its end.
   function watch() {
+    if (offer.stood && moved(offer.stood.when)) offer.stood = seen.stood = null;
+    awake('trial', now().trial || centring || looking !== null && eye.canvas.clientWidth > 0);
     if (indigo.live) finishing();
     if (app.saved.iso && devices.used('camera') && !now().busy && !app.asking() && !app.evening.works()) giveBack();
-    if (!indigo.live || !devices.used('camera')) return eye.clear();
+    if (!indigo.live || !devices.used('camera')) return eye.clear(!indigo.live && !eye.canvas.hidden);  // with the line the last picture comes back: to the same place
     const at = indigo.mirror.at('CCD_PREVIEW_IMAGE', IMAGER);
     if (kind() !== 'light') return void (plain = at);  // of a flat or a dark there is nothing to see
-    if (now().busy) eye.waits();
-    if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok' && at !== plain) eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), at);
+    if (now().busy || eye.comes()?.got) eye.waits();
+    if (indigo.mirror.state('CCD_PREVIEW_IMAGE', IMAGER) === 'Ok' && at !== plain) {
+      if (at !== offer.when) {
+        const began = indigo.mirror.began('CCD_PREVIEW_IMAGE', IMAGER) && indigo.mirror.began('CCD_EXPOSURE', IMAGER);
+        offer = { when: at, stood: began && !moved(began) && stands() };
+      }
+      eye.show(value('CCD_PREVIEW_IMAGE', 'IMAGE'), at);
+    }
   }
 
   // A page: the order of the evening, the last picture, what there is to say and to press.
   const sheet = (id, words) => ({
     what: () => indigo.live,
-    build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, h('div', { className: 'steps pair' }), id === 'pictures' && eye.canvas, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
+    build: () => [app.tabs('pictures'), h('div', { className: 'rows' }, h('div', { className: 'steps pair' }), id === 'pictures' && glass, h('div', { className: 'verdict' }), h('p', { className: 'key' }), h('div', { className: 'sets' }))],
     fill(box) {
       const [steps, key, words_, sets] = ['.steps', '.key', '.verdict', '.sets'].map(c => box.querySelector(c));
       const missing = indigo.live && devices.missing('camera');
+      if (id === 'pictures') captionWords();
       key.hidden = id !== 'pictures' || kind() !== 'light' || eye.empty();
+      key.style.visibility = glass.classList.contains('old') ? 'hidden' : '';  // it is the name of the new one; the buttons below stay where they are
       steps.hidden = !indigo.live || Boolean(missing);
       if (!indigo.live) return put(words_, 0, () => [h('h1', {}, text.looking), h('p', {}, text.lookingText)]);
       if (missing) { put(words_, missing.what, missing.build); return sets.replaceChildren(); }

@@ -1,7 +1,7 @@
 // The page: what he sees and what he can press. It holds no state of the telescope: it draws, again and
 // again, what the mirror of INDIGO says now. Orders to INDIGO are at the end of the first part. What may not be is not decided here: the keeper
 // on the telescope judges every order, stops what goes too far, and says why (keeper/keeper.js).
-import { Indigo, KEEPER, order } from './indigo.js';
+import { Indigo, KEEPER, MOUNT, order } from './indigo.js';
 import { refusal, distance, horizon, sidereal, sun, today } from './guard.js';
 import { mount as mountIn, site as siteIn, east } from './mount.js';
 import { crosses, goal as goalOf } from './reach.js';
@@ -191,7 +191,7 @@ async function lets(target) {
   draw();
 }
 
-async function go(target, sure) {
+async function go(target, sure, knew = indigo.stops()) {
   if (mount().parked) return unpark();
   if (!mount().moving && !await lets(target)) return;
   if (!may(sure, text.pictures.loseGo, () => go(target, true))) return;
@@ -205,8 +205,8 @@ async function go(target, sure) {
   sky?.({ follow: true });
   return ask(text.asking, () => {
     // The keeper sends the order to follow the stars with it: a phone may sleep before it arrives.
-    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
-    indigo.change('AGENT_START_PROCESS', { SLEW: true });
+    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec }, MOUNT, knew);
+    indigo.change('AGENT_START_PROCESS', { SLEW: true }, MOUNT, knew);
   }, () => mount().moving || same(mount().at, target), 3, text.failed.go);
 }
 
@@ -216,18 +216,18 @@ function align(star) {
   save({ goal: star });
   return learn(star);
 }
-function learn(star) {
+function learn(star, knew = indigo.stops()) {
   stopFailed = false;
   let began = false;  // when it was nearly right before, only this tells that it has learned
   return ask(text.asking, () => {
-    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec });
-    indigo.change('AGENT_START_PROCESS', { SYNC: true });
+    indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec }, MOUNT, knew);
+    indigo.change('AGENT_START_PROCESS', { SYNC: true }, MOUNT, knew);
   }, () => {
     const state = m().state('AGENT_START_PROCESS');
     began ||= state === 'Busy';
     return began && state === 'Ok' && same(mount().at, star);
   }, 5, text.align.failed).then(good => {
-    if (good) indigo.change('MOUNT_TRACKING', { ON: true });
+    if (good) indigo.change('MOUNT_TRACKING', { ON: true }, MOUNT, knew);
     return good;
   });
 }
@@ -351,7 +351,7 @@ const WORK = ['move', 'guide', 'pictures'];
 const gear = devices(app), guide = guiding(app, gear), photos = pictures(app, gear, guide), hand = moving(app);
 app.evening = calibration(app, photos);
 const axle = polar(app, hand);
-const kit = setups(app, gear), night = best(app, kit);
+const kit = setups(app, gear), night = best(app, { ...kit, now: () => turned(kit.now()) });
 
 // ---- drawing the page
 

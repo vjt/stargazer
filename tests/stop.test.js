@@ -120,3 +120,12 @@ test('without the keeper no order goes, STOP does, and the page knows which of t
   sockets.at(-1).opens().says(info);
   assert.equal(indigo.alone, false);
 });
+
+test('an order in several steps says how many STOPs there were when he pressed', () => {
+  const { indigo, socket } = page(), knows = () => socket.sent.map(m => Object.values(m)[0]).filter(b => b.name === 'KNOWS').map(b => b.items[0].value);
+  const knew = indigo.stops();
+  socket.says(vector('setNumberVector', BRAKE, 'STOPS', { COUNT: 4 }));
+  indigo.change('AGENT_START_PROCESS', { SLEW: true }, MOUNT, knew);
+  indigo.change('AGENT_START_PROCESS', { SLEW: true });
+  assert.deepEqual(knows(), [3, 4]);
+});

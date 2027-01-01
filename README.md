@@ -1,6 +1,6 @@
 # Stargazer: the telescope from the phone
 
-A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autoguiding, pictures with their flats and darks. It runs on a small Linux box on the telescope and needs no internet.
+A web app that commands a telescope from a phone: the sky, "Vai" and STOP, autoguiding, pictures with their flats and darks. It recognises the stars in a picture and puts the object in the middle. It runs on a small Linux box on the telescope and needs no internet.
 Below it works [INDIGO](https://www.indigo-astronomy.org) 3.0-12, which talks to the mount and to the cameras; the sky is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine).
 The app speaks Italian.
 
@@ -175,6 +175,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/clock.py` | the clock of the machine jumps by hours while the mount follows (with `compose.clock.yaml`) |
 | `scripts/app_walk.py` | our app with a finger: the whole evening, lost line, sleep, refusals, night |
 | `scripts/app_evening.py` | our app after "Vai": the focus of the guide camera, guiding, pictures, what interrupts them and what goes wrong; the graph against INDIGO's log |
+| `scripts/app_solve.py` | our app: where a picture looks, "Centra", a mount that is lost, a STOP in the middle of it, slow and broken lines, what is shown while a picture comes; true pictures with `PICTURES=folder` |
 | `scripts/app_darks.py` | our app: flats that find their time, darks with the cap off and on, what is missing, the list on the telescope with two phones at once |
 | `scripts/app_off.py` | our app: the button that switches the machine off, against a door that only pretends |
 | `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |

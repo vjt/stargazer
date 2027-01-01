@@ -97,6 +97,15 @@ test('what is no picture of this sky is not taken for one', async () => {
   }
 });
 
+test('nor what shares some stars with it: that happens by chance, and with a wrong lens', async () => {
+  for (let n = 0; n < 4; n++) {
+    const at = unit([around(), around(), around()]), stars = points(camera(at, n), { false: 0, hidden: 0 }).slice(0, 10);
+    const list = [...stars, ...Array.from({ length: 30 }, () => [SIZE.width * chance(), SIZE.height * chance()])];
+    assert.equal(await solve(list, { ...SIZE, lens: LENS }, at, 0, made.around), null);
+    assert.ok(await solve(stars, { ...SIZE, lens: LENS }, at, 0, made.around), 'ten stars, and nothing else: that is the sky');
+  }
+});
+
 test('the brightest spots first, also those that are burnt white, and no dead point', () => {
   const width = 400, height = 300, data = new Uint8Array(width * height), true_ = [];
   for (let n = 0; n < data.length; n++) data[n] = 30 + 20 * (n % width) / width + 2 * around();

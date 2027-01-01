@@ -77,3 +77,19 @@ test('a picture is new when its value comes, not when INDIGO says that it takes 
   assert.ok(at[1] && at[2] === at[1], at.join());
   assert.equal(m.value('CCD_IMAGE', 'IMAGE', 'Guider Agent'), '/blob/1.raw');
 });
+
+test('what has happened since we listen is told from what was so already', t => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const m = new Mirror(), say = (kind, state) => m.apply({ [`${kind}BLOBVector`]: { device: 'Imager Agent', name: 'CCD_PREVIEW_IMAGE', state, items: [{ name: 'IMAGE', value: '/blob/1.jpeg' }] } });
+  const began = () => m.began('CCD_PREVIEW_IMAGE', 'Imager Agent'), turned = () => m.turned('CCD_PREVIEW_IMAGE', 'Imager Agent');
+  assert.equal(began(), undefined);
+  say('def', 'Ok');  // the last picture, however old
+  say('set', 'Ok');
+  assert.deepEqual([began(), turned()], [undefined, undefined]);
+  t.mock.timers.tick(1000); say('set', 'Busy');
+  t.mock.timers.tick(1000); say('set', 'Busy');  // it goes on
+  t.mock.timers.tick(1000); say('set', 'Ok');
+  assert.deepEqual([began(), turned()], [1000, 3000]);
+  say('def', 'Ok');  // a new connection, or another camera
+  assert.deepEqual([began(), turned()], [undefined, undefined]);
+});

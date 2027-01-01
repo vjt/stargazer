@@ -28,9 +28,11 @@ export class Mirror {
       this.props.set(key, { at: Date.now(), state: body.state, items: Object.fromEntries((body.items || []).map(i => [i.name, { ...i }])) });
     } else if (kind.startsWith('set') && this.props.has(key)) {
       const prop = this.props.get(key);
-      if (body.state) prop.state = body.state;
       prop.at = Date.now();
       if (body.items?.some(i => 'value' in i)) prop.given = prop.at;
+      if (body.state && body.state !== prop.state) prop.turned = prop.at;
+      if (body.state === 'Busy' && prop.state !== 'Busy') prop.began = prop.at;
+      if (body.state) prop.state = body.state;
       for (const item of body.items || []) prop.items[item.name] = { ...prop.items[item.name], ...item };
     } else if (kind === 'deleteProperty') {
       for (const k of this.props.keys()) if (body.name ? k === key : k.startsWith(body.device + '.')) this.props.delete(k);
@@ -45,6 +47,9 @@ export class Mirror {
   at(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.at; }  // when INDIGO last spoke of it
   // When it last gave a value: some milliseconds after each raw picture it says of the same property that the next one is being taken.
   given(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.given; }
+  // When it was last Busy for the first moment, and when its state last changed; nothing when that was not since we listen. A page that draws may miss a short one.
+  began(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.began; }
+  turned(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.turned; }
 }
 
 const SILENCE = 1000;  // ms after which we ask whether somebody is there
@@ -166,11 +171,12 @@ export class Indigo {
   said(agent) { return this.complaints.filter(([device]) => device === agent).map(([, words]) => words); }
 
   // Before an order goes how many STOPs we know of: one from before a STOP does nothing when it arrives after it.
-  change(name, items, agent = MOUNT) {
+  // What he has ordered once and goes in several steps says with each how many there were when he pressed: `knew`.
+  change(name, items, agent = MOUNT, knew = this.stops()) {
     this.complaints = [];
     this.refusal = null;
     if (!this.live) return;
-    if (this.stops() !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: this.stops() }));
+    if (knew !== undefined) this.#ws.send(order(BRAKE, 'KNOWS', { STOPS: knew }));
     this.#ws.send(order(agent, name, items));
   }
   stops() { return this.mirror.value('STOPS', 'COUNT', BRAKE); }
