@@ -415,6 +415,7 @@ export const text = {
   took: ([sent, answered]) => `partito in ${number(sent)} ms, ` + (answered === undefined ? 'nessuna risposta' : `risposta in ${number(answered)} ms`),
   clockIs: seconds => seconds === null ? 'non lo so ancora' : Math.abs(seconds) < 2 ? 'uguale al telefono' : `${seconds > 0 ? 'avanti' : 'indietro'} di ${span(seconds)}`,
   night: 'Notte', day: 'Giorno',
+  screen: 'Schermo, se non lo tocchi', screenOff: 'Si spegne', screenOn: 'Resta acceso',
   credits: 'Programma libero, AGPL-3.0. Il cielo è di Stellarium Web Engine (AGPL-3.0, github.com/Stellarium/stellarium-web-engine), '
     + 'con quattro modifiche nostre. Dati degli oggetti: OpenNGC (CC BY-SA 4.0), Wikidata, Washington Double Star Catalog. Foto: ognuna col suo autore. '
     + 'Lastre del cielo: Digitized Sky Survey, © AURA e altri (CC BY-NC-SA 4.0), a colori dal CDS di Strasburgo. Figure delle costellazioni: Stellarium, CC BY-SA. Luna: Oleg Pluton, CC BY 4.0, da immagini della NASA. '

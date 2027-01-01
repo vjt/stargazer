@@ -265,6 +265,9 @@ At night they are behind a red glass: a layer that multiplies them with red, lar
 **The refusals.** Below the lowest height that he set (15 degrees at the start; one for all phones), and within 20 degrees of the Sun, which has no switch. They judge where a target is when he presses, and the way to it, not where it will be in two hours. The marks of "Where it touches" are judged with them. All of it is judged by the keeper ([keeper.md](keeper.md)): the page asks before he presses, and shows the answer. When only the way is wrong the card names a famous object that he can go to first, and from which the goal can be reached: a button that chooses it, and moves nothing.
 A mount that the keeper stopped says why, in the line of the alarms, until something may move again. After a parking that ended half way it says that the telescope stands in between, and what to do: a lower lowest height and the parking again, or the arrows.
 
+**The screen.** "Schermo, se non lo tocchi: Resta acceso" keeps it on as long as the app is in front; this phone remembers it, and at the start it is off. An iPhone gives that to a page only after a tap (READ: WebKit's `WakeLock.cpp`):
+when the app has been closed and is opened again, it begins with the first tap; when it only was in the background, by itself. What the phone refuses or takes back is asked for again at the next tap (`app_awake.py`, with a lock that only imitates WebKit's).
+
 **Two phones.** One commands. The other one reads "Comanda un altro telefono", sees everything, has STOP, and may take over ("Comanda tu"). Without the keeper there is only STOP, and a line on every page says so. When the keeper or INDIGO has fallen, every phone says when, for how long and what was stopped, until somebody presses "Ho letto".
 
 **Where it points** stands under the state, at the top: right ascension and declination, J2000, as INDIGO gives them. A mount that does not know where it looks shows none. A goal that has no

@@ -21,14 +21,21 @@ export const keys = (list, columns, press) => h('div', { className: 'keys', styl
   ...list.map(([label, wide = 1, name = label, from = 'auto']) => h('button', { style: `grid-column: ${from} / span ${wide}`, onclick: () => press(label), ariaLabel: name }, label)));
 
 // While there is a reason the screen stays on: nobody touches it then, and a phone that falls asleep ends what it was doing.
+// An iPhone gives this to a page only after a tap, and any phone may take it back: what is not there is asked for again at the next tap.
 const reasons = new Set();
 let lock = null;
 export function awake(why, on) {
   if (why) reasons[on ? 'add' : 'delete'](why);
   const wanted = reasons.size > 0 && !document.hidden;
   if (wanted === Boolean(lock)) return;
-  if (!wanted) lock.then(l => l?.release());
-  lock = wanted ? Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null) : null;
+  if (!wanted) {
+    lock.then(l => l?.release());
+    lock = null;
+    return;
+  }
+  const mine = lock = Promise.resolve(navigator.wakeLock?.request('screen')).catch(() => null);
+  const gone = () => { if (lock === mine) lock = null; };
+  mine.then(l => l ? l.addEventListener('release', gone) : gone());
 }
 
 // A picture from INDIGO, as wide as the page. At night only its red is left. `marks` draws over it, in the points of the

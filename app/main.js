@@ -43,7 +43,7 @@ function stop(event) {
 
 // ---- what is remembered on this phone
 
-const saved = JSON.parse(localStorage.stargazer || '{}');  // site, day, goal
+const saved = JSON.parse(localStorage.stargazer || '{}');  // site, day, awake, goal
 indigo.name = localStorage.phone ||= indigo.name;  // also when it wakes up
 const save = changes => { Object.assign(saved, changes); localStorage.stargazer = JSON.stringify(saved); draw(); };
 
@@ -355,6 +355,7 @@ function drawNow() {
   draw.waits = false;
   const now = mount();
   document.documentElement.classList.toggle('day', Boolean(saved.day));
+  awake('open', Boolean(saved.awake));
 
   const state = !indigo.live ? text.silent : !now.connected ? text.noMount : now.parking ? text.parking : now.moving ? text.moving
     : now.parked ? text.parked : busyWords() || (now.tracking ? text.tracking : text.still);
@@ -692,6 +693,7 @@ const pages = {
         took && row(text.lastStop, text.took(took)),
         hand.last() && row(text.move.last, text.move.ended(hand.last())),
         row(text.light, '', choice(text.night, () => save({ day: false }), !saved.day), choice(text.day, () => save({ day: true }), saved.day)),
+        row(text.screen, '', choice(text.screenOff, () => save({ awake: false }), !saved.awake), choice(text.screenOn, () => save({ awake: true }), saved.awake)),
         canOff && row(text.off.name, text.off.before, button(text.off.open, () => { open(null); question = { off: true }; draw(); })),
         row(text.about, h('small', {}, text.credits)));
     },
@@ -734,6 +736,7 @@ $('center').onclick = () => sky({ follow: true });
 
 // A phone that slept shows the picture that it had: say at once that it is old, and ask again on waking up.
 document.addEventListener('visibilitychange', () => { awake(); if (document.hidden) { indigo.sleep(); drawNow(); } else { indigo.open(); readClock(); kit.load(); } });
+addEventListener('click', () => awake(), true);
 addEventListener('pageshow', e => { if (e.persisted) indigo.open(); });
 
 readClock();
