@@ -20,6 +20,7 @@
 | `parts.js` | the pieces that the pages are made of; `view`, a picture from INDIGO |
 | `picture-worker.js` | gets a picture, makes it small and finds its stars, in a thread of its own |
 | `shift.js` | the stars in a picture, and how far they moved. No page in it |
+| `focus.js` | how wide the strongest star of a raw picture is, without the hot points of the sensor. No page in it |
 | `pole.js` | the axis to the pole: its page, its turning, its pictures |
 | `axis.js`, `axis-worker.js` | which stars are in a picture of the pole, and where the axis is. No page in the first |
 | `pole-stars.js` | the 167 stars within 12 degrees of the pole, to magnitude 7, out of the sky's own tiles |
@@ -107,6 +108,24 @@ stands at home, and from anywhere else it would count wrong.
 
 **The site** is the one in INDIGO, because the mount works with that; the phone's copy only fills it when it is empty. Before each connection of the mount the app asks "Sei ancora qui?": a mount that begins with the wrong place points wrong. **The clock** of INDIGO's machine is read from
 the `Date` of the gate's answers, which is the same machine. The EAGLE CORE has no battery for its clock and begins with the time at which it was switched off; without a network the phone sets it (`docs/protocol.md`, "Time").
+
+**The focus of the guide camera** comes before the first guiding of an evening: without a star there is nothing to guide with, and the one who turns the knob by hand in the dark has to see what he
+does. "Metti a fuoco" asks INDIGO's guider for pictures only (`PREVIEW`), one after the other, and nothing has to be touched between one and the next:
+
+- *The number* is the width of the strongest star, in points: twice the mean distance of its light from its middle. It does not depend on how bright the star is, nor on the exposure. Smaller is better; the words say whether
+  it is better or worse than the number before it, and which was the smallest. A disc out of focus counts for two thirds of its diameter.
+- *It reads the raw picture* (`CCD_IMAGE`), not the preview: in a small JPEG, stretched by INDIGO, a hot point of the sensor looks like a star. Each point counts for no more than the third of its eight neighbours, and
+  hot points are gone, up to three in a heap. Then the star is looked for among points of 1, 2, 4, 8 and 16 (`spots.js`): a faint disc 180 points wide is lost in the noise of single points, and not in the one of large ones.
+- *What he sees* is the picture with the sky black and what stands out of its noise bright, a ring around the star, and the star alone, enlarged, in the corner that is furthest from it.
+- *"Guida" can be pressed* when the star is narrow enough for INDIGO: 1.8 times the radius in which it measures (READ in `indigo_raw_utils.c`), 14.4 points as it comes. Which star it takes is INDIGO's choice.
+- *Exposure and gain* are under the number. The gain goes by tenths of what the camera has.
+- *With a calibration* "Guida" starts at once, and "Metti a fuoco" is one of the other buttons.
+- *Pictures that somebody else has started* are shown in the same way, and "Guida", "Vai" and STOP end them. INDIGO refuses a guiding while they run.
+
+- *What it costs*: 1.2 MB on the WiFi for each picture of the true camera. To look at one takes 0.33 s on a Raspberry Pi 5 (MEASURED). One is read at a time, and those that come meanwhile are left out.
+- *What can deceive it*: a cloud with light on it is a wide star, and the number jumps. MEASURED on 15 true pictures of the pole camera: 13 times a star, nothing in the one where all was covered, and once a bright cloud, 223 points wide.
+
+`app_evening.py focus` tries it, with pictures made as the true camera gave them (docs/findings.md, section 3). NOT PROVED with a true star of the guide camera: on the evening on which they were measured there was none.
 
 **Guiding.** One button. INDIGO does the work in one order (`CALIBRATION_AND_GUIDING`, or `GUIDING` when it is calibrated): it finds the star, learns, guides. The page only
 says how it goes. What is on it and where it comes from:

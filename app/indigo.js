@@ -30,6 +30,7 @@ export class Mirror {
       const prop = this.props.get(key);
       if (body.state) prop.state = body.state;
       prop.at = Date.now();
+      if (body.items?.some(i => 'value' in i)) prop.given = prop.at;
       for (const item of body.items || []) prop.items[item.name] = { ...prop.items[item.name], ...item };
     } else if (kind === 'deleteProperty') {
       for (const k of this.props.keys()) if (body.name ? k === key : k.startsWith(body.device + '.')) this.props.delete(k);
@@ -42,6 +43,8 @@ export class Mirror {
   // Whenever the mount starts, its agent has the other two forget their star: Busy for some milliseconds, and no work.
   works(agent) { return this.state('AGENT_START_PROCESS', agent) === 'Busy' && !this.value('AGENT_START_PROCESS', 'CLEAR_SELECTION', agent); }
   at(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.at; }  // when INDIGO last spoke of it
+  // When it last gave a value: some milliseconds after each raw picture it says of the same property that the next one is being taken.
+  given(name, agent = MOUNT) { return this.props.get(`${agent}.${name}`)?.given; }
 }
 
 const SILENCE = 1000;  // ms after which we ask whether somebody is there

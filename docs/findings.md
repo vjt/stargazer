@@ -79,6 +79,21 @@ MEASURED, `guide.py`: 41 stars found, the first one taken; calibration 123 s in 
 
 The numbers of the graph come with every frame, and our own RMS is the same as INDIGO's. A new goto clears the chosen star; the calibration stays.
 
+### Hot points taken for stars
+
+On the first evening with the true guide camera (QHY5L-II-M, a tube of 430 mm, gain 8 of 60) no star was in focus, and INDIGO's guider took hot points for stars and began to calibrate with them.
+
+- **The pictures.** MEASURED, raw ones of 8 bits: a flat sky of 16 at 1 s, 19 at 2 s, 24 at 5 s, from the middle to the corners within 0.3; the noise of single points 0.73, 1.01 and 1.33. At 5 s 175 points are more than 12 above the sky,
+  up to 255. Each of them is alone: its neighbours are sky.
+- **INDIGO has a rule against them, and a dark sky of 8 bits switches it off.** READ in `indigo_find_stars_precise_threshold`: of the eight neighbours of a star six must be 5 times the noise above the sky. The noise is the middle
+  value of how far the points of a cell differ from its sky. When more than half of them are the same number, that is 0, and then one step above the sky is enough for a neighbour, and the noise does that by itself.
+  MEASURED with INDIGO's own library and made pictures (`docker/drivers/dark_sky.c`): with 200 weak hot points in such a sky it finds 28 stars; without hot points none. At 2 s and 5 s, or with three times the gain, the noise is more than one step, and it finds none.
+- **The cure is in the library** (`docker/drivers/libindigo.patch`): numbers without a fraction cannot show a noise under half a step, so it is never taken for less. The same pictures then give the one true star, also one whose highest point is
+  16 above a sky of 16, and nothing where there is none. So INDIGO is right also when it looks for a star by itself after one that was lost. NOT PROVED on the true camera.
+- **A dark is not needed for this.** READ: the guider can take away a dark of its own (`CAPTURE_DARK`, then `SUBTRACT_DARK` or `USE_DARK_DEFECT_MAP`), one for each exposure, with the cap on; and with that switched on it refuses to start
+  at an exposure that has none.
+- **`PREVIEW` of the guider only takes pictures**: it looks for no star (READ). Until somebody ends it every other order to the guider is refused. Exposure and gain can be changed meanwhile (MEASURED on the simulator).
+
 ### Against drift
 
 The guiding built into the EAGLE CORE "always drifted", so this is what INDIGO's guider will be judged on.

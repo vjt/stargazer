@@ -228,6 +228,7 @@ test('only what the app orders passes', () => {
     assert.deepEqual([answer.up, refused(answer).why], [[], 'unknown'], o);
   }
   assert.equal(give(keeper, a, order('QHY PoleMaster', 'CONNECTION', { CONNECTED: true })).up.length, 1, 'a camera, for the page of the pole');
+  assert.equal(give(keeper, a, order(GUIDER, 'CCD_GAIN', { GAIN: 20 })).up.length, 1, 'the gain of the guide camera, for its focus');
   assert.deepEqual(give(keeper, a, '{"enableBLOB":{"device":"x"}}', '{}', '[]', '3', 'null').up, []);
 });
 

@@ -3,7 +3,9 @@
 
 usage: app_evening.py [PART ...]     (all of them if none is given)
 
-  learn     choose the devices, one press, two minutes of calibration, and it guides; the parts after it need this one once
+  learn     choose the devices, the focus, two minutes of calibration, and it guides; the parts after it need this one once
+  focus     the focus of the guide camera is turned, with pictures as the true one gave them: no star, a faint disc 180 points wide, smaller and
+            smaller; exposure and gain; "Guida" and "Vai" while pictures run that somebody else has started
   guide     one press and it guides; the graph against INDIGO and against its log, a setting changed, the page loaded again,
             another star with a tap, a star that is lost and comes back, the end
   pictures  a trial, a series, the phone away and back in the middle of it, how far the stars moved
@@ -136,6 +138,15 @@ async def compare(i, b, what):
     assert abs(ours - indigo) < 0.15
 
 
+async def begin(b):
+    """It guides. The first time of an evening the focus comes before."""
+    await b.until("document.querySelector('.verdict button')", 10)
+    if "si comincia dal fuoco" in await b.js("document.querySelector('.verdict').innerText"):
+        await b.press("Metti a fuoco", ".verdict")
+        await b.until("document.querySelector('.verdict button.main')?.innerText === 'Guida' && !document.querySelector('.verdict button.main').disabled", 15)
+    await b.press("Guida", ".verdict")
+
+
 async def learn(i, b):
     loop = asyncio.get_running_loop()
     await bare(i)
@@ -153,7 +164,7 @@ async def learn(i, b):
     print("ready:", await says(b, "Non guida", 15))
     await b.picture("app-32-ready")
 
-    await b.press("Guida", ".verdict")
+    await begin(b)
     start, step = loop.time(), None
     while not i.get(G, "AGENT_START_PROCESS", "GUIDING"):
         assert loop.time() < start + 200, ("the calibration does not end", await b.words(), i.get("Keeper", "REFUSED"), i.get(G, "AGENT_START_PROCESS"))
@@ -171,6 +182,101 @@ async def learn(i, b):
 
     settings = i.get(G, "AGENT_GUIDER_SETTINGS")["items"]
     assert settings["STACK"]["value"] == 10 and settings["I_GAIN_RA"]["value"] == 0.5 and i.get(G, "AGENT_PROCESS_FEATURES", "ENABLE_LOGGING")
+
+
+# The raw pictures of the guide camera in the page's readers, made there: a flat sky of 8 bits with the noise and the hot points of a true evening
+# (docs/findings.md), and one star, `blur` points wide, whose light is always the same. INDIGO goes on seeing its simulated stars.
+RAW = """(() => {
+  const W = 1280, H = 960, real = fetch, grain = new Float32Array(W * H), hot = Array.from({ length: 1500 }, () => [Math.floor(Math.random() * W * H), 2 * Math.random() ** -0.8]);
+  for (let i = 0; i < W * H; i += 2) { const r = 0.7 * Math.sqrt(-2 * Math.log(1 - Math.random())), a = 2 * Math.PI * Math.random(); grain[i] = r * Math.cos(a); grain[i + 1] = r * Math.sin(a); }
+  globalThis.blur = 0;
+  fetch = async (path, ...rest) => {
+    if (!String(path).includes('.raw')) return real(path, ...rest);
+    const file = new ArrayBuffer(12 + W * H), dots = new Uint8ClampedArray(file, 12), light = new Float32Array(W * H), from = Math.floor(Math.random() * W * H);
+    new Uint32Array(file, 0, 3).set([0x31574152, W, H]);
+    for (let y = 0; blur && y < H; y++) for (let x = 0; x < W; x++) {
+      const d = Math.hypot(x - 850.3, y - 400.6);
+      light[y * W + x] = blur < 6 ? 30000 * 0.8825 / blur ** 2 * Math.exp(-2.7726 * d * d / blur ** 2) : d < blur / 2 ? 30000 / (0.7854 * blur ** 2) : 0;
+    }
+    for (const [n, high] of hot) light[n] += high;
+    for (let i = 0; i < W * H; i++) dots[i] = 15.955 + grain[(i + from) % (W * H)] + light[i];
+    return new Response(file);
+  };
+})()"""
+
+LOOKS = "document.querySelector('.wide:not([hidden])')"
+
+
+async def focus(i, b):
+    loop = asyncio.get_running_loop()
+    await ready(i, b)
+    await b.press("Guida", "#acts")
+    await says(b, "Non guida", 5)
+    for reader in b.readers:
+        await b.worker(RAW, reader)
+
+    async def turned(to, last=None):
+        """The knob is turned. Returns the number when it is another one, what the page says of it, whether it lets him guide, and how long that took."""
+        for reader in b.readers:
+            await b.worker(f"blur = {to}", reader)
+        start = loop.time()
+        while True:
+            said = [x for x in (await b.js("document.querySelector('.wide').innerText")).split("\n") if x]
+            number = float(said[0].replace(",", ".")) if said and said[0][0].isdigit() else None
+            if number is None and not to and said[:1] == ["Nessuna stella"] or number and (last is None or abs(number / last - 1) > 0.1):
+                return number, " / ".join(said), not await b.js("document.querySelector('.verdict button.main').disabled"), loop.time() - start
+            assert loop.time() < start + 20, said
+            await asyncio.sleep(0.05)
+
+    await b.press("Metti a fuoco", ".verdict")
+    await b.until(LOOKS, 5)
+    assert i.get(G, "AGENT_START_PROCESS", "PREVIEW")
+    _, said, can, _ = await turned(0)
+    print("only hot points:", said, "/ Guida" if can else "/ no Guida")
+    assert not can
+    await b.picture("app-38-focus-none")
+    last = None
+    for wide, word in ((180, None), (90, "Meglio"), (40, "Meglio"), (16, "Meglio"), (5, "Meglio"), (2.5, "Meglio"), (30, "Peggio")):
+        number, said, can, late = await turned(wide, last)
+        print(f"  a star {wide} points wide: {said}; {'Guida' if can else 'no Guida'}; seen after {late:.1f} s")
+        assert not word or word in said, said
+        assert can == (number <= 1.8 * i.get(G, "AGENT_GUIDER_SELECTION", "RADIUS"))
+        last = number
+        if wide in (180, 2.5):
+            await b.picture("app-39-focus-wide" if wide == 180 else "app-40-focus-sharp")
+            assert not_red((await b.call("Page.captureScreenshot", format="png"))["data"]) < 70, "only red at night"
+    assert not await b.js(SMALL), await b.js(SMALL)
+    low = await b.js("(() => { document.querySelector('.rows').scrollTop = 0; const r = document.querySelector('.sets button').getBoundingClientRect(); return [r.bottom, document.querySelector('nav').getBoundingClientRect().top]; })()")
+    assert low[0] <= low[1], f"the exposure is out of sight: {low}"
+
+    before = {x: i.get(G, p, x) for p, x in (("AGENT_GUIDER_SETTINGS", "EXPOSURE"), ("CCD_GAIN", "GAIN"))}
+    for n in (1, 2):
+        await b.press("+", f".sets section:nth-child({n})")
+    await i.until(lambda: i.get(G, "AGENT_GUIDER_SETTINGS", "EXPOSURE") == before["EXPOSURE"] + 0.5 and i.get(G, "CCD_GAIN", "GAIN") > before["GAIN"], 5, "exposure and gain")
+    print(f"longer and with more gain, while it looks: {before} -> {i.get(G, 'AGENT_GUIDER_SETTINGS', 'EXPOSURE')}, {i.get(G, 'CCD_GAIN', 'GAIN')}")
+    for n in (1, 2):
+        await b.press("−", f".sets section:nth-child({n})")
+    await i.until(lambda: i.get(G, "AGENT_GUIDER_SETTINGS", "EXPOSURE") == before["EXPOSURE"] and i.get(G, "CCD_GAIN", "GAIN") == before["GAIN"], 5, "both back")
+    await b.press("Basta", ".verdict")
+    await says(b, "Non guida", 5)
+    assert i.state(G, "AGENT_START_PROCESS") == "Ok"
+
+    # What kept the owner from guiding: pictures that somebody else has started.
+    await i.change(G, "AGENT_START_PROCESS", {"PREVIEW": True})
+    await b.until(LOOKS, 5)
+    for reader in b.readers:
+        await b.worker("blur = 2.5", reader)
+    await b.until("!document.querySelector('.verdict button.main').disabled", 15)
+    await b.press("Guida", ".verdict")
+    print("pictures that somebody else has started: the page shows them, and Guida ends them:", await says(b, "La stella balla", 40))
+    await b.press("Basta guidare", ".verdict")
+    await says(b, "Non guida", 5)
+    await i.change(G, "AGENT_START_PROCESS", {"PREVIEW": True})
+    await b.until(LOOKS, 5)
+    await b.press("Chiudi")
+    print("  and so does Vai, to", await go_to(b, 2))
+    await arrived(b)
+    assert i.state(G, "AGENT_START_PROCESS") == "Ok"
 
 
 async def guide(i, b):
@@ -298,7 +404,7 @@ async def to_pictures(i, b, guiding):
     await ready(i, b)
     await b.press("Guida", "#acts")
     if guiding:
-        await b.press("Guida", ".verdict")
+        await begin(b)
         await says(b, "La stella balla", 240)  # it learns first, when no part before this one has let it
     await b.press("Foto", ".tabs")
     if not i.get(I, "FILTER_CCD_LIST", MAIN):
@@ -482,10 +588,10 @@ async def middle(i, b):
     """While it guides and takes pictures: a new Vai, a park, a STOP."""
     await ready(i, b)
 
-    async def begin():
+    async def both():
         if not i.get(G, "AGENT_START_PROCESS", "GUIDING"):
             await b.press("Guida", "#acts")
-            await b.press("Guida", ".verdict")
+            await begin(b)
             await says(b, "Guida", 240)  # it learns first, when no group before this one has let it
             await i.until(lambda: stat(i, "FRAME") > 2, 20, "the guiding")
             await b.press("Foto", ".tabs")
@@ -501,7 +607,7 @@ async def middle(i, b):
     def busy():
         return [a for a in (M, G, I) if i.state(a, "AGENT_START_PROCESS") == "Busy"]
 
-    await begin()
+    await both()
     print("the head of the page:", await b.js("document.querySelector('#state').innerText"))
     await b.picture("app-50-both")
 
@@ -522,7 +628,7 @@ async def middle(i, b):
     print("  Vai lo stesso: arrived, the guiding and the pictures had ended; the star is forgotten:", i.get(G, "AGENT_GUIDER_SELECTION", "X"), i.get(G, "AGENT_GUIDER_SELECTION", "Y"))
     assert i.get(G, "AGENT_GUIDER_SELECTION", "X") == 0
 
-    await begin()
+    await both()
     await b.press("Altro")
     await b.press("Parcheggia", "#page")
     await asks(b)
@@ -541,7 +647,7 @@ async def middle(i, b):
 
     print("a new Vai, to", await go_to(b, 5))
     await arrived(b)
-    await begin()
+    await both()
     await b.press("Altro")
     await b.press("Parcheggia", "#page")
     await b.press("Parcheggia lo stesso", "#acts")
@@ -613,12 +719,23 @@ async def trouble(i, b):
 
     await i.change(CAMERA, "SIMULATION_SETUP", {"MAGNITUDE_LIMIT": -2.0})
     await b.press("Guida", "#acts")
-    await b.press("Guida", ".verdict")
-    print("no star at the start:", await says(b, "togli il tappo", 15))
-    await b.picture("app-60-no-star")
+    await says(b, "Non guida", 5)
+    calibrated = "La montatura la conosce" in await b.js("document.querySelector('.verdict').innerText")
+    await b.press("Metti a fuoco", ".verdict")
+    await b.until("document.querySelector('.wide').innerText.includes('Nessuna stella')", 15)
+    assert await b.js("document.querySelector('.verdict button.main').disabled"), "Guida without a star"
+    await b.press("Basta", ".verdict")
+    await says(b, "Non guida", 5)
+    print("no star: the focus says so, and does not let him guide")
+    if calibrated:
+        await b.press("Guida", ".verdict")
+        print("no star at the start:", await says(b, "togli il tappo", 15))
+        await b.picture("app-60-no-star")
     await i.change(CAMERA, "SIMULATION_SETUP", {"MAGNITUDE_LIMIT": 8.5})
     if "Riprova" in await b.words():
         await b.press("Riprova", ".verdict")
+    elif not calibrated:
+        await begin(b)
     print("  the cap is off:", await says(b, "La stella balla", 200))  # it learns first, if the part before broke that off
     await b.press("Basta guidare", ".verdict")
     await says(b, "Non guida", 5)
@@ -634,12 +751,12 @@ async def trouble(i, b):
 
     # All the simulated pulses move the star: so INDIGO has to be hard to please.
     await i.change(G, "AGENT_GUIDER_SETTINGS", {"MIN_CALIBRATION_DRIFT": 100.0, "MAX_CALIBRATION_STEPS": 3.0})
-    await b.press("Guida", ".verdict")
+    await begin(b)
     start = loop.time()
     print("a star that does not move enough:", await says(b, "Non è riuscita", 100), f"(after {loop.time() - start:.0f} s)")
     await b.picture("app-61-failed")
     await i.change(G, "AGENT_GUIDER_SETTINGS", {"MIN_CALIBRATION_DRIFT": 5.0, "MAX_CALIBRATION_STEPS": 20.0})
-    await b.press("Cambia", ".sets section:nth-child(7)")
+    await b.press("Cambia", ".sets section:nth-child(8)")
     await says(b, "Chi muove la montatura?", 15)
     await b.press("Mount Simulator (guider)", "#page")
     print("other pulses:", await says(b, "Non guida", 15))
@@ -656,7 +773,7 @@ async def trouble(i, b):
     await slew_to(i, (i.get(M, "MOUNT_LST_TIME", "TIME") - 1) % 24, 50)  # up again: from so low the keeper stops a parking on its way
 
 
-PARTS = {"learn": learn, "guide": guide, "pictures": pictures, "between": between, "last": last, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
+PARTS = {"learn": learn, "focus": focus, "guide": guide, "pictures": pictures, "between": between, "last": last, "middle": middle, "light": light, "cables": cables, "trouble": trouble}
 
 
 async def main():

@@ -80,13 +80,15 @@ One finger drags the sky, two make it larger; then "Cerca", a few letters, "Vai"
 ## 6. Guiding
 
 <table align="left"><tr><td width="276"><img src="screenshots/app-31-which.jpg" width="250" alt="Which camera guides"><br>"Guida": first which camera, once.</td></tr></table>
-<table align="left"><tr><td width="276"><img src="screenshots/app-32-ready.jpg" width="250" alt="Ready"><br>One button.</td></tr></table>
-<table align="left"><tr><td width="276"><img src="screenshots/app-33-calibrating.jpg" width="250" alt="It learns"><br>The first time of the evening it learns how the mount moves: six steps, about two minutes.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-32-ready.jpg" width="250" alt="Ready"><br>One button at a time.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-39-focus-wide.jpg" width="250" alt="The focus, far away"><br>The first time of the evening the guide camera is put in focus by hand: the number has to go down.</td></tr></table>
 <br clear="all">
+<table align="left"><tr><td width="276"><img src="screenshots/app-40-focus-sharp.jpg" width="250" alt="In focus"><br>Small enough for a star to guide with.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-33-calibrating.jpg" width="250" alt="It learns"><br>Then it learns how the mount moves: six steps, about two minutes.</td></tr></table>
 <table align="left"><tr><td width="276"><img src="screenshots/app-34-guiding.jpg" width="250" alt="It guides"><br>Then it guides: the star, how much it wobbles, and the graph of both axes.</td></tr></table>
+<br clear="all">
 <table align="left"><tr><td width="276"><img src="screenshots/app-35-settings.jpg" width="250" alt="Settings"><br>"Guida bene": the star wobbles by less than one point of the picture. Below, what can be changed while it guides.</td></tr></table>
 <table align="left"><tr><td width="276"><img src="screenshots/app-36-lost.jpg" width="250" alt="The star is lost"><br>A cloud: it waits, and goes on when the star is back. A tap on another star guides on that one.</td></tr></table>
-<br clear="all">
 <table align="left"><tr><td width="276"><img src="screenshots/app-37-lost-sky.jpg" width="250" alt="The same on the sky"><br>Every page says it, not only this one.</td></tr></table>
 <br clear="all">
 
