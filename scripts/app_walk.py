@@ -369,9 +369,10 @@ async def refuse(i, b):
 
     for word, name, why in (("SOLE", "Sole", "Il Sole mai"), ("CENTAURUS", "NGC 5128", "Non ci vado: è")):  # the second is never above 2 degrees from here, nor near the Sun
         await search(b, word, name)
+        await b.until(f"document.querySelector('#card').innerText.includes({json.dumps(why)})", 3)  # the keeper is asked, and answers
         said = await b.words()
         print(f"{name}:", said)
-        assert why in said and await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
+        assert await b.js("[...document.querySelectorAll('#acts button')].map(b => b.innerText).join()") in ("", "Foto e dati")
     await b.picture("app-15-refused")
     low = [n for n, h in await up(b) if h < 45 and n != "Giove"][0]  # which is one of the examples in the field, and always there
     await b.press("Altro")
@@ -490,6 +491,10 @@ async def hand(i, b):
     moves = lambda: [n for p in ("MOUNT_MOTION_RA", "MOUNT_MOTION_DEC") for n, v in i.props[(M, p)]["items"].items() if v["value"]]
     where = lambda: (i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "RA") * 15, i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC"))
 
+    async def ready():  # after the line or the page comes back the arrows are there at once, and the keeper takes them away again for a moment until it has looked (MEASURED, one time in fourteen)
+        await b.until("""(() => { const off = document.querySelector('.pad button')?.disabled ?? true, now = performance.now();
+            globalThis.since = off ? 0 : globalThis.since || now; return since && now - since > 500; })()""", 20)
+
     async def down(label):
         x, y = await b.js(f"(() => {{ const r = [...document.querySelectorAll('.pad button')].find(e => e.innerText === {label!r}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
         await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
@@ -523,7 +528,7 @@ async def hand(i, b):
     await lift()
     await b.js("(delete document.hidden, document.dispatchEvent(new Event('visibilitychange')))")
     back = time.monotonic()
-    await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
+    await ready()
     print(f"it wakes: the arrows are back after {time.monotonic() - back:.1f} s")
     await down("Sud")
     line(b, False)
@@ -532,7 +537,7 @@ async def hand(i, b):
     print(f"the line goes away: it stood still after {time.monotonic() - cut:.1f} s")
     await lift()
     line(b, True)
-    await b.until("document.querySelector('.pad') && !document.querySelector('.pad button').disabled", 20)
+    await ready()
     x, y = await down("Est")
     sx, sy = await b.js("(() => { const r = document.querySelector('#stop').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
     await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y, "id": 0}, {"x": sx, "y": sy, "id": 1}])  # another finger
