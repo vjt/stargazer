@@ -36,6 +36,8 @@ SKY = """(() => {
   const real = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
   function pass(hear, e) {
     const [kind, body] = Object.entries(JSON.parse(e.data))[0];
+    // The picture of the time before, offered again after the order for the first exposure, as the true camera's was (MEASURED).
+    if (body?.device === 'CCD Bahtinov Mask Simulator' && kind.startsWith('def') && body.name === 'CCD_PREVIEW_IMAGE') return setTimeout(hear, 300, e);
     if (body?.device !== 'CCD Bahtinov Mask Simulator' || !kind.startsWith('set') || body.state !== 'Ok') return hear(e);
     if (body.name === 'CCD_PREVIEW_IMAGE') { if (sky.mute) return; sky.offers++; }
     if (body.name !== 'CCD_EXPOSURE' || !sky.mute) return hear(e);
