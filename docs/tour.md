@@ -66,6 +66,8 @@ One finger drags the sky, two make it larger; then "Cerca", a few letters, "Vai"
 <table align="left"><tr><td width="276"><img src="screenshots/app-best-setup.jpg" width="250" alt="A setup"><br>A setup is put together from them: magnification, field, exit pupil.</td></tr></table>
 <br clear="all">
 <table align="left"><tr><td width="276"><img src="screenshots/app-best-circle.jpg" width="250" alt="What the eyepiece sees"><br>The field of the eyepiece in the sky.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-planet-jupiter.jpg" width="250" alt="Jupiter from near"><br>Jupiter from near: the Great Red Spot, the shadows of Io and Europa, where they are at that minute.</td></tr></table>
+<table align="left"><tr><td width="276"><img src="screenshots/app-planet-saturn.jpg" width="250" alt="Saturn from near"><br>Saturn, with the rings as open as they are today.</td></tr></table>
 <br clear="all">
 
 ## 5. Go
@@ -144,6 +146,6 @@ By day the sky of the tests has a Sun in it. `LONGITUDE` and `TIMEZONE` put them
 
 ```sh
 export LONGITUDE=135 TIMEZONE=Asia/Tokyo
-scripts/app_walk.py; scripts/app_best.py; scripts/app_evening.py; scripts/app_darks.py; scripts/app_off.py; scripts/app_safe.py; scripts/app_pole.py
+scripts/app_walk.py; scripts/app_best.py; scripts/app_evening.py; scripts/app_darks.py; scripts/app_off.py; scripts/app_safe.py; scripts/app_pole.py; scripts/app_planets.py pictures
 scripts/app_film.py docs/tour/choose
 ```

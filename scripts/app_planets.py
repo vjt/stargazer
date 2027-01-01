@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The planets from near: are they as large, as lit and as turned as they really are, and are the moons where they are?
 
-usage: app_planets.py [numbers] [sizes] [spot] [pictures] [finger] [work]     nothing named: all of them
+usage: app_planets.py [numbers] [sizes] [spot] [eclipse] [finger] [pictures] [work]     nothing named: all of them
 
 numbers   what the engine reckons, against JPL Horizons for two evenings
 sizes     how wide the globe is in the picture, in points, against the same
 spot      where the Great Red Spot is in the picture, against what observers measured
-pictures  docs/screenshots/app-planet-*.jpg
+eclipse   Io goes out when the shadow of Jupiter falls on it
 finger    all of a globe can be touched, not only its middle
+pictures  docs/screenshots/app-planet-*.jpg
 work      time of a frame and memory; say it only of a machine that does nothing else
 """
 import asyncio
@@ -179,19 +180,35 @@ async def spot(b):
     assert abs(np.mean(off)) < 2, off
 
 
+# The telescope looks at Jupiter with an eyepiece that shows a quarter of a degree; from here on the sky does not hear that the mount is parked.
 IN_EYEPIECE = """{ const seen = stel.getObj('NAME Jupiter').getInfo('radec').slice(0, 3), far = Math.hypot(...seen), [ra, dec] = stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'ASTROM', [...seen.map(v => v / far), 0]));
-    orders.telescope({ ra: stel.anp(ra) / H, dec: dec / D }); orders.frame({ width: 15, height: 15, round: true }); }"""
+    orders.telescope({ ra: stel.anp(ra) / H, dec: dec / D }); orders.frame({ width: 15, height: 15, round: true });
+    orders.telescope = () => 0; }"""
 
 
 async def pictures(b):
-    for name, body, utc, fov in (("jupiter-eyepiece", "Jupiter", "2026-12-26T03:00:42", 0.27), ("jupiter", "Jupiter", "2026-12-26T03:00:42", 0.03), ("jupiter-moons", "Jupiter", "2027-01-15T21:00", 0.3), ("saturn", "Saturn", "2027-01-15T18:00", 0.02),
-                                 ("mars", "Mars", "2027-01-15T23:00", 0.008), ("venus", "Venus", "2027-01-15T06:00", 0.015), ("moon", "Moon", "2027-01-15T19:00", 0.65), ("moon-near", "Moon", "2027-01-15T19:00", 0.2)):
+    for name, body, utc, fov in (("jupiter", "Jupiter", "2026-12-26T03:00:42", 0.03), ("jupiter-moons", "Jupiter", "2027-01-15T21:00", 0.3), ("saturn", "Saturn", "2027-01-15T18:00", 0.02),
+                                 ("mars", "Mars", "2027-01-15T23:00", 0.008), ("venus", "Venus", "2027-01-15T06:00", 0.015), ("moon", "Moon", "2027-01-15T19:00", 0.65), ("moon-near", "Moon", "2027-01-15T19:00", 0.2),
+                                 ("jupiter-eyepiece", "Jupiter", "2026-12-26T03:00:42", 0.27)):
         await clock(b, utc)
         await over(b, body)
         await b.worker(IN_EYEPIECE if name == "jupiter-eyepiece" else "orders.telescope(null), orders.frame(null), 1")
         for night in ("false", "true") if name in ("jupiter", "moon") else ("false",):
             await look(b, body, fov, f"orders.night({night});")
             await b.picture(f"app-planet-{name}{'-night' if night == 'true' else ''}")
+
+
+async def eclipse(b):
+    """Horizons (quantity 12): on 4 January 2027 Io goes into the shadow of Jupiter between 18:46 and 18:50, then behind it, and comes out at 21:58."""
+    for utc, there in (("2027-01-04T18:40", True), ("2027-01-04T18:54", False), ("2027-01-04T22:04", True)):
+        await clock(b, utc)
+        await over(b, "Io")
+        await look(b, "Io", 0.05, "orders.night(false); orders.telescope(null); core.stars.visible = core.planets.hints_visible = false;")
+        a, x, y = await photo(b)
+        light = a[int(y) - 4:int(y) + 4, int(x) - 4:int(x) + 4].max()
+        print(f"{utc}: where Io is there is {'a' if light > 100 else 'no'} light ({light:.0f} of 255)")
+        assert (light > 100) == there
+    await b.worker("core.stars.visible = core.planets.hints_visible = true")
 
 
 async def finger(b):
@@ -218,13 +235,13 @@ async def work_(b):
 
 
 async def main():
-    wanted = sys.argv[1:] or ["numbers", "sizes", "spot", "pictures", "finger", "work"]
+    wanted = sys.argv[1:] or ["numbers", "sizes", "spot", "eclipse", "finger", "pictures", "work"]
     async with Indigo("app-planets") as i, Phone() as b:
         await setup(i)
         await b.go()
         for name in wanted:
             print(f"--- {name}")
-            await {"numbers": numbers, "sizes": sizes, "spot": spot, "pictures": pictures, "finger": finger, "work": work_}[name](b)
+            await {"numbers": numbers, "sizes": sizes, "spot": spot, "pictures": pictures, "eclipse": eclipse, "finger": finger, "work": work_}[name](b)
         print("errors:", json.dumps(b.errors))
 
 

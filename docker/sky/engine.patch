@@ -516,7 +516,7 @@ index 4ba7955..1314d28 100644
          PROPERTY(calibration, TYPE_JSON, .fn = photo_fn_calibration),
          PROPERTY(render_shape, TYPE_BOOL, MEMBER(photo_t, render_shape)),
 diff --git a/src/modules/planets.c b/src/modules/planets.c
-index e19c51f..3085b49 100644
+index e19c51f..a5ac930 100644
 --- a/src/modules/planets.c
 +++ b/src/modules/planets.c
 @@ -39,7 +39,8 @@ struct planet {
@@ -633,7 +633,7 @@ index e19c51f..3085b49 100644
      ((planet_t*)planet)->no_model = planet->no_model ||
          painter_get_3d_model_bounds(&painter, planet->name, bounds);
  
-@@ -1171,6 +1213,50 @@ static bool planets_is_point_occulted(
+@@ -1171,6 +1213,74 @@ static bool planets_is_point_occulted(
      return false;
  }
  
@@ -681,10 +681,34 @@ index e19c51f..3085b49 100644
 +    }
 +}
 +
++/*
++ * Whether the middle of a moon is in the full shadow of its planet: then there
++ * is no light on it, and no dot.
++ */
++static bool planet_is_eclipsed(const planet_t *planet, const observer_t *obs)
++{
++    const planet_t *sun = g_planets->sun, *parent = planet->parent;
++    double pvo[2][3], axis[3], pos[3], dist, behind, radius;
++
++    if (!parent || parent == sun || planet->id == MOON) return false;
++    planet_get_pvo(parent, obs, pvo);
++    vec3_sub(pvo[0], obs->sun_pvo[0], axis);
++    dist = vec3_norm(axis);
++    vec3_normalize(axis, axis);
++    vec3_copy(pvo[0], pos);
++    planet_get_pvo(planet, obs, pvo);
++    vec3_sub(pvo[0], pos, pos);
++    behind = vec3_dot(pos, axis);
++    if (behind < 0) return false;
++    radius = parent->radius_m - (sun->radius_m - parent->radius_m) *
++             behind / dist;
++    return vec3_norm2(pos) - behind * behind < pow(radius * DM2AU, 2);
++}
++
  static void planet_render(const planet_t *planet, const painter_t *painter_)
  {
      double pos[4], p_view[3], p_win[4];
-@@ -1186,16 +1272,15 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+@@ -1186,16 +1296,15 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
      double model_alpha = 0;
      painter_t painter = *painter_;
      point_3d_t point;
@@ -702,7 +726,7 @@ index e19c51f..3085b49 100644
  
      vmag = planet_get_vmag(planet, painter.obs);
      orbit_visible = should_render_orbit(planet, &painter);
-@@ -1207,7 +1292,6 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+@@ -1207,7 +1316,6 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
      // Artificially increase the moon size when we are zoomed out, so that
      // we can render it as a hips survey.
      r_scale = get_artificial_scale(planets, planet);
@@ -710,7 +734,7 @@ index e19c51f..3085b49 100644
  
      core_get_point_for_mag(vmag, &point_size, &point_luminance);
      point_r = core_get_apparent_angle_for_point(painter.proj, point_size * 2.0);
-@@ -1247,17 +1331,12 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+@@ -1247,21 +1355,17 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
              core_report_vmag_in_fov(vmag, diam / 2, 0);
      }
  
@@ -734,7 +758,12 @@ index e19c51f..3085b49 100644
  
      vec4_copy(planet->color, color);
      if (!color[3]) vec4_set(color, 1, 1, 1, 1);
-@@ -1282,6 +1361,11 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+     color[3] *= point_luminance * (1.0 - model_alpha);
++    if (planet_is_eclipsed(planet, painter.obs)) color[3] = 0;
+ 
+     if (color[3] <= 0.001)
+         point_size = 0;
+@@ -1282,6 +1386,11 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
  
      if (model_alpha > 0) {
          planet_render_model(planet, r_scale, model_alpha, &painter);
@@ -746,7 +775,7 @@ index e19c51f..3085b49 100644
      }
  
      if (should_render_label(planet, &painter, selected, vmag, model_alpha,
-@@ -1410,6 +1494,7 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1410,6 +1519,7 @@ static int planets_ini_handler(void* user, const char* section,
      planet_t *planet;
      char id[64], name[64], unit[32];
      float v;
@@ -754,7 +783,7 @@ index e19c51f..3085b49 100644
  
      str_to_upper(section, id);
  
-@@ -1434,6 +1519,9 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1434,6 +1544,9 @@ static int planets_ini_handler(void* user, const char* section,
          sscanf(value, "%f km", &v);
          planet->radius_m = v * 1000;
      }
@@ -764,7 +793,7 @@ index e19c51f..3085b49 100644
      if (strcmp(attr, "parent") == 0) {
          planet->parent = planet_get_by_name(planets, value);
          assert(planet->parent);
-@@ -1460,6 +1548,14 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1460,6 +1573,14 @@ static int planets_ini_handler(void* user, const char* section,
          sscanf(value, "%f", &v);
          planet->rot.offset = v * DD2R;
      }
@@ -779,7 +808,7 @@ index e19c51f..3085b49 100644
      if (strcmp(attr, "rot_pole_ra") == 0) {
          sscanf(value, "%f", &v);
          planet->rot.pole_ra = v * DD2R;
-@@ -1523,7 +1619,7 @@ static int planets_init(obj_t *obj, json_value *args)
+@@ -1523,7 +1644,7 @@ static int planets_init(obj_t *obj, json_value *args)
                   path + matches[1].rm_so);
          p = planet_get_by_name(planets, name);
          if (!p) continue;
@@ -788,7 +817,7 @@ index e19c51f..3085b49 100644
      }
      regfree(&reg);
  
-@@ -1630,6 +1726,7 @@ static obj_klass_t planets_klass = {
+@@ -1630,6 +1751,7 @@ static obj_klass_t planets_klass = {
                   MEMBER(planets_t, hints_mag_offset)),
          PROPERTY(hints_visible, TYPE_BOOL, MEMBER(planets_t, hints_visible)),
          PROPERTY(scale_moon, TYPE_BOOL, MEMBER(planets_t, scale_moon)),

@@ -38,7 +38,7 @@ The app speaks Italian.
 <http://127.0.0.1:17624/mng.html> answers. `stop` removes the containers; settings and pictures stay in the volume `stargazer_indigo-home`
 (`docker volume rm stargazer_indigo-home` to forget them).
 
-The first `start` also compiles INDIGO's library with our patch (four minutes), and builds the sky of the app (550 MB to download, then less than a minute) into `app/sky`, which is not in git.
+The first `start` also compiles INDIGO's library with our patch (four minutes), and builds the sky of the app (650 MB to download, then two minutes) into `app/sky`, which is not in git.
 
 The app is at <http://127.0.0.1:17624/app/>. INDIGO's own pages stay where they are. The GPS of a phone only works over https.
 
@@ -181,6 +181,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 | `scripts/app_near.py` | our app: the sky from near, with its pictures and its faint stars: do they lie in the same places, and what does a finger find |
+| `scripts/app_planets.py` | our app: the planets from near, as large, as lit and as turned as JPL Horizons says? Is the Great Red Spot where observers see it? |
 | `scripts/app_sky_back.py` | our app: the sky comes back when the browser takes the graphics away |
 | `scripts/app_awake.py` | our app: the screen stays on when he wants it, where an iPhone would allow it |
 
