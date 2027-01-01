@@ -9,9 +9,11 @@ const QUICK = [6, 10], THOROUGH = [14, 30];
 const ROUGH = 0.004;  // how far a guess from two stars may be wrong, for each point of distance: the sky is taken as flat there, and the two stars are not measured better
 const KEPT = 300;     // tiles that stay in memory, the last used ones: a search through the whole sky opens thousands
 const SOME = 5;       // stars that must be near their places before all of them are counted
-// Seven stars that agree (axis.js) are only a guess. MEASURED: of 82 small pictures (800 x 600) of nothing two had them; and a true picture, given a wrong focal length,
-// had some with the right place and a wrong lens. So the guess is counted again, among DEEPER fainter stars for each point of the picture. Of 40 points, 67 true pictures had
-// 23 or more that agree, and wrong guesses 11 at most, with eight focal lengths from 20% too long to 10% too short: PART lies between the two.
+// Seven stars that agree (axis.js) are only a guess: 2 of 82 small pictures (800 x 600) of nothing had them, and so had true pictures that were given a wrong focal length,
+// with the right place and a wrong lens. So a guess is counted again among fainter stars, DEEPER of them for each point of the picture, and PART of the points must agree.
+// MEASURED, 60 true pictures of 40 points, each with nine focal lengths from 20% too short to 20% too long: of a right guess 23 points agree or more, of a wrong one 11 or
+// fewer. PART is 16 of 40: as many times more than the one as it is less than the other. With half of these fainter stars it was 15 against 9; with two or three times as
+// many the gap grows little, and there are more tiles to get.
 const DEEPER = 1.5, PART = 0.4;
 
 // ---- the stars
