@@ -242,6 +242,19 @@ def order(log):
     return out
 
 
+async def arrow(i, rate):
+    """Somebody else's finger, for a second: what nobody watches the brake ends at once."""
+    was = i.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
+    await i.change(M, "MOUNT_SLEW_RATE", {rate: True})
+    await i.change("Brake", "BRAKE", {"SECONDS": 3, "STOPS": i.get("Brake", "STOPS", "COUNT")})
+    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": True})
+    await asyncio.sleep(1)
+    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": False})
+    await i.change("Brake", "BRAKE", {"SECONDS": 0})
+    await asyncio.sleep(0.5)
+    print(f"the arrow: {(i.get(M, 'MOUNT_EQUATORIAL_COORDINATES', 'DEC') - was) * 60:.1f} minutes of arc")
+
+
 async def stale(i, b):
     await begin(i, b)
     await trial(b)
@@ -258,10 +271,7 @@ async def stale(i, b):
     # the mount goes elsewhere, by somebody else's hand
     await trial(b)
     await b.until(f"{BESIDE} && {CENTRA}", 30)
-    await i.change(M, "MOUNT_SLEW_RATE", {"MAX": True})
-    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": True})
-    await asyncio.sleep(1)
-    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": False})
+    await arrow(i, "MAX")
     await b.until(STALE, 10)
     print("after an arrow:", await b.js(WORDS + ".split('\\n').slice(0, 3)"))
     assert not await b.js(CENTRA), "the picture is of where it was before"
@@ -283,10 +293,7 @@ async def nudged(i, b):
     made = await b.js("fake.made")
     await b.press("Prova", ".verdict")
     await asyncio.sleep(2)
-    await i.change(M, "MOUNT_SLEW_RATE", {"GUIDE": True})
-    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": True})
-    await asyncio.sleep(1)
-    await i.change(M, "MOUNT_MOTION_DEC", {"NORTH": False})
+    await arrow(i, "CENTERING")
     await b.until(f"fake.made > {made} && {BESIDE} && ({CENTRA} || {STALE})", 30)
     told, before = [], {}
     for when, way, words in i.log:
