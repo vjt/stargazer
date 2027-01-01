@@ -18,7 +18,8 @@ let awake = 0, asked = false, frames = [];
 function draw() {
   asked = false;
   const start = performance.now();
-  const shown = core.fov / 26;  // the mark keeps its size on the screen, whatever the zoom
+  // The mark keeps its size on the screen, whatever the zoom. Where the frame of what is seen is larger it says the same, and hides nothing: in an eyepiece Jupiter is smaller than the mark.
+  const shown = telescope && frame?.width / 60 * D > core.fov / 13 ? 0 : core.fov / 26;
   ring.size = [shown * 2, shown * 2];
   dot.size = [shown / 4, shown / 4];
   core.observer.view_offset_alt = core.fov / 5;  // the middle of what the card leaves free, not of the screen
@@ -137,6 +138,7 @@ function clean(name) {
 
 const RADIUS = { Sun: 695700, Moon: 1737, Mercury: 2440, Venus: 6052, Mars: 3396, Jupiter: 71492, Saturn: 136775, Uranus: 25559, Neptune: 24764 };  // km; Saturn with its rings
 const BODIES = Object.keys(RADIUS);
+const GLOBES = [...BODIES.map(name => name.toLowerCase()), 'moon-normal', 'io', 'europa', 'ganymede', 'callisto'];  // what has a surface to show; the rest stays a dot
 
 // ---- the clock: the sky is the one of now, by the phone's clock
 //
@@ -214,7 +216,7 @@ function ready(engine, canvas) {
   core.dsos.addDataSource({ url: data + 'dso' });
   core.milkyway.addDataSource({ url: data + 'surveys/milkyway' });
   core.skycultures.addDataSource({ url: data + 'skycultures/western', key: 'western' });
-  for (const body of ['moon', 'sun']) core.planets.addDataSource({ url: data + 'surveys/' + body, key: body });
+  for (const body of GLOBES) core.planets.addDataSource({ url: data + 'surveys/' + body, key: body });
   Object.assign(core.constellations, { lines_visible: true, labels_visible: true, show_only_pointed: false });
 
   const marks = stel.createLayer({ id: 'marks', z: 50, visible: true });
@@ -249,7 +251,7 @@ const orders = {
     tick();
     tellPlanets();
   },
-  night(on) { night = on; },
+  night(on) { core.planets.gray = night = on; },  // in the red alone the spot of Jupiter is as bright as what is around it
   telescope(at) {  // null when it is not known
     telescope = at;
     ring.border_color = [1, 0.15, 0.1, at ? 1 : 0];

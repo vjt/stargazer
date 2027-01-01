@@ -32,6 +32,203 @@ index e1e48ff..833cbf9 100644
          ]
  
  #if env['mode'] not in ['profile', 'debug']:
+diff --git a/data/planets.ini b/data/planets.ini
+index 34bf90d..dfef1e5 100644
+--- a/data/planets.ini
++++ b/data/planets.ini
+@@ -9,7 +9,7 @@ mass = 1.988544e+30 kg
+ [mercury]
+ type = Pla
+ parent = sun
+-radius = 2440 km
++radius = 2440.53 km
+ vmag = -1.9
+ color = 1.0, 0.964, 0.914
+ shadow_brightness = 0.3
+@@ -17,11 +17,15 @@ horizons_id = 199
+ orbit = plan94:1
+ albedo = 0.106
+ mass = 3.302e+23 kg
++flattening = 0.00093
++rot_pole_ra = 281.0103 deg
++rot_pole_de = 61.4155 deg
++rot_w = 329.5988 deg, 6.1385108 deg/d
+ 
+ [venus]
+ type = Pla
+ parent = sun
+-radius = 6051.89 km
++radius = 6051.8 km
+ vmag = -4.6
+ color = 1., 0.96, 0.876
+ shadow_brightness = 0.3
+@@ -29,6 +33,9 @@ horizons_id = 299
+ orbit = plan94:2
+ albedo = 0.65
+ mass = 4.8685e+24 kg
++rot_pole_ra = 272.76 deg
++rot_pole_de = 67.16 deg
++rot_w = 160.20 deg, -1.4813688 deg/d
+ 
+ [earth]
+ type = Pla
+@@ -44,7 +51,7 @@ rot_obliquity = 23.44 deg ; Should use rot_pole_ra/de instead.
+ [mars]
+ type = Pla
+ parent = sun
+-radius = 3394 km
++radius = 3396.19 km
+ vmag = -2.91
+ color = 1., 0.768, 0.504
+ shadow_brightness = 0.3,
+@@ -52,16 +59,15 @@ horizons_id = 499
+ orbit = plan94:4
+ albedo = 0.15
+ mass = 6.4185e+23 kg
+-rot_period = 24.622968 h
+ rot_pole_ra = 317.681 deg
+ rot_pole_de = 52.886 deg
+-# Empirically determined
+-rot_offset = 84 deg
++flattening = 0.00589
++rot_w = 176.630 deg, 350.89198226 deg/d
+ 
+ [jupiter]
+ type = Pla
+ parent = sun
+-radius = 69911 km
++radius = 71492 km
+ vmag = -2.94
+ color = 1., 0.983, 0.934
+ shadow_brightness = 0.3
+@@ -69,17 +75,21 @@ horizons_id = 599
+ orbit = plan94:5
+ albedo = 0.52
+ rot_obliquity = 3.13 deg
+-# Set so that the GRS position is correct.
+-rot_period = 9.928618899233326 h
+-rot_offset = 100 deg
+ rot_pole_ra = 268.057 deg
+ rot_pole_de = 64.495 deg
+ mass = 1.89813e+27 kg
++flattening = 0.06487
++# The meridian of the Great Red Spot, which is in the middle of the texture
++# (docker/sky/surfaces.py).  The spot was at 100.0 deg of System II (43.3 deg,
++# 870.270 deg/d) on 2027 January 1, and moves by +19.5 deg a year: JUPOS, 2025
++# September to 2026 November, and seven pictures of ALPO-Japan, 2026 December.
++# 43.3 - 100.0 + 9861.5 * 19.5 / 365.25 = 109.79; 870.270 - 19.5 / 365.25.
++rot_w = 109.79 deg, 870.2166119 deg/d
+ 
+ [saturn]
+ type = Pla
+ parent = sun
+-radius = 58232 km
++radius = 60268 km
+ vmag = 0.43
+ color = 1.0, 0.955, 0.858
+ shadow_brightness = 0.3,
+@@ -90,14 +100,15 @@ horizons_id = 699
+ orbit = plan94:6
+ albedo = 0.47
+ mass = 5.68319e+26 kg
+-rot_period = 10.65622 h
+ rot_pole_ra = 40.589 deg
+ rot_pole_de = 83.537 deg
++flattening = 0.09796
++rot_w = 38.90 deg, 810.7939024 deg/d
+ 
+ [uranus]
+ type = Pla
+ parent = sun
+-radius = 25362 km
++radius = 25559 km
+ vmag = 5.32
+ color = 0.837, 0.959, 1.
+ shadow_brightness = 0.3
+@@ -105,14 +116,15 @@ horizons_id = 799
+ orbit = plan94:7
+ albedo = 0.51
+ mass = 8.68103e+25 kg
+-rot_period = -17.24 h
+ rot_pole_ra = 257.311 deg
+ rot_pole_de = -15.175 deg
++flattening = 0.02293
++rot_w = 203.81 deg, -501.1600928 deg/d
+ 
+ [neptune]
+ type = Pla
+ parent = sun
+-radius = 24624 km
++radius = 24764 km
+ vmag = 7.78
+ color = 0.44, 0.582, 1.
+ shadow_brightness = 0.3
+@@ -120,9 +132,10 @@ horizons_id = 899
+ orbit = plan94:8
+ albedo = 0.41
+ mass = 1.0241e+26 kg
+-rot_period = 16.11 h
+ rot_pole_ra = 299.3 deg
+ rot_pole_de = 42.950 deg
++flattening = 0.01708
++rot_w = 249.978 deg, 541.1397757 deg/d
+ 
+ [pluto]
+ horizons_id = 999
+@@ -137,12 +150,9 @@ mass = 1.307e+22 kg
+ type = Moo
+ parent = earth
+ color = 1., 0.986, 0.968
+-radius = 1738 km
++radius = 1737.4 km
+ vmag = -12.5
+ shadow_brightness = 0.1
+-rot_obliquity = 1.5424 deg ; To ecliptic
+-rot_period = 27.321661 d
+-rot_offset = 220 deg ; Manually determined.
+ horizons_id = 301
+ orbit = elp
+ 
+@@ -156,6 +166,9 @@ albedo = 0.6
+ horizons_id = 501
+ orbit = l12:1
+ mass = 8.933e+22 kg
++rot_pole_ra = 268.05 deg
++rot_pole_de = 64.50 deg
++rot_w = 200.39 deg, 203.4889538 deg/d
+ 
+ [europa]
+ type = Moo
+@@ -167,6 +180,9 @@ albedo = 0.6
+ horizons_id = 502
+ orbit = l12:2
+ mass = 4.797e+22 kg
++rot_pole_ra = 268.08 deg
++rot_pole_de = 64.51 deg
++rot_w = 36.022 deg, 101.3747235 deg/d
+ 
+ [ganymede]
+ type = Moo
+@@ -178,6 +194,9 @@ albedo = 0.4
+ horizons_id = 503
+ orbit = l12:3
+ mass = 1.482e+23 kg
++rot_pole_ra = 268.20 deg
++rot_pole_de = 64.57 deg
++rot_w = 44.064 deg, 50.3176081 deg/d
+ 
+ [callisto]
+ type = Moo
+@@ -189,6 +208,9 @@ albedo = 0.2
+ horizons_id = 504
+ orbit = l12:4
+ mass = 1.076e+23 kg
++rot_pole_ra = 268.72 deg
++rot_pole_de = 64.83 deg
++rot_w = 259.51 deg, 21.5710715 deg/d
+ 
+ [himalia]
+ type = Moo
 diff --git a/data/shaders/blit.glsl b/data/shaders/blit.glsl
 index bbbd536..959641f 100644
 --- a/data/shaders/blit.glsl
@@ -47,6 +244,20 @@ index bbbd536..959641f 100644
  #else
      // Luminance mode: the texture only applies to the alpha channel.
      gl_FragColor = u_color;
+diff --git a/data/shaders/planet.glsl b/data/shaders/planet.glsl
+index e3c5712..d10ef45 100644
+--- a/data/shaders/planet.glsl
++++ b/data/shaders/planet.glsl
+@@ -208,6 +208,9 @@ void main()
+         color *= illu;
+     }
+ 
++#ifdef GRAY
++    color = vec3(dot(color, vec3(1.0 / 3.0))); // As in blit.glsl.
++#endif
+     gl_FragColor = vec4(color, base_color.a);
+ }
+ 
 diff --git a/functions b/functions
 new file mode 100644
 index 0000000..f01dfb4
@@ -84,7 +295,7 @@ index 6279290..c9ee3de 100644
  #ifdef __EMSCRIPTEN__
  static const bool HAS_FS = false;
 diff --git a/src/hips.c b/src/hips.c
-index 8c04c7d..6fde6e7 100644
+index 8c04c7d..0145020 100644
 --- a/src/hips.c
 +++ b/src/hips.c
 @@ -19,7 +19,7 @@
@@ -96,6 +307,15 @@ index 8c04c7d..6fde6e7 100644
  
  // Flags of the tiles:
  enum {
+@@ -400,7 +400,7 @@ texture_t *hips_get_tile_texture(
+     // Create texture if needed.
+     if (tile && tile->img && !tile->tex) {
+         tile->tex = texture_from_data(tile->img, tile->w, tile->h, tile->bpp,
+-                                      0, 0, tile->w, tile->h, 0);
++                                      0, 0, tile->w, tile->h, TF_MIPMAP);
+         free(tile->img);
+         tile->img = NULL;
+     }
 diff --git a/src/modules/circle.c b/src/modules/circle.c
 index 1068e37..f0ac0f0 100644
 --- a/src/modules/circle.c
@@ -295,6 +515,316 @@ index 4ba7955..1314d28 100644
          PROPERTY(url, TYPE_STRING_PTR, .fn = photo_fn_url),
          PROPERTY(calibration, TYPE_JSON, .fn = photo_fn_calibration),
          PROPERTY(render_shape, TYPE_BOOL, MEMBER(photo_t, render_shape)),
+diff --git a/src/modules/planets.c b/src/modules/planets.c
+index e19c51f..a5ac930 100644
+--- a/src/modules/planets.c
++++ b/src/modules/planets.c
+@@ -39,7 +39,8 @@ struct planet {
+     // Constant data.
+     const char  *name;
+     planet_t    *parent;
+-    double      radius_m;  // (meter)
++    double      radius_m;  // (meter) At the equator.
++    double      flattening; // How much shorter the radius to a pole is.
+     double      albedo;
+     double      color[4];
+     double      shadow_brightness; // in [0-1].
+@@ -99,6 +100,7 @@ typedef struct planets {
+     double hints_mag_offset;
+     bool   hints_visible;
+     bool   scale_moon;
++    bool   gray; // Draw the globes without their colors.
+ 
+     // Define a planet for which the rendering will be altered depending
+     // on the srt_* variables below.
+@@ -569,19 +571,59 @@ static double planet_get_vmag(const planet_t *planet, const observer_t *obs)
+     }
+ }
+ 
++/*
++ * How the Moon is turned: the pole and the prime meridian that the IAU gives
++ * (2015), as in NAIF's pck00011.tpc, without the terms of less than 0.005 deg
++ * in the meridian.  It is what makes the libration.
++ */
++static void moon_get_rotation(double tt, double *ra, double *de, double *w)
++{
++    const double d = tt - DJM00, t = d / 36525;
++    const double e1 = (125.045 - 0.0529921 * d) * DD2R;
++    const double e2 = (250.089 - 0.1059842 * d) * DD2R;
++    const double e3 = (260.008 + 13.0120009 * d) * DD2R;
++    const double e4 = (176.625 + 13.3407154 * d) * DD2R;
++    const double e5 = (357.529 + 0.9856003 * d) * DD2R;
++    const double e6 = (311.589 + 26.4057084 * d) * DD2R;
++    const double e7 = (134.963 + 13.0649930 * d) * DD2R;
++    const double e10 = (15.134 - 0.1589763 * d) * DD2R;
++    const double e13 = (25.053 + 12.9590088 * d) * DD2R;
++
++    *ra = (269.9949 + 0.0031 * t - 3.8787 * sin(e1) - 0.1204 * sin(e2) +
++           0.0700 * sin(e3) - 0.0172 * sin(e4) + 0.0072 * sin(e6) -
++           0.0052 * sin(e10) + 0.0043 * sin(e13)) * DD2R;
++    *de = (66.5392 + 0.0130 * t + 1.5419 * cos(e1) + 0.0239 * cos(e2) -
++           0.0278 * cos(e3) + 0.0068 * cos(e4) - 0.0029 * cos(e6) +
++           0.0009 * cos(e7) + 0.0008 * cos(e10) - 0.0009 * cos(e13)) * DD2R;
++    *w = (38.3213 + 13.17635815 * d - 1.4e-12 * d * d + 3.5610 * sin(e1) +
++          0.1208 * sin(e2) - 0.0642 * sin(e3) + 0.0158 * sin(e4) +
++          0.0252 * sin(e5) - 0.0066 * sin(e6) - 0.0047 * sin(e7)) * DD2R;
++}
++
+ static void planet_get_mat(const planet_t *planet, const observer_t *obs,
+                            double mat[4][4])
+ {
+     double radius = planet->radius_m * DM2AU;
+     double pvo[2][3];
+     double tmp_mat[4][4];
+-    double tt, ldt, a;
++    double tt, ldt, a, ra, de, w;
+ 
+     mat4_set_identity(mat);
+     planet_get_pvo(planet, obs, pvo);
+     mat4_itranslate(mat, pvo[0][0], pvo[0][1], pvo[0][2]);
+     mat4_iscale(mat, radius, radius, radius);
+ 
++    ldt = vec3_norm(pvo[0]) * DAU2M / LIGHT_YEAR_IN_METER * DJY;
++    tt = obs->tt - ldt;
++
++    if (planet->id == MOON) {
++        moon_get_rotation(tt, &ra, &de, &w);
++        mat4_rz(ra, mat, mat);
++        mat4_ry(M_PI / 2 - de, mat, mat);
++        mat4_rz(w - M_PI / 2, mat, mat); // As in planets_ini_handler.
++        return;
++    }
++
+     // Apply the rotation.
+     // Use pole ra/de position if available, else try with obliquity.
+     // XXX: Probably need to remove obliquity.
+@@ -597,11 +639,10 @@ static void planet_get_mat(const planet_t *planet, const observer_t *obs,
+     // Apply the rotation, making sure to take into account the light
+     // speed.
+     if (planet->rot.period) {
+-        ldt = vec3_norm(pvo[0]) * DAU2M / LIGHT_YEAR_IN_METER * DJY;
+-        tt = obs->tt - ldt;
+         a = (tt - DJM00) / planet->rot.period * 2 * M_PI + planet->rot.offset;
+         mat4_rz(a, mat, mat);
+     }
++    mat4_iscale(mat, 1, 1, 1 - planet->flattening);
+ }
+ 
+ 
+@@ -875,10 +916,10 @@ static void planet_render_hips(const planet_t *planet,
+     // Lower current moon texture contrast.
+     if (planet->id == MOON) painter.contrast = 0.6;
+ 
+-    // Compute the required split order, based on the size of the planet
+-    // on screen.  Note: could we redo that properly?
++    // The outline is made of 4 * 2^order straight pieces: so many that it is
++    // nowhere more than a quarter of a point inside of the true one.
+     pixel_size = core_get_point_for_apparent_angle(painter.proj, angle);
+-    split_order = ceil(mix(2, 5, smoothstep(100, 600, pixel_size)));
++    split_order = fmax(2, ceil(log2(M_PI / 4 * sqrt(pixel_size))));
+ 
+     render_order = hips_get_render_order_planet(hips, &painter, mat);
+     // For extrem low resolution force using the allsky if available so that
+@@ -936,6 +977,7 @@ static void planet_render_model(const planet_t *planet,
+     json_value *args;
+ 
+     painter.flags |= PAINTER_ENABLE_DEPTH;
++    if (g_planets->gray) painter.flags |= PAINTER_GRAY;
+     ((planet_t*)planet)->no_model = planet->no_model ||
+         painter_get_3d_model_bounds(&painter, planet->name, bounds);
+ 
+@@ -1171,6 +1213,74 @@ static bool planets_is_point_occulted(
+     return false;
+ }
+ 
++/*
++ * How much of a planet is drawn as a globe, as large as it is, and how much
++ * (the rest) as a star, whose dot is as large as the planet is bright.
++ *
++ * In the circle of an eyepiece only the globe is true.  So it begins when the
++ * globe is one point wide, where it can first be told from a dot, and there is
++ * nothing left of the star when it is three: a guess, by eye.  The Sun keeps
++ * its glare until the disc is as large: nobody is to take it for a planet.
++ */
++static double planet_get_globe(const planet_t *planet,
++                               const painter_t *painter)
++{
++    double pvo[2][3], radius, point_size;
++
++    if (!planet->hips && !g_planets->default_hips) return 0;
++    if (planet->id == MOON) return 1; // Its dot is much larger than itself.
++    planet_get_pvo(planet, painter->obs, pvo);
++    radius = core_get_point_for_apparent_angle(painter->proj,
++                            planet->radius_m * DM2AU / vec3_norm(pvo[0]));
++    if (planet->id == SUN) {
++        core_get_point_for_mag(planet_get_vmag(planet, painter->obs),
++                               &point_size, NULL);
++        return smoothstep(1.0, 0.5, point_size / (2 * radius));
++    }
++    return smoothstep(0.5, 1.5, radius);
++}
++
++/*
++ * Whether we know where a planet or a moon is today.  The large moons have a
++ * theory of their own, the others only the ellipse that they were on in March
++ * 2021: in January 2027 Amalthea is 66 deg along it from where JPL Horizons
++ * has it, Phobos 160, Triton 6.  Only Charon is still right.
++ */
++static bool planet_is_in_place(const planet_t *planet)
++{
++    switch (planet->id / 100) {
++        case 4: case 8: return planet->id % 100 == 99;
++        case 5: return planet->id <= CALLISTO || planet->id == JUPITER;
++        case 6: return planet->id <= IAPETUS || planet->id == SATURN;
++        case 7: return planet->id <= MIRANDA || planet->id == URANUS;
++        default: return true;
++    }
++}
++
++/*
++ * Whether the middle of a moon is in the full shadow of its planet: then there
++ * is no light on it, and no dot.
++ */
++static bool planet_is_eclipsed(const planet_t *planet, const observer_t *obs)
++{
++    const planet_t *sun = g_planets->sun, *parent = planet->parent;
++    double pvo[2][3], axis[3], pos[3], dist, behind, radius;
++
++    if (!parent || parent == sun || planet->id == MOON) return false;
++    planet_get_pvo(parent, obs, pvo);
++    vec3_sub(pvo[0], obs->sun_pvo[0], axis);
++    dist = vec3_norm(axis);
++    vec3_normalize(axis, axis);
++    vec3_copy(pvo[0], pos);
++    planet_get_pvo(planet, obs, pvo);
++    vec3_sub(pvo[0], pos, pos);
++    behind = vec3_dot(pos, axis);
++    if (behind < 0) return false;
++    radius = parent->radius_m - (sun->radius_m - parent->radius_m) *
++             behind / dist;
++    return vec3_norm2(pos) - behind * behind < pow(radius * DM2AU, 2);
++}
++
+ static void planet_render(const planet_t *planet, const painter_t *painter_)
+ {
+     double pos[4], p_view[3], p_win[4];
+@@ -1186,16 +1296,15 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+     double model_alpha = 0;
+     painter_t painter = *painter_;
+     point_3d_t point;
+-    double model_k = 2.0; // How soon we switch to the 3d model.
+     planets_t *planets = (planets_t*)planet->obj.parent;
+     bool selected = core->selection && &planet->obj == core->selection;
+     double cap[4];
+-    bool has_model;
+     double pvo[2][3], dir[3];
+     double phy_angular_radius;
+     bool orbit_visible;
+ 
+     if (!painter.obs->space && planet->id == EARTH) return;
++    if (!planet_is_in_place(planet)) return;
+ 
+     vmag = planet_get_vmag(planet, painter.obs);
+     orbit_visible = should_render_orbit(planet, &painter);
+@@ -1207,7 +1316,6 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+     // Artificially increase the moon size when we are zoomed out, so that
+     // we can render it as a hips survey.
+     r_scale = get_artificial_scale(planets, planet);
+-    if (planet->id == MOON) model_k = 4.0;
+ 
+     core_get_point_for_mag(vmag, &point_size, &point_luminance);
+     point_r = core_get_apparent_angle_for_point(painter.proj, point_size * 2.0);
+@@ -1247,21 +1355,17 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+             core_report_vmag_in_fov(vmag, diam / 2, 0);
+     }
+ 
+-    has_model = planet->hips ?: planets->default_hips;
+-    if (has_model && model_k * diam * r_scale >= point_r) {
+-        model_alpha = smoothstep(1.0, 0.5,
+-                                 point_r / (model_k * diam * r_scale));
+-    }
+-
+-    // Special case for the moon, we only render the 3d model, since the point
+-    // is much bigger than the moon.
+-    if (has_model && planet->id == MOON) {
+-        model_alpha = 1.0;
+-    }
++    model_alpha = planet_get_globe(planet, &painter);
++    // Next to a globe the dot of a moon would be as large as a planet: there
++    // it is as small as that of a faint star, and not less bright.
++    if (planet->parent && planet->parent->id != SUN)
++        point_size = mix(point_size, fmin(point_size, 1),
++                         planet_get_globe(planet->parent, &painter));
+ 
+     vec4_copy(planet->color, color);
+     if (!color[3]) vec4_set(color, 1, 1, 1, 1);
+     color[3] *= point_luminance * (1.0 - model_alpha);
++    if (planet_is_eclipsed(planet, painter.obs)) color[3] = 0;
+ 
+     if (color[3] <= 0.001)
+         point_size = 0;
+@@ -1282,6 +1386,11 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+ 
+     if (model_alpha > 0) {
+         planet_render_model(planet, r_scale, model_alpha, &painter);
++        // A finger finds all of the globe, not only its middle.
++        areas_add_circle(core->areas, p_win, r_scale *
++                         core_get_point_for_apparent_angle(painter.proj,
++                                                           diam / 2),
++                         &planet->obj);
+     }
+ 
+     if (should_render_label(planet, &painter, selected, vmag, model_alpha,
+@@ -1410,6 +1519,7 @@ static int planets_ini_handler(void* user, const char* section,
+     planet_t *planet;
+     char id[64], name[64], unit[32];
+     float v;
++    double w, rate;
+ 
+     str_to_upper(section, id);
+ 
+@@ -1434,6 +1544,9 @@ static int planets_ini_handler(void* user, const char* section,
+         sscanf(value, "%f km", &v);
+         planet->radius_m = v * 1000;
+     }
++    if (strcmp(attr, "flattening") == 0) {
++        sscanf(value, "%lf", &planet->flattening);
++    }
+     if (strcmp(attr, "parent") == 0) {
+         planet->parent = planet_get_by_name(planets, value);
+         assert(planet->parent);
+@@ -1460,6 +1573,14 @@ static int planets_ini_handler(void* user, const char* section,
+         sscanf(value, "%f", &v);
+         planet->rot.offset = v * DD2R;
+     }
++    // The prime meridian as the IAU gives it: where it was on 2000 January 1.5,
++    // from the node of the equator, which is 90 deg east of the pole, and how
++    // far it turns in a day.  The textures begin at 180 deg of longitude.
++    if (strcmp(attr, "rot_w") == 0) {
++        if (sscanf(value, "%lf deg, %lf deg/d", &w, &rate) != 2) goto error;
++        planet->rot.offset = (w - 90) * DD2R;
++        planet->rot.period = 360 / rate;
++    }
+     if (strcmp(attr, "rot_pole_ra") == 0) {
+         sscanf(value, "%f", &v);
+         planet->rot.pole_ra = v * DD2R;
+@@ -1523,7 +1644,7 @@ static int planets_init(obj_t *obj, json_value *args)
+                  path + matches[1].rm_so);
+         p = planet_get_by_name(planets, name);
+         if (!p) continue;
+-        p->rings.tex = texture_from_url(path, TF_LAZY_LOAD);
++        p->rings.tex = texture_from_url(path, TF_LAZY_LOAD | TF_MIPMAP);
+     }
+     regfree(&reg);
+ 
+@@ -1630,6 +1751,7 @@ static obj_klass_t planets_klass = {
+                  MEMBER(planets_t, hints_mag_offset)),
+         PROPERTY(hints_visible, TYPE_BOOL, MEMBER(planets_t, hints_visible)),
+         PROPERTY(scale_moon, TYPE_BOOL, MEMBER(planets_t, scale_moon)),
++        PROPERTY(gray, TYPE_BOOL, MEMBER(planets_t, gray)),
+         PROPERTY(special_render_target, TYPE_OBJ,
+                  MEMBER(planets_t, special_render_target)),
+         PROPERTY(srt_show_orbits, TYPE_BOOL,
 diff --git a/src/modules/stars.c b/src/modules/stars.c
 index 1f86afa..0d55f9b 100644
 --- a/src/modules/stars.c
@@ -325,7 +855,7 @@ index 5d81208..220cb0b 100644
  
  enum {
 diff --git a/src/render_gl.c b/src/render_gl.c
-index 847e5c2..23b3f3c 100644
+index 847e5c2..939327b 100644
 --- a/src/render_gl.c
 +++ b/src/render_gl.c
 @@ -1528,6 +1528,7 @@ static void item_texture_render(renderer_t *rend, const item_t *item)
@@ -336,6 +866,33 @@ index 847e5c2..23b3f3c 100644
          {}
      };
      shader = shader_get("blit", defines, ATTR_NAMES, init_shader);
+@@ -1610,6 +1611,7 @@ static void item_planet_render(renderer_t *rend, const item_t *item)
+     shader_define_t defines[] = {
+         {"HAS_SHADOW", item->planet.shadow_spheres_nb > 0},
+         {"PROJ", rend->proj.klass->id},
++        {"GRAY", item->flags & PAINTER_GRAY},
+         {}
+     };
+     shader = shader_get("planet", defines, ATTR_NAMES, init_shader);
+diff --git a/src/uv_map.c b/src/uv_map.c
+index 0fc7275..56025e5 100644
+--- a/src/uv_map.c
++++ b/src/uv_map.c
+@@ -18,10 +18,14 @@
+ void uv_map(const uv_map_t *map, const double v[2], double out[4],
+             double normal[3])
+ {
++    int i;
+     map->map(map, v, out);
+     if (normal) vec3_copy(out, normal);
+     if (map->transf) {
+         mat4_mul_vec4(*map->transf, out, out);
++        // A flattened globe: where an axis is shorter the normal leans to it.
++        for (i = 0; normal && i < 3; i++)
++            normal[i] /= vec3_norm2((*map->transf)[i]);
+         if (normal) mat4_mul_dir3(*map->transf, normal, normal);
+     }
+     if (normal) vec3_normalize(normal, normal);
 diff --git a/tools/make-assets.py b/tools/make-assets.py
 index a5c5a19..e5c0fd1 100755
 --- a/tools/make-assets.py

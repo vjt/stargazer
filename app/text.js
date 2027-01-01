@@ -429,7 +429,7 @@ export const text = {
   screen: 'Schermo, se non lo tocchi', screenOff: 'Si spegne', screenOn: 'Resta acceso',
   credits: 'Programma libero, AGPL-3.0. Il cielo è di Stellarium Web Engine (AGPL-3.0, github.com/Stellarium/stellarium-web-engine), '
     + 'con modifiche nostre. Stelle deboli: ESA/Gaia/DPAC (CC BY-NC 3.0 IGO); posti di quelle luminose: Hipparcos, ESA. Dati degli oggetti: OpenNGC (CC BY-SA 4.0), Wikidata, Washington Double Star Catalog. Foto: ognuna col suo autore. '
-    + 'Lastre del cielo: Digitized Sky Survey, © AURA e altri (CC BY-NC-SA 4.0), a colori dal CDS di Strasburgo. Figure delle costellazioni: Stellarium, CC BY-SA. Luna: Oleg Pluton, CC BY 4.0, da immagini della NASA. '
+    + 'Lastre del cielo: Digitized Sky Survey, © AURA e altri (CC BY-NC-SA 4.0), a colori dal CDS di Strasburgo. Figure delle costellazioni: Stellarium, CC BY-SA. Luna e pianeti: Oleg Pluton, CC BY 4.0, da immagini della NASA. Giove: NASA/ESA, Hubble, OPAL (A. Simon), CC BY 4.0. '
     + 'Il telescopio lo muove INDIGO.',
   noSky: 'Questo telefono non sa disegnare il cielo. Cerca per nome.',
   loadingSky: 'Carico il cielo…',
