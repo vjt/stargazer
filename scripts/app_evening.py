@@ -389,6 +389,7 @@ async def between(i, b):
     print("  in the middle:", await says(b, "Sposto un po’ le stelle", 25))
     await says(b, "Foto finite: 5", 130)
     i.listeners.remove(see)
+    await b.until("document.querySelector('.key').innerText", 10)  # the last picture is still on its way
     print(f"  finished: {len(await listing()) - len(before)} files, moved {len(spans)} time in {spans[0][0]:.1f} s, {spans[0][1]:.2f} points from its place at the end; {(await b.js('document.querySelector(".key").innerText')).splitlines()[-1]}")
     assert len(await listing()) - len(before) == 5 and len(spans) == 1 and spans[0][1] < 0.5, spans
     await b.drawn()
