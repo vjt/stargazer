@@ -527,6 +527,12 @@ function tellSky(now) {
 
 function hearSky(message) {
   if (message.ready) skyState = '';
+  if (message.again) {  // a new sky, which knows nothing yet: tellSky says the rest
+    skyState = text.loadingSky;
+    told = {};
+    if (chosen) sky({ find: chosen, ...(following && { follow: true }) });
+    else following = true;  // where he had turned it is lost with the old one
+  }
   if (message.planets) planets = message.planets.map(o => ({ ...know(o), names: called(o.names, o.type), famous: true, fame: o.id !== 'Sun' && o.size && WONDER * o.size })).sort((a, b) => a.mag - b.mag);
   if ('follow' in message) following = message.follow;
   if ('picked' in message) {

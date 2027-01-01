@@ -273,6 +273,9 @@ name, because something else than this page chose it, is called by its coordinat
 **The sky** is [Stellarium Web Engine](https://github.com/Stellarium/stellarium-web-engine) (AGPL-3.0) at commit e7ed3c8, compiled to WebAssembly in docker in 45 seconds, with
 the small changes in `docker/sky/engine.patch`. Of its own look nothing is left. It draws in a worker, so a slow frame cannot hold the page. At night WebGL writes only the
 red of each point: nothing can escape it. It draws one frame a second when nothing moves. A browser without WebGL in a worker (Safari before 17) gets no sky and says so; search works.
+A browser may take the graphics away at any moment, and a phone does it to an app that stays in the background. The engine cannot begin again after that: until 1 January 2027 the sky stayed black until the app was
+closed and opened. Now the worker says it, and as soon as somebody looks at the page `sky.js` makes a new worker and a new canvas; the name that he had chosen is chosen again, the place where he had turned the sky is not kept.
+MEASURED in the headless Chromium, with the loss provoked (`app_sky_back.py`): the sky is back after 2 to 4 seconds. That it is this loss which makes it black on an iPhone is READ (WebKit's bugs 261331 and 262628), not measured.
 Two names in its data were wrong (M 48, M 93) and `docker/sky/catalog.py` corrects them.
 
 ## Measured on 28 December 2026

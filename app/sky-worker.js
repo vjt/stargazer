@@ -113,6 +113,7 @@ function tellPlanets() {
 // ---- start
 
 function start(canvas) {
+  canvas.addEventListener('webglcontextlost', () => say({ lost: true }));  // sky.js makes a new sky
   StelWebEngine({
     wasmFile: 'sky/stellarium-web-engine.wasm',
     canvas,

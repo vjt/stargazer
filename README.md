@@ -172,6 +172,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
+| `scripts/app_sky_back.py` | our app: the sky comes back when the browser takes the graphics away |
 
 `pages.py`, `pages_live.py`, `fingers.py` and `app_*.py` need a browser, which runs in its own container on the internal network: `docker build -t stargazer-browser docker/browser` (650 MB).
 
