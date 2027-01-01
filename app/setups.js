@@ -1,6 +1,7 @@
 // The equipment: telescopes, eyepieces, Barlow lenses and reducers, cameras; and the setups that he puts together from them. With a camera that is
-// connected the telescope takes pictures; without one he looks through it, with the setup that he chose last. Nobody has to say which,
-// but he may: a setup with an eyepiece that he chooses while a camera is connected counts until he takes the camera again.
+// connected the telescope takes pictures; without one the setup that he chose last counts, with an eyepiece or with a camera that is not there: then
+// the sky shows how much it would see. Nobody has to say which, but he may: a setup that he chooses while another camera is connected counts until he takes that one.
+// In the file `eye` is the setup that counts when no camera does, and `byEye` says that it counts before the connected one (an older app reads them the same way).
 //
 // All of it is one small file on the telescope, /gear.json: every phone sees the same, and Safari cannot throw it away.
 import { IMAGER } from './indigo.js';
@@ -47,45 +48,51 @@ export function setups(app, gear) {
   }
   const title = s => ['tubes', 'lenses', 'eyepieces', 'cameras'].map((k, i) => { const t = find(k, s[['tube', 'lens', 'eyepiece', 'camera'][i]]); return t && name(k, t); }).filter(Boolean).join(' + ') || text.gear.empty;
 
-  // The camera at work: its numbers are INDIGO's, and so is the focal length.
+  // The camera at work: its numbers are INDIGO's, and so is the focal length. While there is no line to INDIGO it is the last one that we know of.
+  let known = null;
   function camera() {
+    if (!indigo.live) return known;
     const id = gear.used('camera'), info = field => indigo.mirror.value('CCD_INFO', field, IMAGER);
-    return id ? { name: id, width: info('WIDTH'), height: info('HEIGHT'), pixel: info('PIXEL_SIZE') } : null;
+    return known = id ? { name: id, width: info('WIDTH'), height: info('HEIGHT'), pixel: info('PIXEL_SIZE'), focal: gear.focal('camera') } : null;
   }
 
-  // What looks at the sky now: { camera, title, width, height, round, … }; without a width when nobody knows it.
+  // What looks at the sky now: { camera, away, title, width, height, round, … }; without a width when nobody knows it. `away`: it has a camera, which is not connected.
   function now() {
-    const it = !all.byEye && camera();
-    if (it) return { camera: true, title: it.name, ...(complete('cameras', it) && gear.focal('camera') && view({ tube: { focal: gear.focal('camera') }, camera: it })) };
-    const setup = find('setups', all.eye);
-    return { camera: false, title: setup ? title(setup) : '', ...(setup && sees(setup)) };
+    const there = camera(), setup = find('setups', all.eye), wanted = setup && find('cameras', setup.camera);
+    if (there && (!all.byEye || there.name === wanted?.name)) return { camera: true, title: there.name, ...(complete('cameras', there) && there.focal && view({ tube: there, camera: there })) };
+    return { camera: Boolean(wanted), ...(wanted && { away: wanted.name }), title: setup ? title(setup) : '', ...(setup && sees(setup)) };
   }
 
   // A camera that is seen for the first time goes into the list by itself.
   function watch() {
-    const it = camera();
-    if (it && complete('cameras', it) && !all.cameras.some(c => c.name === it.name)) put('cameras', { ...add('cameras'), ...it });
+    const { focal, ...it } = camera() || {};
+    if (complete('cameras', it) && !all.cameras.some(c => c.name === it.name)) put('cameras', { ...add('cameras'), ...it });
   }
 
   // What keeps him from using it, in words, or nothing.
   function trouble(setup) {
     const parts = ['tubes', 'lenses', 'eyepieces', 'cameras'].map((k, i) => [k, find(k, setup[['tube', 'lens', 'eyepiece', 'camera'][i]])]), half = parts.find(([k, t]) => t && !complete(k, t));
-    const [[, tube], , [, eyepiece], [, wanted]] = parts, there = camera();
+    const [[, tube], , [, eyepiece], [, wanted]] = parts;
     if (!tube) return text.gear.noTube;
     if (!eyepiece && !wanted) return text.gear.noEye;
     if (half) return text.gear.half(name(...half));
-    if (wanted && there?.name !== wanted.name) return there ? text.gear.another(there.name, wanted.name) : text.gear.notThere(wanted.name);
   }
+  const focal = s => Math.round(find('tubes', s.tube)?.focal * (find('lenses', s.lens)?.factor || 1));
   function use(setup) {
-    const there = camera();
     if (why = trouble(setup)) return app.draw();
-    all.byEye = !setup.camera && Boolean(there);
-    if (!setup.camera) all.eye = setup.id;
+    const there = camera(), here = there && find('cameras', setup.camera)?.name === there.name;
+    all.byEye = Boolean(there) && !here;
+    if (!here) all.eye = setup.id;
     keep();
-    if (setup.camera) gear.setFocal('camera', Math.round(find('tubes', setup.tube).focal * (find('lenses', setup.lens)?.factor || 1)));  // the one that INDIGO computes with
+    // The one that INDIGO computes with: now, or when that camera is connected (devices.js).
+    if (here) gear.setFocal('camera', focal(setup));
+    else if (setup.camera) app.save({ focal: { ...app.saved.focal, camera: focal(setup) } });
     app.open('gear');
   }
-  const used = s => s.camera ? !all.byEye && camera()?.name === find('cameras', s.camera)?.name && Math.abs(gear.focal('camera') - find('tubes', s.tube)?.focal * (find('lenses', s.lens)?.factor || 1)) < 1 : (all.byEye || !camera()) && s.id === all.eye;
+  function used(s) {
+    const it = now();
+    return it.camera && !it.away ? find('cameras', s.camera)?.name === it.title && Math.abs(camera().focal - focal(s)) < 1 : s.id === all.eye;
+  }
 
   // ---- the pages
 
@@ -101,10 +108,10 @@ export function setups(app, gear) {
       gear: {
         what: () => [all, now(), failed, camera()?.name],
         build: () => {
-          const it = now(), idle = all.byEye && camera();
+          const it = now(), there = camera(), idle = (it.away || !it.camera) && there;
           return h('div', { className: 'rows' }, unsaved(),
             row(text.gear.now, it.title ? h('b', {}, it.title) : text.gear.nothing, it.width && h('p', { className: 'key' }, text.gear.sees(it)),
-              idle && h('p', {}, text.gear.byEye(idle.name)), idle && button(text.gear.toCamera, () => { all.byEye = false; keep(); })),
+              it.away && h('p', {}, text.gear.away(it.away)), idle && h('p', {}, text.gear.idle(idle.name, it.away)), idle && button(text.gear.take(idle.name), () => { all.byEye = false; keep(); })),
             row(text.gear.setups, '', ...all.setups.map(s => choice(title(s), () => show('setup', 'setups', s), used(s))), button(text.gear.compose, () => show('setup', 'setups', { ...add('setups'), ...(all.tubes.length === 1 && { tube: all.tubes[0].id }) }), 'main', !all.tubes.length)),
             ...KINDS.map(k => row(text.gear.kinds[k], '', ...all[k].map(t => button(name(k, t), () => show('thing', k, t))), k !== 'cameras' && button(text.gear.add[k], () => show('thing', k, { ...add(k), ...(k === 'tubes' && !all.tubes.length && app.saved.focal?.camera && { focal: app.saved.focal.camera }) })),
               k === 'cameras' && !all.cameras.length && h('p', { className: 'key' }, text.gear.cameras))),

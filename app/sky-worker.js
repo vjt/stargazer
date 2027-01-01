@@ -7,7 +7,8 @@ let stel, core, size, words, ring, dot, sunRing, border, edges, photos, telescop
 const BACK = 0.7;  // seconds
 const BRIGHT = 1.27;  // how large the stars are, and with it how faint the last one is: with this 6.5 in the view that the app opens with, and 15 in one and a half degrees (MEASURED)
 let follow = true;  // the telescope stays in the middle; only here is it decided, the page is told
-let gliding = 0;     // until when the view is on its way back to the telescope: a new position does not cut it short
+let gliding = 0;     // until when the view is on its way to the telescope or to what he has chosen: neither a new position nor the clock cuts it short
+let finger = false;  // one is on the sky
 const setFollow = on => { if (follow !== on) say({ follow: follow = on }); };
 
 // ---- drawing: only when there is something new to see, or the phone would be warm and empty in an hour
@@ -50,17 +51,24 @@ XMLHttpRequest.prototype.send = function (body) {
 
 const vector = ({ ra, dec }) => stel.convertFrame(core.observer, 'ASTROM', 'ICRF', stel.s2c(ra * H, dec * D));
 
+const turn = (to, seconds) => stel.lookAt(stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', to), seconds);
 function look(at, seconds) {
-  stel.lookAt(stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', vector(at)), seconds);
+  turn(vector(at), seconds);
   wake(seconds && seconds * 1000 + 500);
 }
+function glide(at) {
+  gliding = performance.now() + BACK * 1000 + 300;  // the engine counts from its next frame
+  look(at, BACK);
+}
+// The place in the sky that is in the middle of what the card leaves free.
+const middle = () => stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(core.observer.yaw, core.observer.pitch));
 
 // What is seen through the telescope, as large as it is, a circle or a rectangle: whole where the telescope looks, in dashes in the middle
-// of the screen while he looks somewhere else, to see what would be in it there. Nobody knows yet how the camera is turned: its long side lies east-west.
+// of the screen while he looks somewhere else, to see what would be in it there. As the camera is turned when a picture has said it (`turn`, solve.js); until then its long side lies east-west.
 function drawFrames() {
-  const sees = frame?.width, { yaw, pitch } = core.observer;
+  const sees = frame?.width;
   const whole = sees && telescope ? pieces(vector(telescope)) : [];
-  const aside = sees && !(follow && telescope) ? pieces(stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(yaw, pitch))) : [];
+  const aside = sees && !(follow && telescope) ? pieces(middle()) : [];
   edges = { whole, dashes: aside.filter((_, i) => i % 2 === 0) };
   const features = [...edges.whole, ...edges.dashes].map(piece => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...piece, piece[0]]] } }));
   border.setData({ type: 'FeatureCollection', features });
@@ -74,9 +82,9 @@ const SQUARE = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], i, all) => 
 });
 // The engine has lines of one width only, and no dashes: this line is made of 48 narrow pieces, as wide on the screen whatever the zoom.
 function pieces([x, y, z]) {
-  const flat = Math.hypot(x, y) || 1, east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat];
+  const flat = Math.hypot(x, y) || 1, east = [-y / flat, x / flat, 0], north = [-z * x / flat, -z * y / flat, flat], c = Math.cos(frame.turn || 0), s = Math.sin(frame.turn || 0);
   const edge = more => (frame.round ? ROUND : SQUARE).map(([a, b]) => {
-    const [e, n] = [a * (Math.tan(frame.width / 120 * D) + more), b * (Math.tan(frame.height / 120 * D) + more)];
+    const [right, up] = [a * (Math.tan(frame.width / 120 * D) + more), b * (Math.tan(frame.height / 120 * D) + more)], e = up * s - right * c, n = up * c + right * s;
     return stel.c2s([x, y, z].map((v, i) => v + east[i] * e + north[i] * n)).slice(0, 2).map(v => v / D);
   });
   const inside = edge(0), outside = edge(core.fov / 260);
@@ -87,7 +95,7 @@ function pieces([x, y, z]) {
 // It covers the stars that the engine draws, which are discs, with the true ones in the same places; the larger picture of a neighbour is below it. What he leaves gives its memory back.
 let pictures = [];
 function drawPictures() {
-  const { yaw, pitch } = core.observer, [x, y, z] = stel.convertFrame(core.observer, 'OBSERVED', 'ICRF', stel.s2c(yaw, pitch));
+  const [x, y, z] = middle();
   const corner = core.fov * Math.hypot(size.width, size.height) / Math.min(size.width, size.height);  // from the middle that the card leaves free, farther than any corner
   for (const p of pictures) {
     const near = clamp((p.size / 60 * D / core.fov - BEGINS) / (WHOLE - BEGINS)), [a, b, c] = p.at;
@@ -131,28 +139,47 @@ const RADIUS = { Sun: 695700, Moon: 1737, Mercury: 2440, Venus: 6052, Mars: 3396
 const BODIES = Object.keys(RADIUS);
 
 // ---- the clock: the sky is the one of now, by the phone's clock
+//
+// The engine holds the view by the horizon, and the sky turns past it: from near it slides away under his eyes. So after each step of the clock the view goes back to the
+// place in the sky that it showed, at every zoom, or to where the telescope looks when it follows that. The Moon and the planets, which go their own way, take the view with them
+// when they are chosen. While a finger holds the sky the clock waits.
 
 function tick() {
-  if (!core) return;
+  if (!core || finger) return;
+  const place = middle(), was = wanders;
   core.observer.utc = stel.date2MJD(Date.now());
+  stel._observer_update(core.observer.v, true);  // else it would count with the sky of a second ago
   const sun = stel.getObj('NAME Sun').getInfo('radec');
   sunRing.pos = [sun[0], sun[1], sun[2], 0];
-  if (follow && telescope && !telescope.moving && performance.now() > gliding) look(telescope, 0);
-  if (wanders) tellPicked();  // the Moon is not where it was a second ago
+  if (was) tellPicked();  // the Moon is not where it was a second ago
+  if (performance.now() > gliding) {
+    if (!(follow && telescope)) turn(was ? stel.s2c(...stel.c2s(place.map((x, i) => x + wanders[i] - was[i]))) : place, 0);
+    else if (!telescope.moving) look(telescope, 0);
+  }
   wake(0);
 }
 
 const say = message => postMessage(message);
 
-let wanders = false;
+let wanders = null;  // where the chosen one is, when it moves among the stars
 function tellPicked() {
   const picked = core.selection ? describe(core.selection) : null;
-  wanders = Boolean(picked?.moves);
+  wanders = picked?.moves ? vector(picked) : null;
   say({ picked });
 }
 
 function tellPlanets() {
   if (core) say({ planets: BODIES.map(n => describe(stel.getObj('NAME ' + n))) });
+}
+
+// Where he looks: the sky from side to side in minutes of arc, and its middle when that is not where the telescope looks. As exact as the page writes it, and only when
+// that has changed: not at each frame of a hand that drags.
+let viewed = '';
+function tellView() {
+  if (!core) return;
+  const [ra, dec] = stel.c2s(stel.convertFrame(core.observer, 'ICRF', 'ASTROM', middle())), minute = x => Math.round(x * 60) / 60;
+  const view = { width: Number((core.fov / D * 60).toPrecision(3)), at: follow && telescope ? null : { ra: minute(stel.anp(ra) / H), dec: minute(dec / D) } };
+  if (viewed !== (viewed = JSON.stringify(view))) say({ view });
 }
 
 // ---- start
@@ -209,6 +236,7 @@ function ready(engine, canvas) {
 
 setInterval(tick, 1000);
 setInterval(tellPlanets, 60000);
+setInterval(tellView, 250);  // fast enough for an eye, by guess
 
 // ---- what the page may say
 
@@ -217,6 +245,7 @@ const orders = {
   size(s) { size = s; const c = stel?.canvas; if (c) { c.width = s.width * s.dpr; c.height = s.height * s.dpr; } },
   site({ lat, lon, elevation }) {
     Object.assign(core.observer, { latitude: lat * D, longitude: lon * D, elevation });
+    stel._observer_update(core.observer.v, true);  // he still looks south: another place has another sky there
     tick();
     tellPlanets();
   },
@@ -233,21 +262,20 @@ const orders = {
   pictures(list) { pictures = list.map(p => ({ ...p, at: vector(p) })); },
   follow() {
     setFollow(true);
-    if (!telescope) return;
-    gliding = performance.now() + BACK * 1000 + 300;  // the engine counts from its next frame
-    look(telescope, BACK);
+    if (telescope) glide(telescope);
   },
   find(what) {  // an object of the catalogue, or null
     const object = what && (stel.getObj('NAME ' + what.id) || stel.getObj(what.id));
     core.selection = object || 0;
-    wanders = false;
-    if (object) tellPicked();
+    wanders = null;
+    if (object || !what) tellPicked();  // also that nothing is chosen: a word about the Moon may still be on its way to the page
     if (!what) return;
     setFollow(false);
-    look(what, 0.7);
+    glide(what);
   },
   touch([id, state, x, y]) {
     const { yaw, pitch } = core.observer, clicks = core.clicks;
+    finger = state !== 0;
     stel._core_on_mouse(id, state, x, y, 1);
     if (yaw !== core.observer.yaw || pitch !== core.observer.pitch) setFollow(false);
     if (clicks !== core.clicks) tellPicked();

@@ -83,6 +83,8 @@ export class Keeper {
   #stars = null;      // it may follow the stars: how many STOPs there were when somebody wanted that
   #pace = null;       // the speed of the arrows, as it was ordered
   #place = null;      // the last position with the side of the pier that belongs to it: { ra, dec, east }
+  #home = null;       // on the pole, where the mount does not say it: how many degrees its right ascension is from home, or null when nobody knows
+  #rested = 0;        // when we last worked that out
   #given = new Set(); // the settings that the mount has got back since it was connected
   #asked = new Set(); // what was loaded since INDIGO has started
   #stopped = '';
@@ -232,6 +234,27 @@ export class Keeper {
     return this.live && this.#place && here ? axes(this.#place, this.#place.east, sidereal(here.lon, this.#date())) : null;
   }
 
+  // What nobody can read on the pole we know from what has happened there: it is home after a parking, and when it is told so; a mount that follows the stars
+  // turns; after any other movement nobody knows, until it says a place beside the pole.
+  #rests(told) {
+    const now = mount(this.mirror), date = +this.#date();
+    if (now.moving) this.#home = null;
+    else if (now.parked || told) this.#home = 0;
+    else if (this.#home !== null && now.tracking) this.#home += STARS * (date - this.#rested) / 1000;
+    this.#rested = date;
+  }
+
+  // Where a way begins: the axes; and the place, or null on the pole when nobody knows how far the axis has turned.
+  #start() {
+    const at = this.#axes();
+    return { ...at, ra: at.ra ?? this.#home };
+  }
+  #from(now) {
+    const { site, date } = this.#limits(), lst = sidereal(site.lon, date), east = now.side === 'EAST';
+    if (axes(now.at, east, lst).ra !== null) return now.at;
+    return this.#home === null ? null : { ra: (lst - this.#home / 15 + (east ? -6 : 6) + 48) % 24, dec: now.at.dec };
+  }
+
   #limits() {
     const { lowest, marks, before } = this.#kept;
     return { site: site(this.mirror), date: this.#date(), lowest, marks, before };
@@ -252,8 +275,10 @@ export class Keeper {
   // Why it may not go there, the end or the way, or null. No target: home, where the mount is parked. It does not say where that is.
   #way(now, target) {
     const { site, date, lowest, marks, before } = this.#limits();
-    if (!target) return marks.length && crosses(this.#axes(), { ra: 0, dec: 0 }, marks, before) || null;
-    return way(now.at, target, now.side, site, date, lowest) || marks.length && crosses(this.#axes(), goal(target, sidereal(site.lon, date)), marks, before) || null;
+    if (!target) return marks.length && crosses(this.#start(), { ra: 0, dec: 0 }, marks, before) || null;
+    const from = this.#from(now);
+    if (!from) return refusal(target, site, date, lowest) || { why: 'pole' };
+    return way(from, target, now.side, site, date, lowest) || marks.length && crosses(this.#start(), goal(target, sidereal(site.lon, date)), marks, before) || null;
   }
 
   // By hand, all the ways that it turns. A mount that is lost goes anywhere: there is a finger on it, and no other way out of there.
@@ -379,8 +404,8 @@ export class Keeper {
     let first = -1;
     if (no?.way) {
       const lst = sidereal(here.lon, date), free = (from, to) => !marks.length || !crosses(from, to, marks, before), end = goal(target, lst);
-      const places = (read(PLACES) || []).map(place).filter(p => !refusal(p, here, date, lowest) && free(this.#axes(), goal(p, lst)) && free(goal(p, lst), end));
-      const found = via(now.at, target, now.side, places, here, date, lowest);
+      const places = (read(PLACES) || []).map(place).filter(p => !refusal(p, here, date, lowest) && free(this.#start(), goal(p, lst)) && free(goal(p, lst), end));
+      const found = via(this.#from(now), target, now.side, places, here, date, lowest);
       first = found ? (read(PLACES)).findIndex(p => p[0] === found.ra && p[1] === found.dec) : -1;
     }
     return { TARGET: String(TARGET), NO: no ? JSON.stringify(no) : '', FIRST: String(first) };
@@ -388,7 +413,7 @@ export class Keeper {
 
   // ---- INDIGO
 
-  opened() { this.mirror = new Mirror(); this.live = false; this.#counted = null; this.#place = null; this.#seen = null; this.#asked.clear(); this.#given.clear(); }
+  opened() { this.mirror = new Mirror(); this.live = false; this.#counted = null; this.#place = this.#home = null; this.#seen = null; this.#asked.clear(); this.#given.clear(); }
 
   // It is gone, or the line to it. What goes on is stopped by others: the brake, when it is still there; the end of INDIGO, when it is not.
   closed() {
@@ -411,6 +436,7 @@ export class Keeper {
     const begins = device === 'Server' && !this.live;  // asked for after all the rest
     this.live ||= begins;
     if (!this.live) return CHOICES[device]?.includes(name) ? { up: this.#load(device, name) } : {};
+    if (begins || device === MOUNT) this.#rests(name === 'MOUNT_HOME_SET' && 'setSwitchVector' in message && body.state === 'Ok');
     const answers = [];
     if (begins) answers.push(this.#begins());
     else if (device === BRAKE && name === 'STOP') answers.push(this.#braked());

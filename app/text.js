@@ -68,18 +68,20 @@ export const text = {
   coords: ({ ra, dec }, brief) => `${brief ? '' : 'AR '}${sixty(ra, ['h', 'm', 's'], brief).replace(/^24/, '00')}, ${brief ? '' : 'dec '}${dec < 0 ? '−' : '+'}${sixty(dec, ['°', '′', '″'], brief)}`,
   aim: ({ altitude, azimuth }) => `${number(altitude)}° a ${wind(azimuth)}`,
   short: altitude => altitude > 0 ? `${number(altitude)}°` : 'sotto',
+  // how much of the sky he sees, from side to side; and where, when that is not where the telescope looks
+  view: ({ width, at }, away) => [away && 'Camera non collegata', `Campo ${wide(width)}`, at && `Centro ${text.coords(at, true)}`].filter(Boolean).join('\n'),
   size: minutes => minutes >= 60 ? `largo ${(minutes / 60).toLocaleString('it', { maximumFractionDigits: 1 })}°` : `largo ${number(minutes)}′`,
 
   refused: {
     target: () => 'Non so dov’è: non ci vado.',
     site: () => 'Prima dimmi dove sei.',
-    sun: ({ distance, way }) => way ? `Per strada passerebbe a ${degrees(distance)} dal Sole.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
-    low: ({ altitude, lowest, way }) => way ? `Per strada scenderebbe sotto i ${number(lowest)}°.` : altitude < 0
+    sun: ({ distance, way }) => way ? `Per arrivarci, girando, il telescopio passerebbe troppo vicino al Sole: a ${degrees(distance)}.` : distance < 0.3 ? 'Il Sole mai: brucia occhi e telescopio.' : `Non ci vado: è a ${degrees(distance)} dal Sole.`,
+    low: ({ altitude, lowest, way }) => way ? `Per arrivarci, girando, il telescopio punterebbe più in basso di ${number(lowest)}°, il limite che hai messo.` : altitude < 0
       ? 'Non ci vado: è sotto l’orizzonte.'
       : `Non ci vado: è alto ${number(Math.floor(altitude))}°, il minimo è ${number(lowest)}°.`,
     touches: ({ limit }) => `Non ci vado: il tubo toccherebbe. Da quella parte l’AR arriva fino a ${number(Math.abs(limit))}° da casa.`,
     // a way that is refused has another one
-    via: name => `Prima vai su ${name}: da lì si può.`, noVia: 'Prima portalo più in alto.',
+    via: name => `Vai prima su ${name}: così lo evita.`, noVia: 'Prima portalo tu più in alto, con le frecce.',
     lost: () => 'Non sa dove guarda: da solo non va da nessuna parte.',
     mount: () => text.noMount, moves: () => 'Si muove ancora. Aspetta.', blind: () => 'Il telescopio non è ancora pronto. Riprova.',
     other: () => 'Non è partito: comanda un altro telefono.', stopped: () => 'Non è partito: nel frattempo qualcuno ha premuto STOP.',
@@ -118,7 +120,7 @@ export const text = {
       const lit = Math.round(steps[Math.floor(steps.length / 2)].moon.lit * 100), up = steps[0].moon.altitude > 0;
       return `${deep ? 'Buio' : 'Quasi buio'} dalle ${hour(from)} alle ${hour(to)}. ` + (rises ? `La Luna (${lit}%) sorge alle ${hour(rises)}.` : sets ? `La Luna (${lit}%) tramonta alle ${hour(sets)}.` : up ? `La Luna (${lit}%) c’è tutta la notte.` : 'Senza Luna.');
     },
-    with: ({ camera, title }) => camera ? `Foto con ${title}` : `A occhio: ${title}`, noGear: 'A occhio. Con che cosa guardi?',
+    with: ({ camera, away, title }) => away ? `Solo inquadratura: ${title}, non collegata` : camera ? `Foto con ${title}` : `A occhio: ${title}`, noGear: 'A occhio. Con che cosa guardi?',
     now: 'Adesso', first: 'Appena è buio', later: 'Più tardi',
     until: date => `fino alle ${hour(date)}`, at: date => `alle ${hour(date)}`,
   },
@@ -170,8 +172,8 @@ export const text = {
     name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
     missing: 'Manca ancora qualcosa.', use: 'Usa questo', back: 'Indietro',
     noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
-    notThere: name => `${name} non è collegata. Accendila, collegala dalla pagina «Foto», poi riprova.`, another: (there, wanted) => `È collegata ${there}, e questo setup è per ${wanted}.`,
-    byEye: name => `${name} è collegata, ma adesso guardi tu.`, toCamera: 'Passa alla camera',
+    away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
+    idle: (name, away) => away ? `È collegata ${name}.` : `${name} è collegata, ma adesso guardi tu.`, take: name => `Usa ${name}`,
     sky: 'Il cielo dove osservi', skyText: 'Serve a capire quanto disturba la Luna, e che cosa è troppo debole.',
     skies: [['Città', 18.5], ['Periferia', 20], ['Campagna', 21], ['Montagna', 21.7]],
     failed: 'Il telescopio non l’ha salvata: per ora sta solo su questo telefono.',
@@ -295,6 +297,11 @@ export const text = {
     open: 'Foto',
     many: 'Quante', seconds: 'Secondi l’una', long: seconds => `Dura almeno ${lasts(seconds)}.`,
     try: 'Prova', start: 'Inizia', end: 'Basta foto', endTrial: 'Lascia stare',
+    looking: 'Cerco dove guarda questa foto.',
+    farther: far => `Non guarda entro ${number(far)}° da dove dice la montatura: cerco più in là. Ma se non è a fuoco, o la focale qui sotto è sbagliata, non la trovo.`, center: 'Centra', learn: 'Impara da qui',
+    beside: (name, far) => `${name}: a ${wide(far * 60)} dal centro della foto.`, there: coords => `La foto guarda ${coords}.`,
+    blind: (n, enough) => !enough ? `Non so dire dove guarda: vedo ${n ? one(n, 'stella', 'stelle') : 'solo buio'}. Il tappo? Nuvole? Una posa più lunga?` : 'Non so dire dove guarda: non riconosco le stelle. A fuoco? La focale qui sotto è giusta?',
+    poor: 'Per dire dove guarda mi mancano le stelle deboli: sono il pacchetto stargazer-stars.',
     trial: 'Foto di prova', tried: 'Prova: non resta sul telescopio',
     count: (n, all, kind) => `${TAKEN[kind] || 'Foto'} ${number(n)} di ${number(all)}`,
     rest: seconds => seconds > 0 ? `Questa: ancora ${number(Math.ceil(seconds))} s.` : 'Questa: la scarico.',

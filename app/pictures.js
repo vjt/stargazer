@@ -1,6 +1,8 @@
 // The pictures of the main camera: a series that INDIGO takes and keeps by itself, a trial, and the last one to look at. Flats and darks are taken
 // with the same orders, and have a page like this one: calibration.js.
+import { place, spot } from './axis.js';
 import { one, plan } from './dither.js';
+import { distance, sidereal } from './guard.js';
 import { GUIDER, IMAGER } from './indigo.js';
 import { button, h, put, view } from './parts.js';
 import { shift } from './shift.js';
@@ -163,7 +165,53 @@ export function pictures(app, devices, guide) {
 
   // ---- the page
 
-  const eye = view(app, { seen: compare });
+  // ---- where the last picture looks
+
+  const DEGREE = Math.PI / 180, NEAR = 5;  // degrees: where a mount that knows something of the sky is looked for first, in every way
+  let found = null, looking = null;  // what picture-worker.js says of the picture that is shown; how many degrees from where the mount believes to be it has looked, null when it does not look
+  const points = () => value('CCD_FRAME', 'WIDTH') / value('CCD_BIN', 'HORIZONTAL');
+  // The focal length is the one that he typed, and may be wrong by some hundredths. Once a picture has measured it, it is that one: then a place takes
+  // a tenth of the time. First around the place where the mount believes to be, then the whole sky: from the zenith, when it believes nothing.
+  function sky() {
+    const each = devices.pixel('camera'), { at } = app.mount(), here = app.site();
+    looking = each && points() && (at || here) ? 0 : null;
+    if (looking === null) return null;
+    const typed = { lens: 206265 / each }, { lens: was } = app.saved, known = was?.camera === devices.used('camera') && was.said === each && { lens: was.lens, loose: 0.005, sides: [was.mirrored] };
+    return { at: at || { ra: sidereal(here.lon, new Date()), dec: here.lat }, width: points(),
+             tries: [...at ? [known && { ...known, far: NEAR * DEGREE }, { ...typed, far: NEAR * DEGREE }, { ...typed, far: DEGREE, thorough: true }] : [], { ...(known || typed), far: at ? Math.PI : Math.PI / 2 }].filter(Boolean) };
+  }
+  function solved({ search, where }, { width, height }) {
+    looking = search ?? null;
+    if (!where) return;
+    found = { ...where, width, height };
+    if (where.look) app.save({ lens: { camera: devices.used('camera'), said: devices.pixel('camera'), lens: where.lens, mirrored: where.mirrored, turn: where.turn } });
+  }
+  // What he sent the telescope to, as long as it is that: a place in the picture, and a ring around it.
+  const aim = () => app.mount().known && app.goal();
+  function ring(ink, to) {
+    const goal = found?.look && aim(), v = goal && place(goal.ra * Math.PI / 12, goal.dec * Math.PI / 180), at = v && found.look.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+    if (!at || at[2] <= 0) return;
+    ink.beginPath();
+    ink.arc(...to(...spot(at, found, found)), 14, 0, 2 * Math.PI);
+    ink.stroke();
+  }
+  // The mount learns where the picture looks. Then it goes again to what it was sent to, and takes another picture, so that he sees.
+  async function center() {
+    const goal = aim();
+    if (!await app.learn({ ra: found.ra, dec: found.dec })) return;
+    found = null;
+    if (goal && await app.go(goal, true) && await indigo.until(() => !app.mount().moving, 120) && distance(app.mount().at, goal) < 0.1) start(true);
+  }
+  function whereWords() {
+    if (eye.empty() || kind() !== 'light') return '';
+    if (looking !== null) return looking < NEAR ? text.pictures.looking : text.pictures.farther(Math.floor(looking));
+    if (!found) return '';
+    if (found.poor) return text.pictures.poor;
+    if (!found.look) return text.pictures.blind(found.blind, found.enough);
+    return aim() ? text.pictures.beside(app.goalName(), distance(found, aim())) : text.pictures.there(text.coords(found));
+  }
+
+  const eye = view(app, { seen(...what) { found = null; compare(...what); }, sky, solved, marks: ring });
   // While something is taken, on whatever page of the three.
   function busyWords() {
     const { busy, trial, kind, frame, frames, left: rest, moves, closing } = now();
@@ -184,13 +232,14 @@ export function pictures(app, devices, guide) {
     const type = (label, x, unit, done) => [label, text.number(x) + (unit && ' ' + unit), () => app.type(label, unit, x, done)];
     return {
       title: before || app.goalName(),
-      lines: [broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
+      lines: [whereWords(), broken && before && text.pictures.why(failed ? indigo.said(IMAGER) : []), before && app.evening.says(), !app.mount().tracking && text.pictures.still, canon() && !card() && text.pictures.noCard,
               text.pictures.long(count * seconds + dither.seconds)],
       fields: [type(text.pictures.many, count, '', n => keep({ count: Math.round(n) })), type(text.pictures.seconds, seconds, 's', n => keep({ seconds: n })),
                iso() !== undefined && [text.iso.name, String(iso()), () => app.open('iso')],
                guide.now().guides && count > 1 && [text.pictures.dither, dither.on ? text.pictures.yes : text.pictures.no, () => keep({ dither: !dither.on })]].filter(Boolean),
       why: dither.on ? text.pictures.dithering(dither) : dither.missed && text.pictures.unguided,  // under the fields: they stay under the finger when it comes and goes
-      acts: [[text.pictures.try, () => start(true)], [text.pictures.start, () => start(false), true]],
+      acts: [!eye.empty() && found?.look && app.mount().connected && !app.mount().parked && [aim() ? text.pictures.center : text.pictures.learn, center],
+             [text.pictures.try, () => start(true)], [text.pictures.start, () => start(false), true]].filter(Boolean),
     };
   }
 

@@ -179,6 +179,7 @@ Each one must be told which telescope it commands, and refuses to run otherwise:
 | `scripts/app_safe.py` | our app without https: what "Usa il GPS" shows there |
 | `scripts/app_stop.py` | our app: STOP in milliseconds, with the sky moving and a slow processor, or with guiding and pictures at work |
 | `scripts/app_best.py` | our app: the equipment written with a finger, tonight's best, the page of an object, the frame in the sky |
+| `scripts/app_look.py` | our app: the card that he closes, the sky that stands still, the words that say where he looks |
 | `scripts/app_sky.py` | our app: weight, memory and speed of the sky |
 | `scripts/app_near.py` | our app: the sky from near, with its pictures and its faint stars: do they lie in the same places, and what does a finger find |
 | `scripts/app_sky_back.py` | our app: the sky comes back when the browser takes the graphics away |

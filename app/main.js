@@ -156,13 +156,16 @@ const refused = no => text.refused[no.why](no);
 const bars = target => refusal(target, site(), new Date(), lowest()) || axes() && crosses(axes(), goalOf(target, sidereal(site().lon, new Date())), limits().marks, limits().before);
 
 // What the keeper says of a goto, or of the park, from where it is now: { no, first }, or null while it has not answered. When only the way is wrong,
-// `first` is a famous place from which it is allowed. It is asked again when something of it has changed.
+// `first` is a famous place from which it is allowed. It is asked again when something of it has changed. A planet is a little farther each second, and
+// the mount that stands still too: as long as the same is written here with fewer digits, it is the same question.
 let judged = {};
+const roughly = at => at?.ra === undefined ? at : [at.ra.toFixed(2), at.dec.toFixed(1)];
 function judge(target, now = mount()) {
-  const what = [target.ra, target.dec, now.at?.ra.toFixed(2), now.at?.dec.toFixed(1), now.side, now.moving, now.parked, lowest(), JSON.stringify(limits()), indigo.live, Math.floor(Date.now() / 60000)].join();
+  const who = target.id ?? String(roughly(target));
+  const what = [who, roughly(target), roughly(now.at), now.side, now.moving, now.parked, lowest(), JSON.stringify(limits()), indigo.live, Math.floor(Date.now() / 60000)].join();
   if (judged.what !== what) {
     const places = [...planets, ...catalogue].filter(o => o.famous), TARGET = target === PARK ? PARK : JSON.stringify([target.ra, target.dec]);
-    judged = { what, places, TARGET, asked: Date.now(), answer: null };
+    judged = { what, who, places, TARGET, asked: Date.now(), answer: null, before: judged.who === who ? judged.answer || judged.before : null };
     indigo.tell(order(KEEPER, 'ASK', { TARGET, PLACES: JSON.stringify(places.map(o => [o.ra, o.dec])) }));
   }
   const { TARGET, places, asked } = judged;
@@ -170,9 +173,11 @@ function judge(target, now = mount()) {
   return judged.answer;
 }
 const PARK = 'PARK';
-// The same for the card. While it moves, or nobody knows where it is, the keeper has no way to judge: then only the place itself.
+// The same for the card, which does not change while the same is asked again: until the answer comes it says the one before. Without one, and while the
+// mount moves, or nobody knows where it is and the keeper has no way to judge, only the place itself counts.
 function against(target, now) {
-  if (now.known && !now.moving) return judge(target, now);
+  const said = now.known && !now.moving && (judge(target, now) || judged.before);
+  if (said) return said;
   const no = bars(target);
   return no && { no };
 }
@@ -198,7 +203,7 @@ async function go(target, sure) {
   if (!await free()) return;
   save({ goal: target });
   sky?.({ follow: true });
-  ask(text.asking, () => {
+  return ask(text.asking, () => {
     // The keeper sends the order to follow the stars with it: a phone may sleep before it arrives.
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: target.ra, DEC: target.dec });
     indigo.change('AGENT_START_PROCESS', { SLEW: true });
@@ -208,8 +213,11 @@ async function go(target, sure) {
 // The mount does not know where it looks when it is switched on: he brings it on a star by hand, and tells it which one.
 function align(star) {
   question = null;
-  stopFailed = false;
   save({ goal: star });
+  return learn(star);
+}
+function learn(star) {
+  stopFailed = false;
   let began = false;  // when it was nearly right before, only this tells that it has learned
   return ask(text.asking, () => {
     indigo.change('AGENT_MOUNT_EQUATORIAL_COORDINATES', { RA: star.ra, DEC: star.dec });
@@ -329,6 +337,7 @@ const app = {
   parkHere: () => m().state('MOUNT_HOME_SET') && (() => parkHere()),
   asking: () => asking, note: () => note, say: words => { note = words; draw(); },
   where: () => { const { at } = mount(); return at && site() ? text.aim(height(at)) : ''; },
+  learn, go, goal: () => same(saved.goal, mount().goal) ? saved.goal : null,
   goalName: () => goalName(mount().goal),
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : '',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
@@ -378,7 +387,8 @@ function drawNow() {
   $('fell').hidden = !fell;
   put($('fell'), fell, () => fell && [h('p', {}, text.keeper.fell(fell)), h('button', { onclick: () => indigo.change('READ', { ID: fell.id }, KEEPER) }, text.keeper.read)]);
 
-  const { over, title, left, lines = [], acts = [] } = card(now);
+  const { over, title, left, lines = [], acts = [], shut } = card(now);
+  $('shut').hidden = !shut;
   put($('words'), [over, title, left, lines, note], () => [over && h('p', {}, over), h('h1', {}, title), left && h('div', {}, h('b', { className: 'big' }, left), ' ' + text.left),
     ...lines.filter(Boolean).map(l => h('p', {}, l)), note && h('p', { className: 'loud' }, note)]);
   put($('acts'), [asking, now.mounts, ...acts.map(([label, , main]) => [label, main])], () =>
@@ -388,6 +398,7 @@ function drawNow() {
   $('sky').classList.toggle('nowhere', !told.site);  // the sky of a place that nobody gave would be a lie
 
   $('center').hidden = skyState || following || !now.at;
+  put($('view'), !skyState && told.site && view ? text.view(view, indigo.live && kit.now().away) : '', s => s);
   if (sky) tellSky(now);
   photos.watch();
   app.evening.watch();
@@ -468,7 +479,7 @@ function card(now) {
   if (chosen) {
     const there = !now.moving && !now.parked && same(chosen, now.at, 0.3), bar = !there && against(chosen, now), no = bar?.no && bar.no.why !== 'parked';
     return {
-      over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
+      shut: true, over: there ? text.on : same(chosen, now.goal) && short, title: title(chosen),
       lines: [about(chosen), heightWords(chosen), there ? now.tracking ? follows() : text.offText : no ? barWords(bar) : daylight() && text.sunUp, there && photos.ended(), there && photos.ended() && app.evening.says(), padWords(now)],
       acts: [...(there && now.tracking ? [...work, ...alignment(chosen, now)] : no ? bar.first ? [[title(bar.first), () => choose(bar.first), true]] : [] : now.parked ? leave() : [...(now.known ? [[asking || text.go, () => go(chosen), true]] : []), ...alignment(chosen, now)]),
         [text.object.open, () => night.openObject(chosen)]],
@@ -515,9 +526,11 @@ const know = o => { const k = key(o.names); return { ...o, ...facts[k], key: k }
 // ---- the sky
 
 const WONDER = 60000;  // for each minute of arc that a planet is wide: with this Jupiter is worth as much as the most famous nebulae (night.js)
-let told = {};
+let told = {}, view = null;  // what the sky was told, and what it says of where he looks
+// How the camera is turned, when a picture has said it: it stays so until he turns it by hand.
+const turned = sees => sees.camera && saved.lens?.camera === sees.title ? { ...sees, turn: saved.lens.turn } : sees;
 function tellSky(now) {
-  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: kit.now() };
+  const news = { site: site(), telescope: now.at && { ...now.at, moving: now.moving }, night: !saved.day, frame: turned(kit.now()) };
   for (const [name, value] of Object.entries(news)) {
     const key = JSON.stringify(value);
     if (told[name] === key || name === 'site' && !value) continue;
@@ -537,6 +550,7 @@ function hearSky(message) {
   }
   if (message.planets) planets = message.planets.map(o => ({ ...know(o), names: called(o.names, o.type), famous: true, fame: o.id !== 'Sun' && o.size && WONDER * o.size })).sort((a, b) => a.mag - b.mag);
   if ('follow' in message) following = message.follow;
+  if (message.view) ({ view } = message);
   if ('picked' in message) {
     const { picked } = message;
     if (!picked || !chosen || !same(picked, chosen, 1)) note = '';
@@ -549,6 +563,7 @@ function hearSky(message) {
   draw();
 }
 
+// An object, or null: nothing is chosen any more.
 function choose(object) {
   chosen = object;
   note = '';
@@ -735,6 +750,8 @@ async function readClock(again) {
 $('search').onclick = () => open('search');
 $('menu').onclick = () => open(page && page !== 'search' ? null : 'menu');
 $('other').lastChild.onclick = () => indigo.change('COMMAND', { TAKE: true }, KEEPER);
+$('shut').ariaLabel = text.close;
+$('shut').onclick = () => choose(null);
 $('center').append(text.center);
 $('center').onclick = () => sky({ follow: true });
 

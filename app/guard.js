@@ -60,8 +60,10 @@ export function sinks(target, site, date, lowest) {
 }
 
 // How a place stands to what is forbidden: degrees from the Sun, and above the horizon.
-export const looks = (target, site, date) => seen(today(target, date), site, date);
-const seen = (at, site, date) => ({ away: distance(at, sun(date)), altitude: horizon(at, site, date).altitude });
+export function looks(target, site, date) {
+  const at = today(target, date);
+  return { away: distance(at, sun(date)), altitude: horizon(at, site, date).altitude };
+}
 
 const good = (x, least, most) => typeof x === 'number' && x >= least && x <= most;  // NaN is neither
 const sited = site => site && good(site.lat, -90, 90) && good(site.lon, -180, 360);
@@ -88,11 +90,14 @@ function forbidden({ away, altitude }, lowest, from) {
 // 2.4 degrees a second each, docs/findings.md). So the telescope goes askew first and then along one axis.
 // A mount on a pier has two ways to a place, the second one over the pole with the tube turned round. It takes that one when the tube is on
 // the wrong side of the pier for the place: east of it for what is in the west, as INDIGO calls the sides. On its own side it stays there.
+//
+// The axes are counted as the mount does it, which knows nothing of J2000: its home is a declination of 90. Each place on the way is turned to the sky
+// of today only to look at it. To turn the beginning of a way before counting was wrong near the pole, by half a turn of the axis at some hours.
 
 const STEP = 0.5;  // degrees between two places that are looked at: as wide as the Moon
 const NEEDS = h => h < 0 ? 'WEST' : 'EAST';  // the side of the pier for an hour angle
 
-const axes = (place, site, date) => { const { ra, dec } = today(place, date); return [((sidereal(site.lon, date) - ra + 36) % 24 - 12) * 15, dec]; };
+const axes = ({ ra, dec }, site, date) => [((sidereal(site.lon, date) - ra + 36) % 24 - 12) * 15, dec];
 
 // One step past the pole is on the other side of it.
 export const fold = ([h, d]) => d > 90 ? [h + 180, 180 - d] : d < -90 ? [h + 180, -180 - d] : [h, d];
@@ -105,13 +110,15 @@ function* run([h, d], [toH, toD]) {
   }
 }
 
+// To the other side it goes over the pole and through home, where the weights are down: from the west of the pier the axis turns back east, and the other way round.
 function ways(from, to, side) {
-  const [h, d] = to, over = [h > from[0] ? h - 180 : h + 180, 180 - d];
+  const [h, d] = to, back = side ? side === 'WEST' : h > from[0], over = [back ? h - 180 : h + 180, 180 - d];
   return side === NEEDS(h) ? [to] : [to, over];
 }
 
 // null when the telescope may go from one place to the other, or the first reason why not: as in refusal(), and { way: true } when it is
-// not the place itself. Or { why: 'lost' }: nobody knows where it is. `side`: 'EAST' or 'WEST', where the mount says that its tube is.
+// not the place itself. Or { why: 'lost' }: nobody knows where it is. `side`: 'EAST' or 'WEST', where the mount says that its tube is. `from` is what the mount
+// says, and on the pole, where a StarGO does not say how far its axis has turned, what is known of it (keeper/keeper.js).
 export function way(from, to, side, site, date, lowest) {
   const no = refusal(to, site, date, lowest);
   if (no) return no;
@@ -120,7 +127,7 @@ export function way(from, to, side, site, date, lowest) {
   for (const end of ways(here, axes(to, site, date), side)) {
     for (const [h, d] of run(here, end)) {
       const [hour, dec] = fold([h, d]);
-      const no = forbidden(seen({ ra: ((lst - hour / 15) % 24 + 24) % 24, dec }, site, date), lowest, start);
+      const no = forbidden(looks({ ra: ((lst - hour / 15) % 24 + 24) % 24, dec }, site, date), lowest, start);
       if (no) return { ...no, way: true };
     }
   }

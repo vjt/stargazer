@@ -1,6 +1,7 @@
 // The refusals, and the hour at which something sinks, against positions that others worked out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { axes, goal } from '../app/reach.js';
 import { refusal, way, via, looks, sinks, sun, sidereal, horizon, today, distance, SUN_DISTANCE } from '../app/guard.js';
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, expected ${b}`);
@@ -136,6 +137,62 @@ test('whoever is in a forbidden place may leave it, and go no deeper', () => {
 
 test('a mount that does not know where it looks has no way', () => {
   assert.equal(way(null, back(0, 40, night), EAST, site, night, 15).why, 'lost');
+});
+
+// ---- the way begins where the axes are, by the count of the mount
+
+const dusk = new Date('2026-12-27T16:50:00Z');  // the sidereal time of this site is nearly 0: seen from today, the pole of J2000 is in the north then, half a turn from home
+const counts = (h, dec, date) => ({ ra: (sidereal(site.lon, date) - h / 15 + 48) % 24, dec });  // as the mount says it
+
+test('from home, at the pole, the way begins at home', () => {
+  // The owner's telescope, 1 January 2027: parked, its hour angle 85 degrees before the south, Neptune nearly in the south. It was refused: "under 15 degrees".
+  const home = counts(-85.4, 90, dusk), neptune = { ra: 0.05, dec: -1.3 };
+  assert.equal(refusal(neptune, site, dusk, 15), null);
+  assert.equal(way(home, neptune, EAST, site, dusk, 15), null);
+  // The same with the axis turned by 76 degrees to the east, which a StarGO on the pole does not say (docs/findings.md): that way is truly too low.
+  const no = way(counts(-166, 90, dusk), neptune, EAST, site, dusk, 15);
+  assert.deepEqual([no?.why, no?.way], ['low', true]);
+});
+
+test('from home it goes to everything that is high enough, at any hour', () => {
+  let n = 0;
+  for (let hours = 0; hours < 24; hours += 3) for (let h = -175; h < 180; h += 14) for (let dec = -28; dec < 90; dec += 13) {
+    const date = new Date(+night + hours * 3600000), to = counts(h, dec, date);
+    if (refusal(to, site, date, 15)) continue;
+    const no = way(counts(h < 0 ? -90 : 90, 90, date), to, h < 0 ? EAST : WEST, site, date, 15);
+    if (no?.why === 'sun') continue;  // that one may stand on the way
+    n++;
+    assert.equal(no, null, `${h} ${dec} at ${hours}`);
+  }
+  assert.ok(n > 700, `${n}`);
+});
+
+test('the other side of the pier is reached through home, also when it has followed a star past the south', () => {
+  // The tube in the west, 5 degrees past the south: its axis is 95 degrees west of home. For a place 2 degrees past the south it goes to 88 east of home (reach.js),
+  // over the pole, and comes down in the west. The other way round, which no mount takes, comes down in the east.
+  const morning = new Date('2026-06-21T06:42:00Z'), evening = new Date('2026-06-21T16:02:00Z');
+  for (const [date, why] of [[morning, undefined], [evening, 'sun']]) {
+    const way_ = way(counts(5, 30, date), counts(2, 30, date), EAST, site, date, 15);
+    assert.equal(way_?.why, why, `${date}`);
+  }
+});
+
+test('no way is allowed on which the axes, as reach.js counts them, lead to a forbidden place', () => {
+  let seed = 11, low = 0, sunny = 0, free = 0;
+  const random = (a, b) => a + (b - a) * (seed = seed * 48271 % 2147483647) / 2147483647, part = (a, b, gone) => a + Math.sign(b - a) * Math.min(gone, Math.abs(b - a));
+  for (let n = 0; n < 4000; n++) {
+    // Near the pole more often than elsewhere, with the tube on the side where it belongs or up to 15 degrees past the south.
+    const date = new Date(+night + random(0, 365) * 86400000), lst = sidereal(site.lon, date), east = random(0, 1) < 0.5, turned = random(-90, 90) + (east ? 1 : -1) * random(-15, 0);
+    const from = { ra: turned, dec: (east ? 1 : -1) * (n % 2 ? random(0.001, 2) : random(2, 110)) }, to = counts(random(-180, 180), random(-30, 90), date), end = goal(to, lst);
+    const at = ({ ra, dec }) => ({ ra: ((lst - ra / 15 + (dec < 0 ? 6 : -6)) % 24 + 24) % 24, dec: 90 - Math.abs(dec) }), start = at(from);  // where the axes look
+    near(axes(start, east, lst).ra, turned, 1e-6, 'the axis of that place');
+    if (refusal(start, site, date, 15) || refusal(to, site, date, 15)) continue;
+    let no = null;
+    for (let gone = 0; gone < Math.max(Math.abs(end.ra - from.ra), Math.abs(end.dec - from.dec)) && !no; gone += 0.5) no = refusal(at({ ra: part(from.ra, end.ra, gone), dec: part(from.dec, end.dec, gone) }), site, date, 15);
+    const judged = way(start, to, east ? 'EAST' : 'WEST', site, date, 15);
+    if (no) { assert.ok(judged, `${JSON.stringify([from, to, end, no])} at ${date}`); no.why === 'low' ? low++ : sunny++; } else if (!judged) free++;
+  }
+  assert.ok(low > 20 && sunny > 20 && free > 500, `${low} too low, ${sunny} at the Sun, ${free} free`);
 });
 
 test('for a way that is refused there is a place to go to first', () => {

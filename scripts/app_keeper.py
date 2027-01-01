@@ -121,9 +121,9 @@ async def way(i, b):
     await asyncio.sleep(1)
     await b.press(pair["to"]["name"], "#page")
     print(f"from {pair['from']['name']} to {pair['to']['name']}:", await b.words())
-    await b.until("document.querySelector('#words').innerText.includes('Per strada')", 3)
+    await b.until("document.querySelector('#words').innerText.includes('Per arrivarci, girando')", 3)
     acts = await b.js(BUTTONS)
-    assert "Vai" not in acts and f"Prima vai su {acts[0]}: da lì si può." in await b.words(), acts
+    assert "Vai" not in acts and f"Vai prima su {acts[0]}: così lo evita." in await b.words(), acts
     await b.picture("app-keeper-way")
     await b.press(acts[0], "#acts")
     await asyncio.sleep(1)
