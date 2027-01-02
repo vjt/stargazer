@@ -1,7 +1,7 @@
 """From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
 Five things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
 of the sensor's own pattern goes too (pattern.py). The frames are made equally bright before they are added up (`together`). Nothing scales the colours by how
-far the values of the sky lie apart (-rgb_equal: another factor every night), so the camera's own balance for daylight makes them right (`linear`). The colours grow stronger without a border (`develop`)."""
+far the values of the sky lie apart (-rgb_equal: another factor every night): white is what the stars of each set say (white.py). The colours grow stronger without a border (`develop`)."""
 import fnmatch
 import math
 import os
@@ -16,6 +16,7 @@ from PIL import Image, ImageCms
 
 import fits
 import pattern
+import white
 from decide import CAMERAS
 
 SIRIL, STARS = os.environ.get("SIRIL", "/opt/siril"), os.environ.get("CATALOGS", "/catalogs") + "/siril_cat_healpix8_astro.dat"
@@ -73,21 +74,25 @@ def sexagesimal(ra, dec):
     return f"{int(ra):02d}:{int(ra % 1 * 60):02d}:{int(ra * 3600 % 60):02d},{'-' if dec < 0 else '+'}{int(d):02d}:{int(d % 1 * 60):02d}:00"
 
 
+def platesolve(camera, ra, dec, focal, radius):
+    return f"platesolve {sexagesimal(ra, dec)} -focal={focal:.0f} -pixelsize={CAMERAS[camera]['pixel']} -downscale -force -catalog=localgaia -radius={radius}\n"
+
+
 def solve(where, path, camera, ra, dec, focal, radius):
     """Where a picture looks, from the stars in it, when it is near a place: RA in hours, Dec, width of the field in degrees, focal length. Or None."""
-    pixel = CAMERAS[camera]["pixel"]
-    ok, text = siril(where, f'setcpu 1\nload "{path}"\nplatesolve {sexagesimal(ra, dec)} -focal={focal:.0f} -pixelsize={pixel} -downscale -force -catalog=localgaia -radius={radius}\n')
+    ok, text = siril(where, f'setcpu 1\nload "{path}"\n' + platesolve(camera, ra, dec, focal, radius))
     a = re.search(r"Image center: alpha: +(\d+) +(\d+) +([\d.]+), delta: *([+-])(\d+) +(\d+) +([\d.]+)", text)
     f = re.search(r"Focal length: +([\d.]+)", text)
     if not (ok and a and f):
         return None
     x = a.groups()
-    return [int(x[0]) + int(x[1]) / 60 + float(x[2]) / 3600, (-1 if x[3] == "-" else 1) * (int(x[4]) + int(x[5]) / 60 + float(x[6]) / 3600), math.degrees(5.4 * pixel / float(f[1])), float(f[1])]
+    return [int(x[0]) + int(x[1]) / 60 + float(x[2]) / 3600, (-1 if x[3] == "-" else 1) * (int(x[4]) + int(x[5]) / 60 + float(x[6]) / 3600), math.degrees(5.4 * CAMERAS[camera]["pixel"] / float(f[1])), float(f[1])]
 
 
 def add(w, out, sets, file, log):
     """The sum: darks and flats taken away, then what these leave of the sensor's own pattern (pattern.py), the sky of each frame flattened, aligned on the stars, added up without what is
-    in one frame only. file(pic) says where a picture lies. Returns the lights that went in, for each of the sets, and the numbers of the sets whose pattern was found."""
+    in one frame only. file(pic) says where a picture lies. Returns the lights that went in, for each of the sets, and the numbers of the sets whose pattern was found, and of those whose
+    stars said what is white: the others have the white of daylight, as the camera writes it into every raw file."""
     s, seqs, process = "", [], w + "/process"
     os.makedirs(process)
 
@@ -122,7 +127,7 @@ def add(w, out, sets, file, log):
             s += f"calibrate light{n}_{how}\n"
             seqs.append(f"bkg_rgb_pp_light{n}_")
         else:  # for Siril one file is no sequence; the sets are then all of one frame, together they are one
-            s += f"calibrate_single light{n}_00001{how} -debayer\nload pp_light{n}_00001\nsubsky 1\nsave {w}/alone/{n:04d}\n"
+            s += f"calibrate_single light{n}_00001{how}\ncalibrate_single light{n}_00001{how} -debayer -prefix=rgb_\nload rgb_light{n}_00001\nsubsky 1\nsave {w}/alone/{n:04d}\n"
             seqs = ["one_"]
             os.makedirs(w + "/alone", exist_ok=True)
     seq, found = "all_" if len(seqs) > 1 else seqs[0], []
@@ -131,6 +136,11 @@ def add(w, out, sets, file, log):
     else:
         s += colour()
     run(w, s + f"register {seq} -2pass\n")
+
+    def solved(k):
+        p = [p for part in sets for p in part["light"]][k]
+        return siril(w, f"load {process}/{seq}{k + 1:05d}\n{platesolve(p.camera, *p.at[:2], p.at[3], 5)}save {w}/solved\n", log=log)[0]
+    whites = white.find(w, seq, sets, solved, log)
     if seq != "one_":
         with open(f"{process}/{seq}.seq") as f:
             stars = f.read()
@@ -146,7 +156,8 @@ def add(w, out, sets, file, log):
         ok, text = siril(w, align % "current", log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
-    return together(w, f"{process}/r_{seq}", sets, out + ".fit", log), found
+    by = [stars or light(file(part["light"][0]), "Daylight")[1].ravel() for stars, part in zip(whites, sets)]
+    return together(w, f"{process}/r_{seq}", sets, by, out + ".fit", log), found, [n for n, stars in enumerate(whites) if stars]
 
 
 def measured(path):
@@ -179,11 +190,11 @@ def lights(blocks, full, guess):
     return out
 
 
-def together(w, aligned, sets, out, log):
+def together(w, aligned, sets, by, out, log):
     """The sum of the aligned frames, made equally bright by the light that they have got, and with the weights that make a star stand out most from the noise. Siril can only make their
     noise equal, and a brighter sky has more noise and often less light: then what is bright is at another height in every frame, and what is to be left out for being in one frame only is
     taken out of the nebula, here from these frames and there from those: it was full of dots. Each exposure is added up for itself, because in the longer ones the stars are full; then the
-    mean of these sums has the same weights at every point.
+    mean of these sums has the same weights at every point. Before that each has its own white (by: how much stronger its red, green and blue become), for one may have had a filter.
     What Siril has measured of a frame stands in the .seq file, and it does not measure again: so our numbers stand there instead (its imstats: number of points twice, mean, median, sigma,
     avgdev, mad, sqrtbwmv, location, scale, min, max, highest value, noise)."""
     with open(aligned + ".seq") as f:
@@ -199,7 +210,7 @@ def together(w, aligned, sets, out, log):
     with open(aligned + ".seq", "a") as f:
         for k in range(len(frames)):
             for c in range(3):
-                m, s = sky[k][c], light[k]  # the same for the three colours: they stay as the camera saw them
+                m, s = sky[k][c], light[k]  # the same for the three colours: these stay as the camera saw them, until the sets come together
                 f.write(f"M{c}-{k} 1 1 {m} {m} {s} {s} {s} {s} {m} {s} 0 1 1 {noise[k] * width[k]}\n")
     with open(log, "a") as f:
         f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\nnoise: " + " ".join(f"{n / x:.2e}" for n, x in zip(noise, light)) + "\nwidth: " + " ".join(f"{x:.2f}" for x in width) + "\n")
@@ -210,37 +221,33 @@ def together(w, aligned, sets, out, log):
         if len(here) > 1:
             s += (f"unselect {seq} 1 {len(frames)}\nselect {seq} {here[0] + 1} {here[-1] + 1}\nsetref {seq} {here[0] + 1}\n"
                   f"stack {seq} rej 3 3 -norm=addscale -output_norm -weight=noise -filter-incl -32b -out={w}/set{n}\n")
-            sums.append((f"{w}/set{n}.fit", weight))
+            sums.append((f"{w}/set{n}.fit", weight, by[n]))
         elif here:
-            sums.append((paths[here[0]], weight))
+            sums.append((paths[here[0]], weight, by[n]))
     ok, text = siril(w, s, log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
     went = [[p for m, p in went if m == n] for n in range(len(sets))]
-    if len(sums) == 1:
-        os.replace(sums[0][0], out)
-        return went
-    sky, _, blocks, full = zip(*(measured(path) for path, _ in sums))
+    sky, _, blocks, full = zip(*(measured(path) for path, *_ in sums))
     total, weights = 0, 0
-    for (path, weight), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
+    for (path, weight, strong), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
         head, a = fits.read(path)
         there = weight * (a != 0).any(0)  # 0 is what no frame reaches
-        total, weights = total + (a - dark[:, None, None]) / x * there, weights + there
+        total, weights = total + (a - dark[:, None, None]) * np.array(strong, "f4")[:, None, None] / x * there, weights + there
     total = np.where(weights, total / np.maximum(weights, 1e-30), 0)
     fits.write(out, np.where(weights, (total - total.min()) / (total.max() - total.min()), 0), head)
     return went
 
 
-def linear(w, total, raw, cut, log):
-    """From the sum to w/linear.fit: straight sky, right colours, the noise still there. The colours are those of daylight, as the camera writes them into every raw file: a white star is white."""
+def linear(w, total, cut, log):
+    """From the sum to w/linear.fit: the edges cut, a straight and grey sky, the noise still there."""
     width, height = fits.size(total)
     ok, text = siril(w, f"load {total}\ncrop {int(width * cut)} {int(height * cut)} {int(width * (1 - 2 * cut))} {int(height * (1 - 2 * cut))}\n"
                         f"subsky -rbf -samples=40 -tolerance=2.0 -smooth=0.15\nsave {w}/linear\n", log=log)
     if not ok:
         raise Failed("sky: " + complaint(text))
-    by = light(raw, "Daylight")[1]
     head, a = fits.read(w + "/linear.fit")  # all three start from the same dark: the stretch is one for them all, and the sky would not be grey
-    fits.write(w + "/linear.fit", np.clip((a - np.median(a, (1, 2), keepdims=True)) * by / by.max() + 0.01, 0, 1), head)
+    fits.write(w + "/linear.fit", np.clip(a - np.median(a, (1, 2), keepdims=True) + 0.01, 0, 1), head)
 
 
 def light(raw, white="AsShot"):

@@ -15,6 +15,7 @@ cd darkroom
 printf 'PICTURES=/where/the/pictures/are\nDARKROOM_USER=%s:%s\n' "$(id -u)" "$(id -g)" > .env
 docker compose build                              # some 1.7 GB of images, without a GPU
 docker compose run --rm darkroom catalogue        # once: the stars that Siril knows, 1.1 GB to download, 1.5 GB on disk
+docker compose run --rm --entrypoint python3 darkroom -B /app/service/catalogue.py /catalogs   # once: their colours, for the white; about an hour, from ESA's archive
 docker compose up -d
 ```
 
@@ -66,7 +67,7 @@ away.
 
 ```json
 [{"id": 4, "object": "M 13", "night": "2020-08-08", "made": 1786226400.0, "picture": "/pictures/4/picture.jpg",
-  "data": {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0, "used": 9, "pattern": true}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D",
+  "data": {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0, "used": 9, "pattern": true, "white": true}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D",
            "at": [16.695, 36.46, 2.07], "stretch": [0.0084, 0.0206], "size": [4705, 3132], "notes": [], "folder": "M 13/2020-08-08/processed/M 13 2020-08-08.jpg"}}]
 ```
 
@@ -111,7 +112,7 @@ It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tre
 
 1. From the stars, where the telescope looked. Pictures of the same place, night and telescope are one object.
 2. Darks and flats away, then the sensor's own pattern, each frame's sky flattened, aligned on the stars, made equally bright, added up without what is in one frame only: each exposure for itself, then all together.
-3. The edges cut, the light of the sky away, the colours of daylight, as the camera itself writes them into every raw file.
+3. The edges cut, the light of the sky away. White is a star like the sun, as the stars in the pictures show it.
 4. Black and middle of the stretch are measured, **before** the denoise: how bright a picture comes must not depend on how clean it is.
 5. The denoise, while the picture is still linear.
 6. The stretch, stronger colours, the JPEG.
@@ -123,11 +124,17 @@ Five things are different from there:
   same light at all: then a bright nebula lies at another height in every frame, and what is left out for being in one frame only was taken out of the nebula itself, now from these frames and now from those. It was full
   of dots. Now the light of a frame is measured in the brightest hundredth of the picture, each exposure is added up for itself, and the sums have the same weights at every point. A frame weighs as much as a star
   stands out of its noise: (light / noise / width of the stars)². There, the frame with the widest stars weighed nothing.
-- **The colours are those of daylight**, the same on every night. Siril's `-rgb_equal` gives the three colours the same spread, and that is mostly how steep the sky is: in three nights of one camera it made a star 2.00, 1.41
-  and 1.44 times as red against the green. Its `pcc`, which takes the colours from the catalogue of the stars, would undo that; but it called its own answer imprecise for 55 of 67 pictures, and then one fixed factor stood
-  there, which cannot know of another factor every night: galaxies were pink and globular clusters violet. Now nothing touches the colours before the camera's own balance for daylight does, which it writes into every
-  raw file. For the 6D that is green 0.512 and blue 0.827 of the red. Measured against the stars, with `pcc` on one raw frame of each of 62 nights: 0.54 and 0.84 in the 30 frames where it was least uncertain, and from
-  0.13 to 1.2 in the others.
+- **White is what the stars say**, for each exposure by itself, before they are added together (`service/white.py`). Siril's `-rgb_equal` gives the three colours the same spread, and that is mostly how steep the sky
+  is: in three nights of one camera it made a star 2.00, 1.41 and 1.44 times as red against the green. Its `pcc`, which takes the colours from the catalogue of the stars, would undo that; but it called its own answer
+  imprecise for 55 of 67 pictures, and then one fixed factor stood there, which cannot know of another factor every night: galaxies were pink and globular clusters violet. The white of daylight, which the camera writes
+  into every raw file, is right within 1 and 5% when nothing is in front of the camera; but in 22 of 91 sets there was a filter, of which no file says a word, and clusters were blue. The stars know. Their light is
+  added up from the bare red, green and blue points of the calibrated frames (once the colours are made, a very narrow star has up to 18% too much red) and held against the colour that Gaia has measured, BP-RP: white
+  is a star like the sun, as the camera saw it that night through its filter. The colour and not the temperature, which Siril's catalogue has: that knows nothing of the dust before a star, and near the Milky Way white
+  would be wrong by up to 36%. Without a filter the 69 sets agree within 3.4% in the red and 4% in the blue, at every distance from the Milky Way. Through a filter the frames of one night are not alike: in one night
+  the red of the stars fell by 17% from the first to the last, in another three frames of seven have a sixth of the red of the other four. So the white of a set is that of its sum, and there a star like the sun came
+  out white within 1% (M27, M42). Two things remain. Very narrow stars have too much red and blue, as said (M31: 18 and 12%); galaxies and nebulae have not. And where a filter leaves little red, the faintest stars lack
+  up to 22% of it in the sum (M13): most of that goes with the pattern of the sensor. Where the stars do not say it, because nobody knows where the telescope looked or `colours.dat` is not there, it is the white of
+  daylight, and the page says so.
 - **The colours grow stronger from the sky up**, not from a line on. Siril's `satu` doubles them above a lightness, the sky plus sigma, and leaves them alone below: where a nebula crosses it, its border was frayed. Here
   the saturation is multiplied by 1 + d² / (d² + sigma²), d being how far a point is above the sky: the same two numbers, half of the way at the same line, and next to nothing in the sky.
 - **The pattern of the sensor goes too** (`service/pattern.py`). What the darks leave stays at its place on the sensor, while the stars drift over it from frame to frame. The sum follows the stars, and so it drags every
@@ -148,8 +155,8 @@ Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are 
 |---|---|
 | volume `state` | `books.sqlite`, all that Darkroom knows, and `pictures/<number>/`, see below. On a disk of this computer, not on a network folder: SQLite needs that |
 | volume `work` | what is being made, then nothing: 9 GB for a picture of 9 frames, 23 GB for one of 26, with 20 megapixels each |
-| volume `catalogs` | the stars: [Gaia DR3 for Siril](https://zenodo.org/records/14692304) |
-| `service/` | `books.py` the books and the archive, `look.py` what a file says of itself, `decide.py` what goes with what, `recipe.py` what Siril is told, `pattern.py` the pattern of the sensor, `work.py` the worker, `main.py` the page's server |
+| volume `catalogs` | the stars: [Gaia DR3 for Siril](https://zenodo.org/records/14692304), and their colours, `colours.dat`, made by `service/catalogue.py` |
+| `service/` | `books.py` the books and the archive, `look.py` what a file says of itself, `decide.py` what goes with what, `recipe.py` what Siril is told, `pattern.py` the pattern of the sensor, `white.py` what is white, `work.py` the worker, `main.py` the page's server |
 | `service/objects.json` | names and places of the objects: `sky/catalog.json` of the app, made by `docker/sky/catalog.py` |
 | `page/` | the page: no framework, no build. Every word is in `text.js` |
 | `denoise/` | the denoise |

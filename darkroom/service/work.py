@@ -266,10 +266,10 @@ def make(i, digest, group, sets):
     try:
         if not untouched(used):
             raise recipe.Failed("changed")
-        went, found = recipe.add(w + "/siril", w + "/sum", sets, on_disk, log)
+        went, found, white = recipe.add(w + "/siril", w + "/sum", sets, on_disk, log)
         at = group[len(group) // 2].at
         lights, notes = max((s["light"] for s in sets), key=len), []
-        recipe.linear(w + "/siril", w + "/sum.fit", on_disk(lights[0]), 0.03 if any(s["flat"] for s in sets) else 0.07, log)
+        recipe.linear(w + "/siril", w + "/sum.fit", 0.03 if any(s["flat"] for s in sets) else 0.07, log)
         if not untouched(used):  # what Siril read is not what the books say
             raise recipe.Failed("changed")
         low, mid = recipe.stretch(w + "/siril/linear.fit")
@@ -280,7 +280,7 @@ def make(i, digest, group, sets):
         put(w + "/sum.fit", keep + "/sum.fit")
         os.remove(w + "/sum.fit")
         old = json.loads(db().execute("SELECT told FROM pictures WHERE id = ?", (i,)).fetchone()[0] or "{}")
-        told = {"sets": [{"exposure": s["exposure"], "iso": s["iso"]} | {r: len(s[r]) for r in ("light", "dark", "flat")} | {"used": len(some), "pattern": n in found} for n, (s, some) in enumerate(zip(sets, went))],
+        told = {"sets": [{"exposure": s["exposure"], "iso": s["iso"]} | {r: len(s[r]) for r in ("light", "dark", "flat")} | {"used": len(some), "pattern": n in found, "white": n in white} for n, (s, some) in enumerate(zip(sets, went))],
                 "used": sum(map(len, went)), "seconds": sum(p.exposure for some in went for p in some), "focal": round(at[3]), "camera": group[0].camera, "at": at[:3], "notes": notes,
                 "folder": old.get("folder", "none")}  # there the one from before still lies
         os.replace(w + "/siril/linear.fit", w + ("/linear.fit" if DENOISE else "/clean.fit"))  # from here on the denoise sees it
