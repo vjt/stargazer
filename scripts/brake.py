@@ -144,6 +144,20 @@ async def stray(i, track, star, other):
     i.listeners.pop()
     print(f"  it followed for {time.monotonic() - began:.2f} s, STOPs {count(i) - n}")
     assert count(i) == n
+    # Out of the park, where it also begins by itself, a moment after the parking: who watched that one has not asked for this.
+    await arrive(i, star)
+    await i.change(M, "AGENT_START_PROCESS", {"PARK": True})
+    parked = lambda: i.get(M, "MOUNT_PARK", "PARKED") and i.state(M, "MOUNT_PARK") == "Ok" and not busy(i)
+    while not parked():
+        await watch(i, 3)
+        await asyncio.sleep(0.1)
+    on.clear()
+    i.listeners.append(lambda *_: on.append(follows(i)))
+    await i.change(M, "MOUNT_PARK", {"UNPARKED": True})
+    await asyncio.sleep(4)
+    i.listeners.pop()
+    print(f"  out of the park at once: it followed {True in on}, follows {follows(i)}, STOPs {count(i) - n}")
+    assert True in on and not follows(i) and count(i) == n
 
 
 async def hand(i, track, star, other):

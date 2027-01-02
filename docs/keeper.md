@@ -78,6 +78,8 @@ Then nobody looks where the mount goes, so **everything stops: the goto, the arr
 
 So a keeper that dies and is back at once costs no picture, and one that does not come back leaves a mount that stands still.
 
+The lease ends with the parking. MEASURED before that was so: who parked and chose a star within three seconds got a STOP in the middle of the departure, because the time of the parking ran out.
+
 Meanwhile the page has **only STOP**: the gate lets no order through, at once when the keeper is dead, after 2 s when it hangs. The arrows neither, because nobody would look at the marks. The page says it, and goes on by itself when the keeper is back.
 
 Darks go on: the mount stands still, and nobody has to look at it.

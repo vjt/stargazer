@@ -45,7 +45,7 @@
 
 #include "indigo_aux_brake.h"
 
-#define DRIVER_VERSION 0x03000005
+#define DRIVER_VERSION 0x03000006
 #define DEVICE "Brake"
 #define MOUNT "Mount Agent"
 #define SERIAL "Mount LX200"  // the one driver of a mount whose line we know how to use
@@ -283,6 +283,9 @@ static void look(indigo_property *property, bool gone) {
 		if (all || is(property, MOUNT_EQUATORIAL_COORDINATES_PROPERTY_NAME)) goes = busy;
 		if (all || is(property, MOUNT_TRACKING_PROPERTY_NAME)) follows = !busy && !gone && chosen(property, MOUNT_TRACKING_ON_ITEM_NAME);  // Alert: "following on" was refused, and it may follow all the same
 		turns = ra || dec;
+		// It stands in the park: what somebody watched is over. Else that time would still run when he goes on at once, and would end in the middle
+		// of his next order, as a STOP that nobody understands.
+		if (parked && !turns && !alone()) watched = 0;
 		// What the mount says by itself: the place, the time of the stars each second also when the place stays the same, the end of a parking
 		// (while it parks it takes no "following off"). At each of them an order that was dropped is given again: only at these, and when it begins.
 		// The rest is also the answer to our own orders, and it would go round and round.

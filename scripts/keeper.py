@@ -276,7 +276,7 @@ async def old(p, track):
     async with Phone("a") as q:
         dec = q.get(M, "MOUNT_EQUATORIAL_COORDINATES", "DEC")
         print(f"  0.8 s asleep: STOP {m} of {n + 1}, dec {dec:.2f} of 80, follows {follows(q)}")
-        assert abs(dec - 80) < 0.5 and not follows(q)
+        assert abs(dec - 80) <= 1.5 and not follows(q)  # the goto that waited in the keeper comes out, and the brake ends it at the first word of the mount: the simulated one takes steps of 1.5 degrees
         await q.arrive(-1, 80)
         docker("pause", "keeper")
         await q.goto(q.lst, 10)
