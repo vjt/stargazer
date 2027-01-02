@@ -222,6 +222,7 @@ async def finger(b):
         card = (await b.js("document.querySelector('#card').innerText")).replace("\n", " / ")
         print(f"a finger {aside} points beside the middle of {body}, field {fov} degrees: {card[:90]}")
         assert says in card, card
+        await b.js("document.querySelector('#shut').click()")  # not under the pictures that come after it
 
 
 async def work_(b):
