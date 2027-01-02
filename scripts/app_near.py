@@ -21,13 +21,14 @@ LOADED = "performance.getEntriesByType('resource').length"
 
 
 async def look(b, at, fov, before=""):
-    """at: the key of a picture, or hours and degrees. The place on Earth is the one that has it overhead, so nothing is below the ground. Comes back when all is loaded and drawn."""
+    """at: the key of a picture, or hours and degrees. The place on Earth is the one that has it on the meridian now, 30 degrees from overhead: nothing is below the ground, and the picture is turned the same way at any hour. Comes back when all is loaded and drawn."""
     where = f"pictures.find(p => p.url.endsWith('/{at}-sky.webp'))" if isinstance(at, str) else f"{{ ra: {at[0]}, dec: {at[1]} }}"
     await b.worker(f"""(() => {{
         performance.setResourceTimingBufferSize(20000);
         const at = {where}, [x, y, z] = stel.convertFrame(core.observer, 'ICRF', 'CIRS', stel.s2c(at.ra * 15 * D, at.dec * D));
-        core.observer.latitude = Math.asin(z);
-        core.observer.longitude = 0;
+        const turned = 2 * Math.PI * ((0.7790572732640 + 1.00273781191135448 * (core.observer.utc - 51544.5)) % 1);  // the Earth, since 2000
+        core.observer.latitude = Math.asin(z) + (z < Math.SQRT1_2 ? 30 : -30) * D;
+        core.observer.longitude = Math.atan2(Math.sin(Math.atan2(y, x) - turned), Math.cos(Math.atan2(y, x) - turned));
         setFollow(false);
         {before}
         look(at, 0);

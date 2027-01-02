@@ -28,7 +28,7 @@ import time
 from PIL import Image
 
 from app_browser import NAME, NETWORK, SITE as ORIGIN, URL, Phone
-from indigo import Indigo
+from indigo import Indigo, Timeout
 from mount import M, far
 from setup import SITE, setup
 
@@ -580,7 +580,10 @@ async def hand(i, b):
         await button(n, False)
         cross = {"NORTH": 12, "SOUTH": 13, "EAST": 14, "WEST": 15}[item]
         await button(cross, True)
-        await i.until(lambda: moves() == [item], 5, item)
+        try:
+            await i.until(lambda: moves() == [item], 5, item)
+        except Timeout:
+            raise AssertionError(f"{item} at {speed} does not begin: {await b.words()}; the keeper: {i.get('Keeper', 'REFUSED')}; moves {moves()}")
         assert i.get(M, "MOUNT_SLEW_RATE", speed), speed
         await button(cross, False)
         await i.until(lambda: not moves(), 5, f"{item} to end")
