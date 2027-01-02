@@ -29,9 +29,10 @@ RUN git init -q . \
 # - a tile is asked for at once, not after 60 frames: an app that draws one frame a second when
 #   nothing moves would wait for a minute. And those that are kept take 64 MB at most, not 256:
 #   the fullest view of the sky needs 50, and a phone ends a page that takes too much;
+# - two fingers stop at the widest field that the wheel has, 185 degrees: beyond it the sky shrinks to a ball;
 # - a photo lies where it should (its place was not read, and its plane was bent), has an opacity
 #   and a gray for the night, smaller copies of itself for when it is small, and gives its memory back;
-# - a planet is a globe as soon as it is a point wide, with the size, the flattening, the pole and the
+# - a planet is a globe as soon as that is wider than its dot, with the size, the flattening, the pole and the
 #   turn that the IAU gives it (the Moon with its libration), Jupiter turned by its Great Red Spot; the
 #   dots of its moons are not larger than its disc; the small moons, whose places are of 2021, are left out.
 COPY engine.patch /

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The planets from near: are they as large, as lit and as turned as they really are, and are the moons where they are?
 
-usage: app_planets.py [numbers] [sizes] [spot] [eclipse] [finger] [pictures] [work]     nothing named: all of them
+usage: app_planets.py [numbers] [sizes] [nearer] [spot] [eclipse] [finger] [pictures] [work]     nothing named: all of them
 
 numbers   what the engine reckons, against JPL Horizons for two evenings
 sizes     how wide the globe is in the picture, in points, against the same
+nearer    from a dot to a globe: as one looks nearer nothing gets smaller, or darker than the globe
 spot      where the Great Red Spot is in the picture, against what observers measured
 eclipse   Io goes out when the shadow of Jupiter falls on it
 finger    all of a globe can be touched, not only its middle
@@ -16,6 +17,7 @@ import base64
 import io
 import json
 import math
+import os
 import sys
 
 import numpy as np
@@ -137,7 +139,7 @@ async def sizes(b):
     for name in ("Jupiter", "Mars", "Venus", "Moon", "Saturn"):
         await over(b, name)
         true = 2 * await b.worker(f"stel.getObj('NAME {name}').getInfo('radius')") / math.pi * 180
-        for share in (0.05 if name == "Moon" else 0.02, 0.1, 0.5):  # in a view of more than 13 degrees the engine keeps the Moon 16 points wide
+        for share in (0.05 if name == "Moon" else 0.25, 0.1, 0.5):  # in a view of more than 13 degrees the engine keeps the Moon 16 points wide; a planet of less than 30 points may still be a dot
             fov = true / share
             # Lit from all sides: the edge that is in the night is an edge too. Without the rings, which are wider.
             await look(b, name, fov, f"""orders.night(false); core.stars.visible = core.dsos.visible = core.constellations.visible = core.milkyway.visible = core.planets.hints_visible = ring.visible = dot.visible = border.visible = false;
@@ -152,6 +154,31 @@ async def sizes(b):
             if name != "Saturn":
                 assert abs(wide / 2 - 390 * share) < max(1, 0.02 * 390 * share), (name, share)
     await b.worker("core.stars.visible = core.dsos.visible = core.constellations.visible = core.milkyway.visible = core.planets.hints_visible = ring.visible = dot.visible = border.visible = true, core.planets.srt_full_brightness = false, 1")
+
+
+async def nearer(b, names=("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus")):
+    """On 2 January 2027 Mars went out on vjt's phone between a field of 58 minutes of arc and one of 10: its dot had gone away around a globe of one point."""
+    for name in names:
+        await clock(b, "2027-03-20T20:00" if name == "Venus" else "2027-01-15T21:00")  # in January the middle of Venus is where its night begins
+        await over(b, name)
+        true = 2 * await b.worker(f"stel.getObj('NAME {name}').getInfo('radius')") / math.pi * 180
+        seen = []
+        for k in (0, *range(10)):  # the first one twice: the engine's eye comes from another place
+            share = 0.125 / 1.6 ** (9 - k)  # of the width of the phone: from less than a point to fifty
+            await look(b, name, true / share, "orders.night(false); core.stars.visible = core.dsos.visible = core.constellations.visible = core.milkyway.visible = core.planets.hints_visible = ring.visible = dot.visible = border.visible = false;")
+            a, x, y = await photo(b)
+            r = int(390 * share * 2.4) + 40  # with the rings
+            cut = a[int(y) - r:int(y) + r, max(0, int(x) - r):int(x) + r].max(2)
+            middle, lit = (r, min(r, int(x))), cut > cut.max() / 4  # the glow around a dot is less than that
+            edge = [next(k for k in range(r) if not lit[int(middle[0] + k * math.sin(t)), int(middle[1] + k * math.cos(t))]) for t in np.linspace(0, 2 * math.pi, 72, endpoint=False)]
+            wide = max(map(sum, zip(edge[:36], edge[36:]))) / 2  # the longest way through the middle: moons do not count, and of a half-lit disc it is the diameter
+            if "SHOTS" in os.environ:
+                Image.fromarray(a[int(y) - 160:int(y) + 160, int(x) - 160:int(x) + 160].astype("uint8")).save(f"{os.environ['SHOTS']}/{name}-{k}.png")
+            seen.append((390 * share, wide, np.median(cut[r - 4:r + 4, middle[1] - 4:middle[1] + 4])))
+        print(f"{name}, {true * 3600:.1f} seconds of arc: globe -> seen, points (light in the middle, of 255): " + ", ".join(f"{g:.1f} -> {w:.1f} ({l:.0f})" for g, w, l in seen))
+        for (_, before, _), (globe, wide, light) in zip(seen[1:], seen[2:]):  # the engine's eye gets used to the light, and a dot shrinks with it, by less than a third from one step to the next
+            assert wide > before * 2 / 3 and wide > globe - 1 and light > 64, (name, globe)
+    await b.worker("core.stars.visible = core.dsos.visible = core.constellations.visible = core.milkyway.visible = core.planets.hints_visible = ring.visible = dot.visible = border.visible = true")
 
 
 # Seven pictures by T. Akutsu and P. Casquinha on ALPO-Japan Latest, with the time and the central meridian (System II) written on them; the longitude of the spot is measured on them, like here.
@@ -237,14 +264,14 @@ async def work_(b):
 
 
 async def main():
-    wanted = sys.argv[1:] or ["numbers", "sizes", "spot", "eclipse", "finger", "pictures", "work"]
+    wanted = sys.argv[1:] or ["numbers", "sizes", "nearer", "spot", "eclipse", "finger", "pictures", "work"]
     async with Indigo("app-planets") as i, Phone() as b:
         await setup(i)
         await b.go()
         await b.placed(i)
         for name in wanted:
             print(f"--- {name}")
-            await {"numbers": numbers, "sizes": sizes, "spot": spot, "pictures": pictures, "eclipse": eclipse, "finger": finger, "work": work_}[name](b)
+            await {"numbers": numbers, "sizes": sizes, "nearer": nearer, "spot": spot, "pictures": pictures, "eclipse": eclipse, "finger": finger, "work": work_}[name](b)
         print("errors:", json.dumps(b.errors))
 
 

@@ -59,7 +59,7 @@ async def gray(b):
 async def pictures(b):
     shown = "pictures.filter(p => p.photo).map(p => [p.url.replace(/.*\\/|-sky.*/g, ''), Math.round(p.photo.opacity * 100)])"
     size = await b.worker("pictures.find(p => p.url.endsWith('/ngc5194-sky.webp')).size") / 60
-    for share, least, most in ((0.01, 0, 0), (0.29, 0, 0), (0.4, 5, 20), (0.55, 45, 55), (0.9, 100, 100)):
+    for share, least, most in ((0.01, 0, 0), (0.09, 0, 0), (0.15, 5, 15), (0.225, 45, 55), (0.35, 99, 100), (0.9, 100, 100)):
         await look(b, "ngc5194", size / share)
         is_there = dict(await b.worker(shown)).get("ngc5194", 0)
         assert least <= is_there <= most, (share, is_there)
@@ -77,7 +77,7 @@ async def stars(b):
     await b.worker("(() => { const now = Date.now(); Date.now = () => now; })()")  # or the sky turns between the one and the other, 15 seconds of arc in each second
     bare = "night = false; core.dsos.visible = core.constellations.visible = core.stars.hints_visible = ring.visible = dot.visible = border.visible = false;"
     for key in ("ngc2168", "ngc2099", "ngc2682"):
-        fov = await b.worker(f"pictures.find(p => p.url.endsWith('/{key}-sky.webp')).size") / 60 / 0.8  # from here on the picture is all there (WHOLE in app/sky-worker.js)
+        fov = await b.worker(f"pictures.find(p => p.url.endsWith('/{key}-sky.webp')).size") / 60 / 0.8  # from near, where a star is beside its place by more points
         sees = []
         for which in ("core.stars", "photos"):
             await look(b, key, fov, bare + f"core.stars.visible = photos.visible = false; {which}.visible = true;")
@@ -111,8 +111,26 @@ async def finger(b):
         assert name in says, says
 
 
+async def fingers(b):
+    """Two fingers that close, again and again, until nothing wider comes: the sky still fills the screen."""
+    async def touch(kind, half=None):
+        await b.call("Input.dispatchTouchEvent", type=kind, touchPoints=[] if half is None else [{"x": 195, "y": 260 - half}, {"x": 195, "y": 260 + half}])
+    widest = []
+    for _ in range(6):
+        await touch("touchStart", 130)
+        for half in range(120, 20, -10):
+            await touch("touchMove", half)
+            await asyncio.sleep(0.03)
+        await touch("touchEnd")
+        await asyncio.sleep(0.3)
+        widest.append(round(await b.worker("core.fov / D"), 1))
+    print("two fingers, one pinch after the other, degrees:", widest)
+    await b.picture("app-near-widest")
+    assert widest[-1] == widest[-2] == 185, widest
+
+
 async def main():
-    wanted = sys.argv[1:] or ["pictures", "stars", "finger"]
+    wanted = sys.argv[1:] or ["pictures", "stars", "finger", "fingers"]
     async with Indigo("app-near") as i, Phone() as b:
         await setup(i)
         await b.go()
@@ -121,7 +139,7 @@ async def main():
             await asyncio.sleep(0.2)
         for name in wanted:
             print(f"--- {name}")
-            await {"pictures": pictures, "stars": stars, "finger": finger}[name](b)
+            await {"pictures": pictures, "stars": stars, "finger": finger, "fingers": fingers}[name](b)
         assert not b.errors, b.errors
 
 

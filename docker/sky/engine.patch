@@ -329,7 +329,7 @@ index 1068e37..f0ac0f0 100644
          if (selected)
              label_effects = TEXT_BOLD;
 diff --git a/src/modules/movements.c b/src/modules/movements.c
-index 4fe7f3f..e485125 100644
+index 4fe7f3f..b0a4a37 100644
 --- a/src/modules/movements.c
 +++ b/src/modules/movements.c
 @@ -68,7 +68,7 @@ static int on_click(const gesture_t *gest, void *user)
@@ -341,6 +341,21 @@ index 4fe7f3f..e485125 100644
          obj_set_attr(&core->obj, "selection", obj);
          obj_release(obj);
      }
+@@ -80,10 +80,13 @@ static int on_click(const gesture_t *gest, void *user)
+ static int on_pinch(const gesture_t *gest, void *user)
+ {
+     static double start_fov = 0;
++    projection_t proj;
+     if (gest->state == GESTURE_BEGIN) {
+         start_fov = core->fov;
+     }
+-    core->fov = start_fov / gest->pinch;
++    core_get_proj(&proj);
++    core->fov = clamp(start_fov / gest->pinch,
++                      CORE_MIN_FOV, proj.klass->max_ui_fov);
+     module_changed((obj_t*)core, "fov");
+     return 0;
+ }
 diff --git a/src/modules/photos.c b/src/modules/photos.c
 index 4ba7955..1314d28 100644
 --- a/src/modules/photos.c
@@ -516,7 +531,7 @@ index 4ba7955..1314d28 100644
          PROPERTY(calibration, TYPE_JSON, .fn = photo_fn_calibration),
          PROPERTY(render_shape, TYPE_BOOL, MEMBER(photo_t, render_shape)),
 diff --git a/src/modules/planets.c b/src/modules/planets.c
-index e19c51f..a5ac930 100644
+index e19c51f..ee57d78 100644
 --- a/src/modules/planets.c
 +++ b/src/modules/planets.c
 @@ -39,7 +39,8 @@ struct planet {
@@ -638,30 +653,30 @@ index e19c51f..a5ac930 100644
  }
  
 +/*
-+ * How much of a planet is drawn as a globe, as large as it is, and how much
-+ * (the rest) as a star, whose dot is as large as the planet is bright.
++ * How a planet is seen: as a star, with a dot as large as the planet is bright
++ * (its radius in points, and its luminance), until its globe is as wide as that
++ * dot.  From there on the globe comes out over the dot, and at half as wide
++ * again the dot is gone.  So as one looks nearer there is always something to
++ * see: when the dot went away around a globe of one point, nothing was left.
 + *
-+ * In the circle of an eyepiece only the globe is true.  So it begins when the
-+ * globe is one point wide, where it can first be told from a dot, and there is
-+ * nothing left of the star when it is three: a guess, by eye.  The Sun keeps
-+ * its glare until the disc is as large: nobody is to take it for a planet.
++ * Returns how much of the globe is there, from 0 to 1.
 + */
 +static double planet_get_globe(const planet_t *planet,
-+                               const painter_t *painter)
++                               const painter_t *painter, double vmag,
++                               double *dot, double *luminance)
 +{
-+    double pvo[2][3], radius, point_size;
++    double pvo[2][3], radius;
 +
++    core_get_point_for_mag(vmag, dot, luminance);
++    // The dot of a moon would be as large as its planet, and run into it: it
++    // is as small as that of a faint star, and not less bright.
++    if (planet->parent && planet->parent->id != SUN) *dot = fmin(*dot, 1);
 +    if (!planet->hips && !g_planets->default_hips) return 0;
 +    if (planet->id == MOON) return 1; // Its dot is much larger than itself.
 +    planet_get_pvo(planet, painter->obs, pvo);
 +    radius = core_get_point_for_apparent_angle(painter->proj,
 +                            planet->radius_m * DM2AU / vec3_norm(pvo[0]));
-+    if (planet->id == SUN) {
-+        core_get_point_for_mag(planet_get_vmag(planet, painter->obs),
-+                               &point_size, NULL);
-+        return smoothstep(1.0, 0.5, point_size / (2 * radius));
-+    }
-+    return smoothstep(0.5, 1.5, radius);
++    return smoothstep(1.0, 1.5, radius / *dot);
 +}
 +
 +/*
@@ -708,8 +723,12 @@ index e19c51f..a5ac930 100644
  static void planet_render(const planet_t *planet, const painter_t *painter_)
  {
      double pos[4], p_view[3], p_win[4];
-@@ -1186,16 +1296,15 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
-     double model_alpha = 0;
+@@ -1183,19 +1293,18 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+     double dist;
+     double r_scale = 1.0;    // Artificial size scale.
+     double diam;                // Angular diameter (rad).
+-    double model_alpha = 0;
++    double model_alpha;
      painter_t painter = *painter_;
      point_3d_t point;
 -    double model_k = 2.0; // How soon we switch to the 3d model.
@@ -726,15 +745,19 @@ index e19c51f..a5ac930 100644
  
      vmag = planet_get_vmag(planet, painter.obs);
      orbit_visible = should_render_orbit(planet, &painter);
-@@ -1207,7 +1316,6 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+@@ -1207,9 +1316,9 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
      // Artificially increase the moon size when we are zoomed out, so that
      // we can render it as a hips survey.
      r_scale = get_artificial_scale(planets, planet);
 -    if (planet->id == MOON) model_k = 4.0;
  
-     core_get_point_for_mag(vmag, &point_size, &point_luminance);
+-    core_get_point_for_mag(vmag, &point_size, &point_luminance);
++    model_alpha = planet_get_globe(planet, &painter, vmag,
++                                   &point_size, &point_luminance);
      point_r = core_get_apparent_angle_for_point(painter.proj, point_size * 2.0);
-@@ -1247,21 +1355,17 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+ 
+     // Compute max radius of the planet, taking into account the
+@@ -1247,29 +1356,20 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
              core_report_vmag_in_fov(vmag, diam / 2, 0);
      }
  
@@ -749,21 +772,27 @@ index e19c51f..a5ac930 100644
 -    if (has_model && planet->id == MOON) {
 -        model_alpha = 1.0;
 -    }
-+    model_alpha = planet_get_globe(planet, &painter);
-+    // Next to a globe the dot of a moon would be as large as a planet: there
-+    // it is as small as that of a faint star, and not less bright.
-+    if (planet->parent && planet->parent->id != SUN)
-+        point_size = mix(point_size, fmin(point_size, 1),
-+                         planet_get_globe(planet->parent, &painter));
- 
+-
      vec4_copy(planet->color, color);
      if (!color[3]) vec4_set(color, 1, 1, 1, 1);
-     color[3] *= point_luminance * (1.0 - model_alpha);
+-    color[3] *= point_luminance * (1.0 - model_alpha);
++    color[3] *= point_luminance;
 +    if (planet_is_eclipsed(planet, painter.obs)) color[3] = 0;
  
-     if (color[3] <= 0.001)
+-    if (color[3] <= 0.001)
++    if (color[3] <= 0.001 || model_alpha == 1)
          point_size = 0;
-@@ -1282,6 +1386,11 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
+ 
+     // Lower point halo effect for objects with large radius.
+     // (Mostly for the Sun, but also affect planets at large fov).
+     painter.points_halo *= mix(1.0, 0.25,
+                                smoothstep(0.5, 3.0, point_r * DR2D));
++    // Around a globe it goes away: at 1.25 there is the edge of the dot only.
++    painter.points_halo = mix(painter.points_halo, 1.25, model_alpha);
+     point = (point_3d_t) {
+         .pos = {p_view[0], p_view[1], p_view[2]},
+         .size = point_size,
+@@ -1282,6 +1382,11 @@ static void planet_render(const planet_t *planet, const painter_t *painter_)
  
      if (model_alpha > 0) {
          planet_render_model(planet, r_scale, model_alpha, &painter);
@@ -775,7 +804,7 @@ index e19c51f..a5ac930 100644
      }
  
      if (should_render_label(planet, &painter, selected, vmag, model_alpha,
-@@ -1410,6 +1519,7 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1410,6 +1515,7 @@ static int planets_ini_handler(void* user, const char* section,
      planet_t *planet;
      char id[64], name[64], unit[32];
      float v;
@@ -783,7 +812,7 @@ index e19c51f..a5ac930 100644
  
      str_to_upper(section, id);
  
-@@ -1434,6 +1544,9 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1434,6 +1540,9 @@ static int planets_ini_handler(void* user, const char* section,
          sscanf(value, "%f km", &v);
          planet->radius_m = v * 1000;
      }
@@ -793,7 +822,7 @@ index e19c51f..a5ac930 100644
      if (strcmp(attr, "parent") == 0) {
          planet->parent = planet_get_by_name(planets, value);
          assert(planet->parent);
-@@ -1460,6 +1573,14 @@ static int planets_ini_handler(void* user, const char* section,
+@@ -1460,6 +1569,14 @@ static int planets_ini_handler(void* user, const char* section,
          sscanf(value, "%f", &v);
          planet->rot.offset = v * DD2R;
      }
@@ -808,7 +837,7 @@ index e19c51f..a5ac930 100644
      if (strcmp(attr, "rot_pole_ra") == 0) {
          sscanf(value, "%f", &v);
          planet->rot.pole_ra = v * DD2R;
-@@ -1523,7 +1644,7 @@ static int planets_init(obj_t *obj, json_value *args)
+@@ -1523,7 +1640,7 @@ static int planets_init(obj_t *obj, json_value *args)
                   path + matches[1].rm_so);
          p = planet_get_by_name(planets, name);
          if (!p) continue;
@@ -817,7 +846,7 @@ index e19c51f..a5ac930 100644
      }
      regfree(&reg);
  
-@@ -1630,6 +1751,7 @@ static obj_klass_t planets_klass = {
+@@ -1630,6 +1747,7 @@ static obj_klass_t planets_klass = {
                   MEMBER(planets_t, hints_mag_offset)),
          PROPERTY(hints_visible, TYPE_BOOL, MEMBER(planets_t, hints_visible)),
          PROPERTY(scale_moon, TYPE_BOOL, MEMBER(planets_t, scale_moon)),

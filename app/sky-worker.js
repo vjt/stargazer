@@ -92,7 +92,7 @@ function pieces([x, y, z]) {
   return inside.map((at, i) => [at, inside[(i + 1) % 48], outside[(i + 1) % 48], outside[i]]);
 }
 
-// An object has its picture when he looks at it from near: it begins when the object takes a third of the sky on the screen, and is all there when it takes most of it.
+// An object has its picture when he looks at it from near: it begins when the object takes a tenth of the sky on the screen, and is all there when it takes a third of it.
 // It covers the stars that the engine draws, which are discs, with the true ones in the same places; the larger picture of a neighbour is below it. What he leaves gives its memory back.
 let pictures = [];
 function drawPictures() {
@@ -114,7 +114,7 @@ function drawPictures() {
     }
   }
 }
-const BEGINS = 0.3, WHOLE = 0.8;  // the owner: 'when they take 30 or 40% of the field'
+const BEGINS = 0.1, WHOLE = 0.35;  // the owner: 'when they take 30 or 40% of the field'; from 30% on he found it too late
 const DIM = 0.6;  // at night the middle of a bright nebula is otherwise as red as red can be: no name can be read over it, and the eye loses the dark
 const clamp = x => Math.min(1, Math.max(0, x));
 
