@@ -19,6 +19,7 @@ export function setups(app, gear) {
   let all = { tubes: [], eyepieces: [], lenses: [], cameras: [], setups: [], ...mine(app.saved.gear || {}) }, own = Boolean(app.saved.gear);
   let kind = 'tubes', open = null;   // the thing, or the setup, that has a page of its own now
   let failed = false, why = '';      // why this setup cannot be used, once he has asked
+  let leaving = false;               // he has pressed "Elimina", and is asked whether he means it
 
   async function load() {
     const answer = await fetch('/gear.json', { cache: 'no-store' }).catch(() => null);
@@ -106,7 +107,15 @@ export function setups(app, gear) {
 
   const row = (label, value, ...acts) => h('section', {}, h('h2', {}, label), value, acts.some(Boolean) && h('div', {}, ...acts));
   const choice = (label, act, on) => button(label, act, on ? 'chosen' : '');
-  const show = (page, k, thing) => { kind = k; open = thing; why = ''; app.open(page); };
+  const show = (page, k, thing) => { kind = k; open = thing; why = ''; leaving = false; app.open(page); };
+  // The last buttons of a page. "Elimina" asks first, and nothing moves meanwhile: a finger that presses twice finds "No, tienilo" in the same place.
+  function last(kind, setups, label, act) {
+    const mean = on => () => { leaving = on; app.draw(); };
+    const gone = () => { all[kind] = all[kind].filter(t => t.id !== open.id); keep(); app.open('gear'); };
+    return h('section', {}, why && h('p', { className: 'loud' }, why), h('div', {}, ...leaving
+      ? [button(text.gear.removeYes(setups), gone), button(text.gear.removeNo, mean(false), 'main')]
+      : [button(label, act, 'main'), button(text.gear.remove, mean(true))]));
+  }
   const unsaved = () => failed && h('p', { className: 'loud' }, text.gear.failed);
 
   return {
@@ -130,19 +139,18 @@ export function setups(app, gear) {
         },
       },
       thing: {
-        what: () => [kind, open, failed],
+        what: () => [kind, open, failed, leaving],
         build: () => {
           const set = change => { open = { ...open, ...change }; put(kind, open); };
           return h('div', { className: 'rows' }, unsaved(), h('section', {}, h('h1', {}, name(kind, open) || text.gear.kinds[kind])),
             row(text.gear.name, open.name || text.gear.short[kind](open) || '…', button(text.type, () => app.write(text.gear.name, open.name, words => set({ name: words })))),
             ...FIELDS[kind].map(f => { const [label, unit, hint] = text.gear.fields[f]; return row(label, open[f] ? `${text.number(open[f], Number.isInteger(open[f]) ? 0 : 2)} ${unit}` : hint || '…',
               kind !== 'cameras' && button(text.type, () => app.type(label, unit, open[f] || '', x => set({ [f]: x })))); }),
-            h('section', {}, h('div', {}, button(text.gear.done, () => app.open('gear'), 'main'),
-              button(text.gear.remove, () => { all[kind] = all[kind].filter(t => t.id !== open.id); keep(); app.open('gear'); }))));
+            last(kind, all.setups.filter(s => [s.tube, s.lens, s.eyepiece, s.camera].includes(open.id)).length, text.gear.done, () => app.open('gear')));
         },
       },
       setup: {
-        what: () => [open, all, failed, why, camera()?.name],
+        what: () => [open, all, failed, why, leaving, camera()?.name],
         build: () => {
           const set = change => { open = { ...open, ...change }; why = ''; put('setups', open); }, it = sees(open);
           const pick = (kind, slot, extra = {}) => all[kind].map(t => choice(name(kind, t), () => set({ [slot]: t.id, ...extra }), open[slot] === t.id));
@@ -150,9 +158,7 @@ export function setups(app, gear) {
             row(text.gear.kinds.tubes, !all.tubes.length && text.gear.none, ...pick('tubes', 'tube')),
             row(text.gear.kinds.lenses, '', choice(text.gear.without, () => set({ lens: undefined }), !open.lens), ...pick('lenses', 'lens')),
             row(text.gear.behind, !all.eyepieces.length && !all.cameras.length && text.gear.none, ...pick('eyepieces', 'eyepiece', { camera: undefined }), ...pick('cameras', 'camera', { eyepiece: undefined })),
-            h('section', {}, why && h('p', { className: 'loud' }, why), h('div', {},
-              button(text.gear.use, () => use(open), 'main'),
-              button(text.gear.remove, () => { all.setups = all.setups.filter(s => s.id !== open.id); keep(); app.open('gear'); }))));
+            last('setups', 0, text.gear.use, () => use(open)));
         },
       },
     },

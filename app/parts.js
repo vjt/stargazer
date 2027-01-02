@@ -20,6 +20,9 @@ export const button = (label, onclick, className = '', disabled = false) => h('b
 export const keys = (list, columns, press) => h('div', { className: 'keys', style: `grid-template-columns: repeat(${columns}, 1fr)` },
   ...list.map(([label, wide = 1, name = label, from = 'auto']) => h('button', { style: `grid-column: ${from} / span ${wide}`, onclick: () => press(label), ariaLabel: name }, label)));
 
+// Where the next letter goes.
+export const caret = () => h('i', { className: 'caret' });
+
 // While there is a reason the screen stays on: nobody touches it then, and a phone that falls asleep ends what it was doing.
 // An iPhone gives this to a page only after a tap, and any phone may take it back: what is not there is asked for again at the next tap.
 const reasons = new Set();

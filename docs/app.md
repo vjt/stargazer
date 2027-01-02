@@ -49,6 +49,7 @@ last picture, the answer comes, the machine goes. INDIGO needs no rights for it.
 begins 18.5 s after the order to restart, and U-Boot is in that number. Pulling the current without all this is mostly harmless too (ext4), but for the picture that is being written.
 
 **The keys** of the search are ours, laid out as on every phone: the phone's own are white, and they cover STOP. They are 36 points wide.
+A name begins with a capital and goes on in small letters; ⇧ gives one capital, and pressed again all of them. The caret goes where a finger taps, before or after that letter.
 
 **Back to the telescope.** "Telescopio" is one movement of 0.7 seconds. A new position that comes in the middle waits for its end: it used to cut it short with a jump
 (found by the owner on his iPhone; `app_walk.py follow` sends one at the worst moment).
@@ -306,6 +307,7 @@ that was given through INDIGO, and what is changed with the keypad is not seen. 
 **What looks at the sky** is not asked: with a camera that is connected it takes pictures, without one the setup that he chose last counts: with an eyepiece he looks through it, and with a camera that is not connected the sky shows how much it would see, and the words say that it is not there. That one takes no pictures; as soon as it is connected it is the one in use, with the focal length of the setup when this phone connects it. He may say otherwise: a setup that he chooses while another camera is connected counts until he takes that one ("Usa …"). "Usa questo" always answers: what is missing. The camera says its own sensor, and its focal length is the one that INDIGO has.
 The field of an eyepiece comes from its field stop when he knows it, else from the apparent field that is written on it. The equipment is one file on the telescope, `/gear.json`, which nginx reads and writes by itself (64 kB at most, only for our own page):
 every phone finds the same. The phone keeps a copy, for a telescope that is new.
+"Elimina" asks first, and says how many setups would be left without that piece. Nothing moves meanwhile, and "No, tienilo" stands where "Elimina" was, for a finger that presses twice. Until 2 January 2027 it was "Togli", and deleted at once: the owner lost his setups with it.
 
 **The frame** in the sky, and on the pictures of the survey, is as large as what is seen (`app_best.py frame`). It is whole where the telescope looks. While he looks somewhere else the same one is drawn in dashes in the middle of the screen, and he
 drags the sky under it to see what would be in it there; "Telescopio" brings him back, and the dashes go away. At night a second colour is not possible, so they differ by the line. How the camera is turned nobody knows until a picture has been

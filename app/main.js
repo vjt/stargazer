@@ -8,7 +8,7 @@ import { crosses, goal as goalOf } from './reach.js';
 import { text, kind, key, names, called, famous } from './text.js';
 import { best } from './best.js';
 import { calibration } from './calibration.js';
-import { awake, button, h, keys, put } from './parts.js';
+import { awake, button, caret, h, keys, put } from './parts.js';
 import { devices } from './devices.js';
 import { guiding } from './guide.js';
 import { moving } from './move.js';
@@ -341,7 +341,7 @@ const app = {
   goalName: () => goalName(mount().goal),
   goalCode: () => same(saved.goal, mount().goal) ? (code(saved.goal) || title(saved.goal)).normalize('NFD').replace(/[^A-Za-z0-9]/g, '') : '',
   type: (label, unit, value, done) => { const back = page; open('number'); typing = { label, unit, done, back }; typed = String(value).replace('.', ','); },
-  write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = (value || '').toUpperCase(); draw(); },
+  write: (label, value, done) => { const back = page; open('words'); typing = { label, done, back }; typed = value || ''; at = typed.length; capitals = typed ? 0 : 1; draw(); },
   open, choose, title, about, height, worthy: () => [...planets, ...catalogue].filter(o => o.fame),
   may: target => { const no = !mount().connected ? { why: 'mount' } : bars(target); return no ? refused(no) : ''; },
   goTo: target => { choose(target); go(target); },
@@ -576,6 +576,7 @@ function choose(object) {
 // ---- the pages over the sky
 
 let page = null, trail = [], downs = {}, typed = '', field = 'lat', places = {}, typing = {};
+let at = 0, capitals = 0;  // in a name: how many letters stand before the caret, and whether capitals come: 1 for one letter, 2 until he says otherwise
 const FIRST = ['search', 'menu'], BESIDE = [...WORK, 'flats', 'darks'];  // FIRST: nothing is under them. BESIDE: one takes the place of the other
 
 // `trail`: the pages through which he came here, this one the last. A page that is in it already is the way back, to where he had scrolled it. null: the sky.
@@ -611,7 +612,15 @@ function drawPage() {
 }
 
 // The keys where every phone has them: ten in a row, two columns each, and the shorter rows begin further in.
-const QWERTY = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].flatMap((row, r) => [...row].map((k, n) => [k, 2, k, n ? 'auto' : [1, 1, 2, 4][r]]));
+const qwerty = (high = true, shift = []) => ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].flatMap((row, r) =>
+  [...(r === 3 ? shift : []), ...[...(high ? row : row.toLowerCase())].map((k, n) => [k, 2, k, n ? 'auto' : [1, 1, 2, 4][r]])]);
+
+// The name that he writes, and a finger on it: the caret goes after all the letters whose middle lies before the finger, as one reads.
+const letters = words => [...words].map(k => h('span', {}, k));
+function point({ clientX: x, clientY: y, currentTarget }) {
+  at = [...currentTarget.querySelectorAll('span')].map(e => e.getBoundingClientRect()).filter(r => r.bottom < y || r.top <= y && r.left + r.width / 2 < x).length;
+  draw();
+}
 
 const plain = s => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
 let catalogue = [];
@@ -634,10 +643,19 @@ const pages = {
   ...night.pages, ...kit.pages,
   // A name, for whoever asks for it.
   words: {
-    what: () => typed,
+    what: () => [typed, at, capitals],
     build: () => [
-      h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big name' }, typed || '…'), button(text.save, () => { const { done, back } = typing; done(typed.trim()); open(back); }, 'main')),
-      keys([...QWERTY, ['⌫', 3, text.erase], ['.', 4], [text.space, 12], [',', 4]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + (k === text.space ? ' ' : k); draw(); }),
+      h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big name', onclick: point }, ...letters(typed.slice(0, at)), caret(), ...letters(typed.slice(at))), button(text.save, () => { const { done, back } = typing; done(typed.trim()); open(back); }, 'main')),
+      keys([...qwerty(capitals > 0, [['⇧⇧⇪'[capitals], 3, text.capitals[capitals], 1]]), ['⌫', 3, text.erase], ['.', 4], [text.space, 12], [',', 4]], 20, k => {
+        if ('⇧⇪'.includes(k)) capitals = (capitals + 1) % 3;
+        else {
+          const before = k === '⌫' ? typed.slice(0, Math.max(0, at - 1)) : typed.slice(0, at) + (k === text.space ? ' ' : k);
+          typed = before + typed.slice(at);
+          at = before.length;
+          if (capitals < 2) capitals = typed ? 0 : 1;
+        }
+        draw();
+      }),
     ],
   },
   // One number, for whoever asks for it: a focal length, how many pictures, how long.
@@ -647,7 +665,7 @@ const pages = {
       const back = () => open(typing.back), value = Number(typed.replace(',', '.'));
       const press = k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; draw(); };
       return [
-        h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big' }, `${typed || '…'} ${typing.unit}`),
+        h('div', { className: 'fields' }, h('p', {}, typing.label), h('b', { className: 'big' }, typed, caret(), ` ${typing.unit}`),
           button(text.save, () => { typing.done(value); back(); }, 'main', !(value > 0))),
         keys(NUMBERS, 4, press),
       ];
@@ -659,13 +677,13 @@ const pages = {
     build: () => {
       const found = site() ? find(typed) : [];
       return [
-        h('div', { className: typed ? 'typed' : 'typed empty' }, typed || text.hint),
+        h('div', { className: typed ? 'typed' : 'typed empty' }, typed, caret(), !typed && text.hint),
         !typed && h('div', { className: 'fields first' }, button(text.best.open, () => open('best'), 'main')), !typed && h('h2', {}, text.now),
         h('div', { className: 'list' }, ...found.map(o => {
           const no = bars(o);
           return h('button', { className: no ? 'no' : '', onclick: () => choose(o) }, h('span', {}, title(o), h('small', {}, about(o))), h('span', { className: 'up' }, text.short(height(o).altitude)));
         }), !found.length && h('h2', {}, site() ? text.nothing : text.refused.site())),
-        keys([...QWERTY, ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; $('sheet').says = null; draw(); }),  // another list, from its top
+        keys([...qwerty(), ['⌫', 3, text.erase]], 20, k => { typed = k === '⌫' ? typed.slice(0, -1) : typed + k; $('sheet').says = null; draw(); }),  // another list, from its top
       ];
     },
   },

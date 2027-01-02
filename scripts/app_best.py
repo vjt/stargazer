@@ -56,6 +56,58 @@ async def number(b, label, digits):
     await b.until("!document.querySelector('.keys')", 2)
 
 
+async def writing(b):
+    """A name as on every phone: a capital first, then small letters, and a caret that goes where a finger says."""
+    name = lambda: b.js("document.querySelector('.name').innerText")
+    label = "[...document.querySelectorAll('.rows section')].find(s => s.querySelector('h2')?.innerText === 'Nome')"
+    async def keys(*names):
+        for k in names:
+            await b.press(k, ".keys")
+    await b.js(label + ".querySelector('button').click()")
+    await b.until("document.querySelector('.keys')", 2)
+    await keys("T", "e", "c", "spazio", "1")
+    assert await name() == "Tec 1", await name()
+    left, right, last = await b.js("[document.querySelector('.caret').getBoundingClientRect().left, document.querySelector('.name').lastElementChild === document.querySelector('.caret'), [...document.querySelectorAll('.name span')].at(-1).getBoundingClientRect().right]")
+    assert right and abs(left - last) < 3, (left, right, last)
+    await red(b, "a name")
+    await b.picture("app-best-name")
+    await keys("⇧", "⇧", "F", "L", "⇪", "o")
+    assert await name() == "Tec 1FLo", await name()
+    at = await b.js("(() => { const r = document.querySelectorAll('.name span')[2].getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; })()")
+    await b.tap(*at)  # after the c
+    await keys("⌫", "k")
+    assert await name() == "Tek 1FLo", await name()
+    await keys(*"⌫⌫⌫⌫⌫")
+    assert await name() == " 1FLo", await name()  # before the caret there is nothing more
+    await b.tap(*await b.js("(() => { const r = [...document.querySelectorAll('.name span')].at(-1).getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; })()"))
+    await keys(*"⌫⌫⌫⌫⌫", "⇧", *"RIFRATTORE", "spazio", *"160")
+    await b.press("Salva")
+    await b.until("document.querySelector('#page h1')?.innerText === 'RIFRATTORE 160'", 3)
+    print("a name: capitals, small letters, and the caret")
+
+
+async def delete(b, yes="Sì, elimina"):
+    """"Elimina" asks first, and a finger that presses twice in the same place deletes nothing."""
+    words, things = "document.querySelector('#page').innerText", lambda g: sum(len(v) for v in g.values() if isinstance(v, list))
+    before = await kept(b)
+    await b.js("[...document.querySelectorAll('#page button')].find(e => e.innerText === 'Elimina').scrollIntoView({ block: 'center' })")
+    at = await b.js("(() => { const r = [...document.querySelectorAll('#page button')].find(e => e.innerText === 'Elimina').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height]; })()")
+    await b.tap(*at[:2])
+    await b.until(f"{words}.includes({yes!r})", 2)
+    await red(b, "the question before something goes")
+    await b.picture("app-best-delete")
+    under = [await b.js(f"document.elementFromPoint({at[0]}, {at[1] + part * at[2]}).innerText") for part in (-0.45, 0, 0.45)]
+    assert under == ["No, tienilo"] * 3, under  # wherever on "Elimina" the finger is
+    await b.tap(*at[:2])
+    await b.until(f"{words}.includes('Elimina')", 2)
+    assert await kept(b) == before
+    await b.press("Elimina")
+    await b.press(yes)
+    await b.until(f"{words}.includes('Componi un setup')", 3)
+    assert things(await kept(b)) == things(before) - 1
+    print("deleted, after the question:", yes)
+
+
 async def gear(i, b):
     await calm(i)
     await i.change(I, "FILTER_CCD_LIST", {"NONE": True})
@@ -66,7 +118,7 @@ async def gear(i, b):
     await b.press("Attrezzatura")
     await red(b, "the empty equipment")
     await b.press("+ telescopio")
-    await number(b, "Nome", "RIFRATTORE 160")
+    await writing(b)
     await number(b, "Diametro", "160")
     await number(b, "Focale", "1140")
     await red(b, "a telescope")
@@ -92,6 +144,9 @@ async def gear(i, b):
     await b.press("Senza")
     await red(b, "a setup")
     await b.picture("app-best-setup")
+    await delete(b)
+    await b.press("Componi un setup")
+    await b.press("31 mm 82°")
     await b.press("Usa questo")
     await b.until("document.querySelector('#page b')?.innerText === 'RIFRATTORE 160 + 31 mm 82°'", 3)
     await b.picture("app-best-gear")
@@ -162,6 +217,15 @@ async def gear(i, b):
     await b.until(f"{now}.includes('ALTRA non è collegata') && {now}.includes('È collegata CCD Imager Simulator')", 3)
     await b.press("Usa CCD Imager Simulator")
     await seen("CCD Imager Simulator")
+    await b.press("RIFRATTORE 160")
+    await b.press("Elimina")
+    await b.until("document.querySelector('#page').innerText.includes('Sì, elimina: 3 setup resteranno senza')", 2)
+    await b.press("No, tienilo")
+    await b.press("Fatto")
+    await b.press("9 mm 100°")
+    await delete(b)
+    await b.press("31 mm 82°")
+    await delete(b, "Sì, elimina: un setup resterà senza")
     await b.shut()
 
 

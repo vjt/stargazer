@@ -169,7 +169,8 @@ export const text = {
       lenses: ({ factor }) => factor ? `${factor.toLocaleString('it')}×` : '', cameras: () => '',
     },
     sees: ({ camera, round, width, height, scale, power, pupil }) => round ? `${number(power)} ingrandimenti, campo ${wide(width)}, pupilla ${number(pupil, 1)} mm` : `Campo ${wide(width)} × ${wide(height)}, ${number(scale, 1)}″ per punto`,
-    name: 'Nome', done: 'Fatto', remove: 'Togli', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
+    name: 'Nome', done: 'Fatto', empty: 'Setup nuovo', without: 'Senza', behind: 'Che cosa c’è dietro', none: 'Prima aggiungine uno.',
+    remove: 'Elimina', removeNo: 'No, tienilo', removeYes: setups => 'Sì, elimina' + (!setups ? '' : setups === 1 ? ': un setup resterà senza' : `: ${number(setups)} setup resteranno senza`),
     missing: 'Manca ancora qualcosa.', use: 'Usa questo',
     noTube: 'Prima scegli un telescopio.', noEye: 'Prima scegli un oculare o una camera.', half: name => `Di «${name}» manca qualche numero: aprilo dall’elenco e scrivilo.`,
     away: name => `${name} non è collegata: nel cielo vedi quanto prenderebbe, ma niente foto. Per farle collegala dalla pagina «Foto».`,
@@ -427,7 +428,7 @@ export const text = {
   },
 
   // the search
-  hint: 'M31, Vega, Giove', erase: 'Cancella', now: 'Adesso in cielo', nothing: 'Non lo conosco.',
+  hint: 'M31, Vega, Giove', erase: 'Cancella', capitals: ['Una maiuscola', 'Solo maiuscole', 'Minuscole'], now: 'Adesso in cielo', nothing: 'Non lo conosco.',
 
   // the other page
   park: 'Parcheggia', unpark: 'Togli dal parcheggio',
