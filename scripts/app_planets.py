@@ -94,8 +94,12 @@ async def look(b, name, fov, before=""):
 
 
 async def photo(b):
-    """What the screen shows, and the middle of the sky in it, in dots."""
-    a = np.asarray(Image.open(io.BytesIO(base64.b64decode((await b.call("Page.captureScreenshot", format="png"))["data"]))).convert("RGB")).astype(float)
+    """The sky alone, and its middle in it, in dots. Without what lies over it: a high card covers half a planet, and its red button passes for the Red Spot."""
+    hide = "for (const e of document.querySelectorAll('body > :not(canvas)')) e.style.visibility = %s; 1"
+    await b.js("{ " + hide % "'hidden'" + " }")
+    shot = await b.call("Page.captureScreenshot", format="png")
+    await b.js("{ " + hide % "''" + " }")
+    a = np.asarray(Image.open(io.BytesIO(base64.b64decode(shot["data"]))).convert("RGB")).astype(float)
     x, y = await b.worker("[size.width / 2, size.height / 2 - size.width / 5]")
     return a, 2 * x, 2 * y
 
