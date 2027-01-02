@@ -120,21 +120,35 @@ class Recipe(unittest.TestCase):
             self.assertAlmostEqual(ratio[c].mean() / ratio[1].mean(), 1, delta=0.02)
 
     def test_the_sky_is_grey(self):
-        """And the star over it stays as white as it was in the sum, and nothing is cut off."""
-        a = np.array([0.02, 0.05, 0.03])[:, None, None] + np.random.RandomState(1).standard_normal((3, 90, 120)) * 1e-4
-        a[:, 40:44, 60:64] += 0.45
-        fits.write(self.tmp + "/sum.fit", a, finished.head(120, 90))
+        """And straight; the star over it, larger than the squares by which the sky is judged, stays as bright and as white as it was in the sum, its surroundings as dark as the rest, and nothing is cut off."""
+        y, x = np.mgrid[:320, :480]
+        a = np.array([0.02, 0.05, 0.03])[:, None, None] * (1 - ((x - 240) / 480) ** 2) + np.random.RandomState(1).standard_normal((3, 320, 480)) * 1e-4
+        a[:, 40:46, 60:66] += 0.45
+        fits.write(self.tmp + "/sum.fit", a, finished.head(480, 320))
 
         def siril(w, script, log=None):
-            os.link(self.tmp + "/sum.fit", w + "/linear.fit")
+            """Of Siril only this: the edges cut, rows counted from the top; and the sky as the median of each square of 3 x 3 points, whatever lies there."""
+            if "crop" in script:
+                left, top, wide, high = map(int, re.search(r"crop (\d+) (\d+) (\d+) (\d+)", script).groups())
+                fits.write(w + "/cut.fit", fits.read(self.tmp + "/sum.fit")[1][:, 320 - top - high:320 - top, left:left + wide], finished.head(wide, high))
+                return True, ""
+            b = fits.read(w + "/bare.fit")[1]
+            for c in b:
+                for v in range(0, c.shape[0], 3):
+                    for u in range(0, c.shape[1], 3):
+                        c[v:v + 3, u:u + 3] -= np.median(c[v:v + 3, u:u + 3]) - 0.04
+            fits.write(w + "/flat.fit", b, finished.head(b.shape[2], b.shape[1]))
             return True, ""
         os.mkdir(self.tmp + "/w")
         with mock.patch.object(recipe, "siril", siril):
             recipe.linear(self.tmp + "/w", self.tmp + "/sum.fit", 0.07, None)
         b = fits.read(self.tmp + "/w/linear.fit")[1]
-        for star, sky in zip(b[:, 42, 62], np.median(b, (1, 2))):
-            self.assertAlmostEqual(star - sky, 0.45, delta=0.001)
-            self.assertAlmostEqual(sky, 0.01, delta=1e-4)
+        star = b[1] > 0.2
+        self.assertEqual(star.sum(), 36)
+        for c in b:
+            self.assertAlmostEqual(c[star].mean(), 0.46, delta=0.002)
+            self.assertAlmostEqual(np.median(c), 0.01, delta=1e-4)
+            self.assertLess(np.abs(c[~star] - 0.01).max(), 0.001)
 
     def test_two_frames_with_nothing_in_common(self):
         a, b = np.full((9, 9), np.nan), np.ones((9, 9))

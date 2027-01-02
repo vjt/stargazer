@@ -117,7 +117,7 @@ It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tre
 5. The denoise, while the picture is still linear.
 6. The stretch, stronger colours, the JPEG.
 
-Five things are different from there:
+Six things are different from there:
 
 - `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same sum, bit for bit.
 - **The frames are made equally bright before they are added up.** Siril can make their noise equal, not their light. A brighter sky has more noise and often less light, and two exposures in one night have not the
@@ -146,6 +146,9 @@ Five things are different from there:
 
   Three nights of one camera, with 9, 22 and 26 frames: no streaks left, and the noise of the sky 6 to 13% lower. The price: a star too faint for the two sums to know it is in the mean with its share of one frame, and
   loses that. False stars put into the frames of these nights lost 3 to 10% of their light at 5 sigma, where the noise lost as much or more, at most 4% at 20 sigma and 2% at 40; but 5 to 19% at 2 sigma.
+- **The sky is judged without its stars** (`starless` in `service/recipe.py`). Siril's `subsky -rbf` looks at squares of 25 points and takes as sky those below one limit for the whole picture. Without a flat the corners
+  are up to 25 sigmas darker than the middle; a star there is still below the limit, was taken for sky, and left a dark spot 400 points wide around itself: in M 53 1.9 times the noise deep in the red. Now Siril gets a copy
+  in which whatever stands out of its cell by three sigmas is as dark as the cell, and what it takes away from the copy goes from the picture.
 
 Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are then made again at the next press.
 

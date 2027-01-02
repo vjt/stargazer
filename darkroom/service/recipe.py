@@ -1,7 +1,7 @@
 """From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
-Five things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
+Six things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
 of the sensor's own pattern goes too (pattern.py). The frames are made equally bright before they are added up (`together`). Nothing scales the colours by how
-far the values of the sky lie apart (-rgb_equal: another factor every night): white is what the stars of each set say (white.py). The colours grow stronger without a border (`develop`)."""
+far the values of the sky lie apart (-rgb_equal: another factor every night): white is what the stars of each set say (white.py). The colours grow stronger without a border (`develop`). The sky is judged without its stars (`starless`)."""
 import fnmatch
 import math
 import os
@@ -239,14 +239,36 @@ def together(w, aligned, sets, by, out, log):
     return went
 
 
+CELLS = 40  # in a row: as many squares as Siril looks at
+
+
+def starless(a):
+    """What Siril judges the sky by. It looks at squares of 25 points, and leaves out those that are brighter than a limit, one for the whole picture. A star is larger than such a square, and where the sky is
+    darker than elsewhere, in a corner without a flat, a star is still below the limit: it passed for sky, and was taken away with a dark spot around it, 400 points wide (M 2 and M 53 of 2019). So whatever
+    stands out of the sky of its cell by three sigmas is made as dark as that sky. A nebula or a galaxy fills its cells, and stays what it was."""
+    a, n = a.copy(), a.shape[2] // CELLS + 1
+    for c in a:
+        for y in range(0, c.shape[0], n):
+            for x in range(0, c.shape[1], n):
+                cell = c[y:y + n, x:x + n]
+                sky = np.median(cell)
+                cell[cell > sky + 3 * 1.4826 * np.median(np.abs(cell - sky))] = sky
+    return a
+
+
 def linear(w, total, cut, log):
     """From the sum to w/linear.fit: the edges cut, a straight and grey sky, the noise still there."""
     width, height = fits.size(total)
-    ok, text = siril(w, f"load {total}\ncrop {int(width * cut)} {int(height * cut)} {int(width * (1 - 2 * cut))} {int(height * (1 - 2 * cut))}\n"
-                        f"subsky -rbf -samples=40 -tolerance=2.0 -smooth=0.15\nsave {w}/linear\n", log=log)
+    ok, text = siril(w, f"load {total}\ncrop {int(width * cut)} {int(height * cut)} {int(width * (1 - 2 * cut))} {int(height * (1 - 2 * cut))}\nsave {w}/cut\n", log=log)
+    if ok:
+        head, a = fits.read(w + "/cut.fit")
+        bare = starless(a)
+        fits.write(w + "/bare.fit", bare, head)
+        ok, text = siril(w, f"load {w}/bare\nsubsky -rbf -samples={CELLS} -tolerance=2.0 -smooth=0.15\nsave {w}/flat\n", log=log)
     if not ok:
         raise Failed("sky: " + complaint(text))
-    head, a = fits.read(w + "/linear.fit")  # all three start from the same dark: the stretch is one for them all, and the sky would not be grey
+    a += fits.read(w + "/flat.fit")[1] - bare
+    # all three start from the same dark: the stretch is one for them all, and the sky would not be grey
     fits.write(w + "/linear.fit", np.clip(a - np.median(a, (1, 2), keepdims=True) + 0.01, 0, 1), head)
 
 
