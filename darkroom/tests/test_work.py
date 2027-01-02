@@ -53,7 +53,6 @@ class Work(unittest.TestCase):
 
     def linear(self, w, total, *a):
         open(w + "/linear.fit", "w").close()
-        return []
 
     def before(self, w, raw, like, out, log):
         shutil.copy(like, out)

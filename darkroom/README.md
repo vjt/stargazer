@@ -111,18 +111,23 @@ It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tre
 
 1. From the stars, where the telescope looked. Pictures of the same place, night and telescope are one object.
 2. Darks and flats away, then the sensor's own pattern, each frame's sky flattened, aligned on the stars, made equally bright, added up without what is in one frame only: each exposure for itself, then all together.
-3. The edges cut, the light of the sky away, the colours from the catalogue of the stars; when the stars do not agree, those of the camera.
+3. The edges cut, the light of the sky away, the colours of daylight, as the camera itself writes them into every raw file.
 4. Black and middle of the stretch are measured, **before** the denoise: how bright a picture comes must not depend on how clean it is.
 5. The denoise, while the picture is still linear.
 6. The stretch, stronger colours, the JPEG.
 
-Four things are different from there:
+Five things are different from there:
 
 - `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same sum, bit for bit.
 - **The frames are made equally bright before they are added up.** Siril can make their noise equal, not their light. A brighter sky has more noise and often less light, and two exposures in one night have not the
   same light at all: then a bright nebula lies at another height in every frame, and what is left out for being in one frame only was taken out of the nebula itself, now from these frames and now from those. It was full
   of dots. Now the light of a frame is measured in the brightest hundredth of the picture, each exposure is added up for itself, and the sums have the same weights at every point. A frame weighs as much as a star
   stands out of its noise: (light / noise / width of the stars)². There, the frame with the widest stars weighed nothing.
+- **The colours are those of daylight**, the same on every night. Siril's `-rgb_equal` gives the three colours the same spread, and that is mostly how steep the sky is: in three nights of one camera it made a star 2.00, 1.41
+  and 1.44 times as red against the green. Its `pcc`, which takes the colours from the catalogue of the stars, would undo that; but it called its own answer imprecise for 55 of 67 pictures, and then one fixed factor stood
+  there, which cannot know of another factor every night: galaxies were pink and globular clusters violet. Now nothing touches the colours before the camera's own balance for daylight does, which it writes into every
+  raw file. For the 6D that is green 0.512 and blue 0.827 of the red. Measured against the stars, with `pcc` on one raw frame of each of 62 nights: 0.54 and 0.84 in the 30 frames where it was least uncertain, and from
+  0.13 to 1.2 in the others.
 - **The colours grow stronger from the sky up**, not from a line on. Siril's `satu` doubles them above a lightness, the sky plus sigma, and leaves them alone below: where a nebula crosses it, its border was frayed. Here
   the saturation is multiplied by 1 + d² / (d² + sigma²), d being how far a point is above the sky: the same two numbers, half of the way at the same line, and next to nothing in the sky.
 - **The pattern of the sensor goes too** (`service/pattern.py`). What the darks leave stays at its place on the sensor, while the stars drift over it from frame to frame. The sum follows the stars, and so it drags every

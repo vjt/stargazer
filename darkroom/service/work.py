@@ -268,11 +268,11 @@ def make(i, digest, group, sets):
             raise recipe.Failed("changed")
         went, found = recipe.add(w + "/siril", w + "/sum", sets, on_disk, log)
         at = group[len(group) // 2].at
-        notes = recipe.linear(w + "/siril", w + "/sum.fit", at, group[0].camera, 0.03 if any(s["flat"] for s in sets) else 0.07, log)
+        lights, notes = max((s["light"] for s in sets), key=len), []
+        recipe.linear(w + "/siril", w + "/sum.fit", on_disk(lights[0]), 0.03 if any(s["flat"] for s in sets) else 0.07, log)
         if not untouched(used):  # what Siril read is not what the books say
             raise recipe.Failed("changed")
         low, mid = recipe.stretch(w + "/siril/linear.fit")
-        lights = max((s["light"] for s in sets), key=len)
         try:
             recipe.before(w + "/siril", on_disk(lights[len(lights) // 2]), w + "/siril/linear.fit", w + "/before.fit", log)
         except recipe.Failed:  # the picture is good without it

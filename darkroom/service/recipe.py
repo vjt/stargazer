@@ -1,6 +1,7 @@
 """From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
-Four things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
-of the sensor's own pattern goes too (pattern.py). The frames are made equally bright before they are added up (`together`). The colours grow stronger without a border (`develop`)."""
+Five things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
+of the sensor's own pattern goes too (pattern.py). The frames are made equally bright before they are added up (`together`). Nothing scales the colours by how
+far the values of the sky lie apart (-rgb_equal: another factor every night), so the camera's own balance for daylight makes them right (`linear`). The colours grow stronger without a border (`develop`)."""
 import fnmatch
 import math
 import os
@@ -20,7 +21,6 @@ from decide import CAMERAS
 SIRIL, STARS = os.environ.get("SIRIL", "/opt/siril"), os.environ.get("CATALOGS", "/catalogs") + "/siril_cat_healpix8_astro.dat"
 CLIP, SKY = 0.75, 0.07  # how far under the sky black begins, in sigmas of its noise; how bright the sky comes out
 SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
-MINE = (1, 0.611, 0.783)  # red, green, blue of the 6D under stars, the middle of the 17 sums whose stars agreed best
 
 
 class Failed(Exception):
@@ -149,26 +149,17 @@ def add(w, out, sets, file, log):
     return together(w, f"{process}/r_{seq}", sets, out + ".fit", log), found
 
 
-def spread(v):
-    """How far the values lie apart, as Siril measures it for -norm=addscale (IKSSlite in its statistics.c): the biweight midvariance of what is within 6 MAD. Within 0.2% of its own number."""
-    v = v[np.abs(v - np.median(v)) <= 6 * np.median(np.abs(v - np.median(v)))]
-    d = v - np.median(v)
-    u = (d / (9 * np.median(np.abs(d)))) ** 2
-    d, u = d[u < 1], u[u < 1]
-    return 0.991 * float(np.sqrt(len(v) * (d ** 2 * (1 - u) ** 4).sum(dtype="f8")) / abs(((1 - u) * (1 - 5 * u)).sum(dtype="f8")))
-
-
 def measured(path):
-    """Of an aligned frame: the sky of each colour, how far its values are spread, the noise of the green, how much light over the sky each block of 16 x 16 has got in the green (not a
+    """Of an aligned frame: the sky of each colour, the noise of the green, how much light over the sky each block of 16 x 16 has got in the green (not a
     number where the frame does not reach), and in which a star may be full: half as high as the highest point of all. Half is a guess on the safe side."""
     a = fits.read(path)[1]
     some = a[:, ::4, ::4][:, a[1, ::4, ::4] != 0]
     sky = np.median(some, 1)
     c = a[1]
-    apart = (c[:, 8:] - c[:, :-8])[(c[:, 8:] != 0) & (c[:, :-8] != 0)]  # not from the sky, as the spread: a large nebula is no noise
+    apart = (c[:, 8:] - c[:, :-8])[(c[:, 8:] != 0) & (c[:, :-8] != 0)]  # not how far the sky's own values lie apart: a large nebula is no noise
     c = c[:c.shape[0] // 16 * 16, :c.shape[1] // 16 * 16].reshape(c.shape[0] // 16, 16, -1, 16)
     top = c.max((1, 3)) - sky[1]
-    return sky, [spread(v) for v in some], float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
+    return sky, float(np.median(np.abs(apart))), np.where(c.min((1, 3)) == 0, np.nan, c.mean((1, 3)) - sky[1]), top > top.max() / 2
 
 
 def lights(blocks, full, guess):
@@ -203,14 +194,13 @@ def together(w, aligned, sets, out, log):
     went = [went[n - 1] for n in frames]
     paths = [f"{aligned}{n:05d}.fit" for n in frames]
     with ThreadPoolExecutor(4) as pool:  # each holds a frame or two, 250 MB with 20 megapixels
-        sky, wide, noise, blocks, full = zip(*pool.map(measured, paths))
+        sky, noise, blocks, full = zip(*pool.map(measured, paths))
     light = lights(blocks, full, [p.exposure * p.iso for _, p in went])
-    colour = np.mean(wide, 0) / np.mean(wide, 0)[1]  # the three colours get the same spread, as from Siril's -rgb_equal: MINE is measured on such sums
     with open(aligned + ".seq", "a") as f:
         for k in range(len(frames)):
             for c in range(3):
-                m, s = sky[k][c], light[k] * colour[c]
-                f.write(f"M{c}-{k} 1 1 {m} {m} {s} {s} {s} {s} {m} {s} 0 1 1 {colour[c] * noise[k] * width[k]}\n")
+                m, s = sky[k][c], light[k]  # the same for the three colours: they stay as the camera saw them
+                f.write(f"M{c}-{k} 1 1 {m} {m} {s} {s} {s} {s} {m} {s} 0 1 1 {noise[k] * width[k]}\n")
     with open(log, "a") as f:
         f.write("light: " + " ".join(f"{x:.3f}" for x in light) + "\nnoise: " + " ".join(f"{n / x:.2e}" for n, x in zip(noise, light)) + "\nwidth: " + " ".join(f"{x:.2f}" for x in width) + "\n")
     seq, s, sums = os.path.basename(aligned), f"cd {os.path.dirname(aligned)}\n", []
@@ -219,10 +209,10 @@ def together(w, aligned, sets, out, log):
         weight = sum((light[k] / noise[k] / width[k]) ** 2 for k in here)
         if len(here) > 1:
             s += (f"unselect {seq} 1 {len(frames)}\nselect {seq} {here[0] + 1} {here[-1] + 1}\nsetref {seq} {here[0] + 1}\n"
-                  f"stack {seq} rej 3 3 -norm=addscale -output_norm -rgb_equal -weight=noise -filter-incl -32b -out={w}/set{n}\n")
-            sums.append((f"{w}/set{n}.fit", weight, 1))
+                  f"stack {seq} rej 3 3 -norm=addscale -output_norm -weight=noise -filter-incl -32b -out={w}/set{n}\n")
+            sums.append((f"{w}/set{n}.fit", weight))
         elif here:
-            sums.append((paths[here[0]], weight, 1 / colour[:, None, None]))
+            sums.append((paths[here[0]], weight))
     ok, text = siril(w, s, log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
@@ -230,50 +220,32 @@ def together(w, aligned, sets, out, log):
     if len(sums) == 1:
         os.replace(sums[0][0], out)
         return went
-    sky, _, _, blocks, full = zip(*(measured(path) for path, _, _ in sums))
+    sky, _, blocks, full = zip(*(measured(path) for path, _ in sums))
     total, weights = 0, 0
-    for (path, weight, by), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
+    for (path, weight), dark, x in zip(sums, sky, lights(blocks, full, [1] * len(sums))):
         head, a = fits.read(path)
         there = weight * (a != 0).any(0)  # 0 is what no frame reaches
-        total, weights = total + (a - dark[:, None, None]) * by / x * there, weights + there
+        total, weights = total + (a - dark[:, None, None]) / x * there, weights + there
     total = np.where(weights, total / np.maximum(weights, 1e-30), 0)
     fits.write(out, np.where(weights, (total - total.min()) / (total.max() - total.min()), 0), head)
     return went
 
 
-def balance(path, by):
-    """Each colour from its own dark sky, by its factor."""
-    head, a = fits.read(path)
-    for c in range(3):
-        a[c] = np.clip((a[c] - np.median(a[c])) * by[c] + 0.01, 0, 1)
-    fits.write(path, a, head)
-
-
-def linear(w, total, at, camera, cut, log):
-    """From the sum to w/linear.fit: straight sky, right colours, the noise still there. Returns what is to be said about it."""
+def linear(w, total, raw, cut, log):
+    """From the sum to w/linear.fit: straight sky, right colours, the noise still there. The colours are those of daylight, as the camera writes them into every raw file: a white star is white."""
     width, height = fits.size(total)
-    out, by, notes = w + "/linear", (1, 1, 1), []
-    crop = f"crop {int(width * cut)} {int(height * cut)} {int(width * (1 - 2 * cut))} {int(height * (1 - 2 * cut))}\n"
-    sky = "subsky -rbf -samples=40 -tolerance=2.0 -smooth=0.15\n"
-    begin = (f"load {total}\nplatesolve {sexagesimal(*at[:2])} -focal={at[3]:.0f} -pixelsize={CAMERAS[camera]['pixel']} -downscale -force -catalog=localgaia -radius=5\n" + crop + sky)
-    ok, text = siril(w, begin + f"pcc -catalog=localgaia\nsave {out}\n")
-    if not ok or "imprecise solution" in text:  # Siril says itself when the stars do not agree about the colours
-        by, notes = MINE, ["camera colours"]
-        ok, text = siril(w, begin + f"save {out}\n", log=log)
-        if not ok:
-            ok, text = siril(w, f"load {total}\n{crop}{sky}save {out}\n", log=log)
-    else:
-        with open(log, "a") as f:
-            f.write(text)
+    ok, text = siril(w, f"load {total}\ncrop {int(width * cut)} {int(height * cut)} {int(width * (1 - 2 * cut))} {int(height * (1 - 2 * cut))}\n"
+                        f"subsky -rbf -samples=40 -tolerance=2.0 -smooth=0.15\nsave {w}/linear\n", log=log)
     if not ok:
         raise Failed("sky: " + complaint(text))
-    balance(out + ".fit", by)  # both ways the three colours must start from the same dark: pcc leaves them apart, and the stretch, one for all three, then makes the sky grey
-    return notes
+    by = light(raw, "Daylight")[1]
+    head, a = fits.read(w + "/linear.fit")  # all three start from the same dark: the stretch is one for them all, and the sky would not be grey
+    fits.write(w + "/linear.fit", np.clip((a - np.median(a, (1, 2), keepdims=True)) * by / by.max() + 0.01, 0, 1), head)
 
 
-def light(raw):
-    """What the camera wrote into the file: the black of red, green and blue, as Siril reads them, and by how much it makes each stronger for its own picture (the white balance)."""
-    said = subprocess.run(["exiftool", "-n", "-s3", "-PerChannelBlackLevel", "-WB_RGGBLevelsAsShot", raw], capture_output=True, text=True).stdout.split()
+def light(raw, white="AsShot"):
+    """What the camera wrote into the file: the black of red, green and blue, as Siril reads them, and by how much it makes each stronger for a picture (the white balance)."""
+    said = subprocess.run(["exiftool", "-n", "-s3", "-PerChannelBlackLevel", "-WB_RGGBLevels" + white, raw], capture_output=True, text=True).stdout.split()
     if len(said) != 8:
         raise Failed("no white balance in it")
     r, g, h, b, *by = map(float, said)

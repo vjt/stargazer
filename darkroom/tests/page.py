@@ -47,7 +47,7 @@ def make_up(folder, many, w=1500, h=1000):
     for i in range(1, many + 1):
         now, night = time.time() - i * 3600, f"20{10 + i // 40:02d}-{1 + i // 4 % 12:02d}-{1 + i // 2 % 28:02d}"
         told = {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D", "at": [16.7, 36.4, 2.0],
-                "notes": ["camera colours"], "folder": f"Object {i}/{night}/processed/Object {i} {night}.jpg", "stretch": [0.0084, 0.02], "size": [w, h]}
+                "notes": ["no before"], "folder": f"Object {i}/{night}/processed/Object {i} {night}.jpg", "stretch": [0.0084, 0.02], "size": [w, h]}
         db.execute("INSERT INTO pictures VALUES (?, ?, ?, 'folder', 'x', 1, ?, ?, ?, ?, 0.0084, 0.02, ?)", (i, night, f"Object {i}", state.get(i, "done"),
                    {1: json.dumps("add: Error in line 3 ('register'): invalid input sequence."), 5: '"done"'}.get(i), now, None if i < 3 else now, json.dumps(told)))
         db.execute("INSERT OR IGNORE INTO nights VALUES (?, '{}')", (night,))

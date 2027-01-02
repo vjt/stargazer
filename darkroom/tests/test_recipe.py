@@ -65,7 +65,7 @@ class Recipe(unittest.TestCase):
 
     def test_frames_are_made_equally_bright_before_they_are_added_up(self):
         """Clouds, another exposure whose stars are full, a sky that is brighter where there is less light, a third exposure of which one frame is left, and a camera that is weak in the red:
-        Siril gets the same nebula in all, and the sum is the nebula, at every point and in every colour."""
+        Siril gets the same nebula in all, and the sum is the nebula at every point, in the colours that the camera gave it."""
         r, y, x = np.random.RandomState(1), *np.mgrid[:320, :480]
         truth = 0.02 * np.exp(-((x - 200) ** 2 + (y - 160) ** 2) / 4e3) + sum(0.3 * np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / 6) for cx, cy in r.randint(20, 300, (30, 2)))
         lights, sets = [1, 0.7, 0.9, 2, 1.3, 1.6], [{"light": [types.SimpleNamespace(exposure=e, iso=1600)] * n} for e, n in ((120, 3), (240, 2), (60, 1))]
@@ -100,8 +100,27 @@ class Recipe(unittest.TestCase):
         faint = (truth > 0.004) & (truth < 0.03) & (x > 112)
         ratio = [(c[faint] - np.median(c[clear[1:]])) / truth[faint] for c in a]
         self.assertLess(ratio[1].std() / ratio[1].mean(), 0.05)
-        for c in 0, 2:
-            self.assertAlmostEqual(ratio[c].mean() / ratio[1].mean(), 1, delta=0.02)
+        for c, weak in (0, 0.5), (2, 0.8):
+            self.assertAlmostEqual(ratio[c].mean() / ratio[1].mean(), weak, delta=0.02)
+
+    def test_white_is_white(self):
+        """A white star over a sky of another colour, as a camera sees it that makes red twice and blue 1.6 times as strong in daylight: no colour in the star, none in the sky, and nothing cut off."""
+        a = np.array([0.02, 0.05, 0.03])[:, None, None] + np.random.RandomState(1).standard_normal((3, 90, 120)) * 1e-4
+        a[:, 40:44, 60:64] += np.array([0.9 / 2, 0.9, 0.9 / 1.6])[:, None, None]
+        fits.write(self.tmp + "/sum.fit", a, finished.head(120, 90))
+
+        def siril(w, script, log=None):
+            os.link(self.tmp + "/sum.fit", w + "/linear.fit")
+            return True, ""
+        said = types.SimpleNamespace(stdout="2048\n2048\n2048\n2048\n2048\n1024\n1024\n1638.4\n")
+        os.mkdir(self.tmp + "/w")
+        with mock.patch.object(recipe, "siril", siril), mock.patch.object(recipe.subprocess, "run", return_value=said) as run:
+            recipe.linear(self.tmp + "/w", self.tmp + "/sum.fit", "raw.CR2", 0.07, None)
+        self.assertIn("-WB_RGGBLevelsDaylight", run.call_args[0][0])
+        b = fits.read(self.tmp + "/w/linear.fit")[1]
+        for star, sky in zip(b[:, 42, 62], np.median(b, (1, 2))):
+            self.assertAlmostEqual(star - sky, 0.45, delta=0.01)
+            self.assertAlmostEqual(sky, 0.01, delta=1e-4)
 
     def test_two_frames_with_nothing_in_common(self):
         a, b = np.full((9, 9), np.nan), np.ones((9, 9))
