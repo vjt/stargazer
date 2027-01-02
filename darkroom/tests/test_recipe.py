@@ -35,9 +35,33 @@ class Recipe(unittest.TestCase):
 
     def test_another_way_to_add_up_only_when_the_frames_have_nothing_in_common(self):
         for words, tries in (("log: No space left on device", 1), ("log: The intersection of all images is null or negative", 2)):
-            with self.subTest(words), mock.patch.object(recipe, "siril", return_value=(False, words)) as siril, self.assertRaises(recipe.Failed):
-                recipe.add(f"{self.tmp}/{tries}", "sum", [{"light": [ONE] * 3, "dark": [], "flat": []}], lambda p: "x", None)
-            self.assertEqual(siril.call_count, tries)
+            with self.subTest(words), self.assertRaises(recipe.Failed), \
+                    mock.patch.object(recipe, "siril", side_effect=lambda w, script, log=None: ("seqapplyreg" not in script, words)) as siril:
+                recipe.add(f"{self.tmp}/{tries}", "sum", [{"light": [ONE], "dark": [], "flat": []}] * 3, lambda p: "x", None)
+            self.assertEqual(siril.call_count, 1 + tries)  # the one before looks where the stars are
+
+    def test_the_pattern_is_taken_away_before_the_colours_are_made(self):
+        """And only from the set that has one. The frames lie where they lay before: what Siril found out about their stars stays. Without any pattern nothing is made twice."""
+        for found in [], [1]:
+            scripts, w = [], f"{self.tmp}/{len(found)}"
+
+            def siril(w, script, log=None):
+                scripts.append(script)
+                if "merge" in script:
+                    with open(w + "/process/all_.seq", "w") as f:
+                        f.write("the stars" if "\nregister all_ -2pass" in script else "no stars")
+                return True, ""
+
+            def together(*rest):
+                with open(w + "/process/all_.seq") as f:
+                    return f.read()
+            with self.subTest(found), mock.patch.object(recipe, "siril", siril), mock.patch.object(recipe, "together", together), \
+                    mock.patch.object(recipe.pattern, "find", return_value=found) as find:
+                self.assertEqual(recipe.add(w, "sum", [{"light": [ONE] * 3, "dark": [], "flat": []}] * 2, lambda p: "x", None), ("the stars", found))
+                self.assertEqual(find.call_args[0][:3], (w, "all_", [3, 3]))
+                self.assertEqual(re.findall("-dark=(.*?) ", "".join(scripts)), [f"{w}/pat1"] * len(found))
+                self.assertEqual(["-debayer" in s for s in scripts], [True, True, False] if found else [True, False])
+                self.assertIn("seqapplyreg all_ -framing=min", scripts[-1])
 
     def test_frames_are_made_equally_bright_before_they_are_added_up(self):
         """Clouds, another exposure whose stars are full, a sky that is brighter where there is less light, a third exposure of which one frame is left, and a camera that is weak in the red:

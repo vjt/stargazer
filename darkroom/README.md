@@ -66,7 +66,7 @@ away.
 
 ```json
 [{"id": 4, "object": "M 13", "night": "2020-08-08", "made": 1786226400.0, "picture": "/pictures/4/picture.jpg",
-  "data": {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D",
+  "data": {"sets": [{"exposure": 120.0, "iso": 1600, "light": 9, "dark": 5, "flat": 0, "used": 9, "pattern": true}], "used": 9, "seconds": 1080.0, "focal": 987, "camera": "Canon EOS 6D",
            "at": [16.695, 36.46, 2.07], "stretch": [0.0084, 0.0206], "size": [4705, 3132], "notes": [], "folder": "M 13/2020-08-08/processed/M 13 2020-08-08.jpg"}}]
 ```
 
@@ -99,7 +99,7 @@ docker compose run --rm denoise once
 Let a script of yours start it, one that knows when the GPU is free. The pictures wait. It ends at once when nothing does, and with an error when the machine fails: then the pictures still wait.
 
 **A processor that others use too**: `HOLD` in the environment of `darkroom` is a file name, with `*` if you like, for example `/jobs/busy.*` in a folder that you mount. While such a file exists
-Darkroom begins nothing new: what Siril is doing at that moment ends first, some 30 seconds for a sum. The page says that it waits, and for whom: the name of the file is what it shows.
+Darkroom begins nothing new: what is being calculated at that moment ends first, some 30 seconds for a sum, up to three minutes for the pattern of the sensor. The page says that it waits, and for whom: the name of the file is what it shows.
 
 **The model** is GraXpert's denoise 3.0.2, by the GraXpert team, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): not for commercial use. It is not in the image and not in this repository. GraXpert's
 programs fetch it with a key of their own, so Darkroom takes a [copy](https://huggingface.co/jromanghf/graxpert-models) that comes with its licence, and checks it: SHA-256 `e61c880e7fb955917e91141660e66801c9de5c4f3d9946dc449e5a7dd7346563`.
@@ -110,13 +110,13 @@ Without a way out, put it by hand into the volume `model`, as `model.onnx`.
 It is the recipe of [astro.sindro.me](https://github.com/vjt/astro.sindro.me/tree/master/pipeline), where the reasons are. In short:
 
 1. From the stars, where the telescope looked. Pictures of the same place, night and telescope are one object.
-2. Darks and flats away, each frame's sky flattened, aligned on the stars, made equally bright, added up without what is in one frame only: each exposure for itself, then all together.
+2. Darks and flats away, then the sensor's own pattern, each frame's sky flattened, aligned on the stars, made equally bright, added up without what is in one frame only: each exposure for itself, then all together.
 3. The edges cut, the light of the sky away, the colours from the catalogue of the stars; when the stars do not agree, those of the camera.
 4. Black and middle of the stretch are measured, **before** the denoise: how bright a picture comes must not depend on how clean it is.
 5. The denoise, while the picture is still linear.
 6. The stretch, stronger colours, the JPEG.
 
-Three things are different from there:
+Four things are different from there:
 
 - `seqsubsky` has `-nodither`. Siril otherwise adds a random dither to every frame, and the same files gave another sum every time (the noise up to 1.7% apart). Now the same files give the same sum, bit for bit.
 - **The frames are made equally bright before they are added up.** Siril can make their noise equal, not their light. A brighter sky has more noise and often less light, and two exposures in one night have not the
@@ -125,6 +125,15 @@ Three things are different from there:
   stands out of its noise: (light / noise / width of the stars)². There, the frame with the widest stars weighed nothing.
 - **The colours grow stronger from the sky up**, not from a line on. Siril's `satu` doubles them above a lightness, the sky plus sigma, and leaves them alone below: where a nebula crosses it, its border was frayed. Here
   the saturation is multiplied by 1 + d² / (d² + sigma²), d being how far a point is above the sky: the same two numbers, half of the way at the same line, and next to nothing in the sky.
+- **The pattern of the sensor goes too** (`service/pattern.py`). What the darks leave stays at its place on the sensor, while the stars drift over it from frame to frame. The sum follows the stars, and so it drags every
+  such point along the drift: the whole sky is full of fine streaks. That pattern is in the lights themselves. They are taken as they are, not aligned; from each goes the sky, as the sky lay in that frame; the mean of
+  what is left is the pattern, and goes from every frame like a second dark. Two things decide how good it is. No star may get into it, or there is a ghost of the star beside it: so whatever two sums of half the frames
+  each have in common is light and goes first, and no mean around it knows of it. And the mean has noise of its own: how much is known from how far the early frames lie from the late ones, and only as much of the mean goes
+  as is pattern. So with few frames or a clean sensor little is taken away. With fewer than four frames, or three of the same exposure, or stars that drifted by less than twice their width, nothing is: the sum is
+  then, bit for bit, the one without all this, and the page says so.
+
+  Three nights of one camera, with 9, 22 and 26 frames: no streaks left, and the noise of the sky 6 to 13% lower. The price: a star too faint for the two sums to know it is in the mean with its share of one frame, and
+  loses that. False stars put into the frames of these nights lost 3 to 10% of their light at 5 sigma, where the noise lost as much or more, at most 4% at 20 sigma and 2% at 40; but 5 to 19% at 2 sigma.
 
 Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are then made again at the next press.
 
@@ -133,9 +142,9 @@ Who changes the recipe raises `RECIPE` in `service/decide.py`: all pictures are 
 | | |
 |---|---|
 | volume `state` | `books.sqlite`, all that Darkroom knows, and `pictures/<number>/`, see below. On a disk of this computer, not on a network folder: SQLite needs that |
-| volume `work` | what is being made: some 12 GB for 85 pictures, then nothing |
+| volume `work` | what is being made, then nothing: 9 GB for a picture of 9 frames, 23 GB for one of 26, with 20 megapixels each |
 | volume `catalogs` | the stars: [Gaia DR3 for Siril](https://zenodo.org/records/14692304) |
-| `service/` | `books.py` the books and the archive, `look.py` what a file says of itself, `decide.py` what goes with what, `recipe.py` what Siril is told, `work.py` the worker, `main.py` the page's server |
+| `service/` | `books.py` the books and the archive, `look.py` what a file says of itself, `decide.py` what goes with what, `recipe.py` what Siril is told, `pattern.py` the pattern of the sensor, `work.py` the worker, `main.py` the page's server |
 | `service/objects.json` | names and places of the objects: `sky/catalog.json` of the app, made by `docker/sky/catalog.py` |
 | `page/` | the page: no framework, no build. Every word is in `text.js` |
 | `denoise/` | the denoise |
@@ -154,7 +163,7 @@ What a picture is, where it looks and what the object is called are facts with a
 The first picture of a place that no folder names is looked for in the whole sky: up to two minutes with 16 threads, measured once; more on a smaller computer. The others of that night take a second each.
 
 ```sh
-docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests   # no GPU, no stars, a second
+docker run --rm --network none -v "$PWD:/src:ro" --entrypoint python3 darkroom -B -m unittest discover -s /src/tests   # no GPU, no stars, five seconds
 python3 -B tests/finished.py > tests/stretch.json; node --test tests/stretch.test.js   # a small picture that the recipe finishes, and the page's own stretch against it
 python3 tests/page.py   # the page in a true browser, with 300 made-up pictures; what it needs is written there
 ```

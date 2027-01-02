@@ -1,6 +1,6 @@
 """From raw pictures to a finished one: what Siril is told, step by step, and what it cannot do. The recipe is pipeline/night.py of github.com/vjt/astro.sindro.me, where its reasons are.
-Three things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). The frames are
-made equally bright before they are added up (`together`). The colours grow stronger without a border (`develop`)."""
+Four things differ. seqsubsky has -nodither: Siril otherwise adds a random dither there, and the same files gave another sum every time (noise up to 1.7% apart, measured). What the darks leave
+of the sensor's own pattern goes too (pattern.py). The frames are made equally bright before they are added up (`together`). The colours grow stronger without a border (`develop`)."""
 import fnmatch
 import math
 import os
@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageCms
 
 import fits
+import pattern
 from decide import CAMERAS
 
 SIRIL, STARS = os.environ.get("SIRIL", "/opt/siril"), os.environ.get("CATALOGS", "/catalogs") + "/siril_cat_healpix8_astro.dat"
@@ -85,8 +86,8 @@ def solve(where, path, camera, ra, dec, focal, radius):
 
 
 def add(w, out, sets, file, log):
-    """The sum: darks and flats taken away, the sky of each frame flattened, aligned on the stars, added up without what is in one frame only.
-    file(pic) says where a picture lies. Returns the lights that went in, for each of the sets."""
+    """The sum: darks and flats taken away, then what these leave of the sensor's own pattern (pattern.py), the sky of each frame flattened, aligned on the stars, added up without what is
+    in one frame only. file(pic) says where a picture lies. Returns the lights that went in, for each of the sets, and the numbers of the sets whose pattern was found."""
     s, seqs, process = "", [], w + "/process"
     os.makedirs(process)
 
@@ -96,6 +97,18 @@ def add(w, out, sets, file, log):
             os.symlink(file(p), f"{w}/{kind}/{n:04d}.CR2")
         return f"cd {w}/{kind}\nconvert {kind} -out={process}\ncd {process}\n"
 
+    def run(w, script, limit=None, log=log):  # pattern.py gives a limit of time too; here nothing depends on how fast the machine is
+        ok, text = siril(w, script, log=log)
+        if not ok:
+            raise Failed("add: " + complaint(text))
+        return ok, text
+
+    def colour(found=()):  # the frames without their pattern, where there is one: in colour, the sky flattened, all in one sequence
+        s = f"cd {process}\n"
+        for n in range(len(seqs)):
+            s += f"calibrate pp_light{n}_" + (f" -dark={w}/pat{n}" if n in found else "") + f" -cfa -debayer -prefix=rgb_\nseqsubsky rgb_pp_light{n}_ 1 -nodither\n"
+        return s + ("merge " + " ".join(seqs) + " all_\n" if len(seqs) > 1 else "")
+
     for n, part in enumerate(sets):
         lights, darks, flats = part["light"], part["dark"], part["flat"]
         offset = f'"-bias=={CAMERAS[lights[0].camera]["offset"]}"'
@@ -103,29 +116,37 @@ def add(w, out, sets, file, log):
             s += put(f"dark{n}_", darks) + f"stack dark{n}_ rej 3 3 -nonorm -out={w}/mdark{n}\n"
         if flats:
             s += put(f"flat{n}_", flats) + f"calibrate flat{n}_ {offset}\nstack pp_flat{n}_ rej 3 3 -norm=mul -out={w}/mflat{n}\n"
-        how = (f" -dark={w}/mdark{n} -cc=dark" if darks else f" {offset}" if flats else "") + (f" -flat={w}/mflat{n} -equalize_cfa" if flats else "") + " -cfa -debayer\n"
+        how = (f" -dark={w}/mdark{n} -cc=dark" if darks else f" {offset}" if flats else "") + (f" -flat={w}/mflat{n} -equalize_cfa" if flats else "") + " -cfa"
         s += put(f"light{n}_", lights)
         if len(lights) > 1:
-            s += f"calibrate light{n}_{how}seqsubsky pp_light{n}_ 1 -nodither\n"
-            seqs.append(f"bkg_pp_light{n}_")
+            s += f"calibrate light{n}_{how}\n"
+            seqs.append(f"bkg_rgb_pp_light{n}_")
         else:  # for Siril one file is no sequence; the sets are then all of one frame, together they are one
-            s += f"calibrate_single light{n}_00001{how}load pp_light{n}_00001\nsubsky 1\nsave {w}/alone/{n:04d}\n"
+            s += f"calibrate_single light{n}_00001{how} -debayer\nload pp_light{n}_00001\nsubsky 1\nsave {w}/alone/{n:04d}\n"
             seqs = ["one_"]
             os.makedirs(w + "/alone", exist_ok=True)
-    seq = seqs[0]
+    seq, found = "all_" if len(seqs) > 1 else seqs[0], []
     if seq == "one_":
         s += f"cd {w}/alone\nconvert one_ -out={process}\ncd {process}\n"  # only now: every `stack` before it writes down the sequences it sees, short as they are
-    if len(seqs) > 1:
-        s += "merge " + " ".join(seqs) + " all_\n"
-        seq = "all_"
+    else:
+        s += colour()
+    run(w, s + f"register {seq} -2pass\n")
+    if seq != "one_":
+        with open(f"{process}/{seq}.seq") as f:
+            stars = f.read()
+        found = pattern.find(w, seq, [len(p["light"]) for p in sets], run, log)
+        if found:
+            run(w, colour(found))
+            with open(f"{process}/{seq}.seq", "w") as f:  # the stars lie where they lay, and the same frames stay: looked for once more, Siril takes another reference and leaves out others
+                f.write(stars)
     strict = " -filter-wfwhm=2.5k -filter-round=2.5k" if sum(len(p["light"]) for p in sets) >= 8 else ""
-    register = f"cd {process}\nregister {seq} -2pass\nseqapplyreg {seq}{strict} -framing=%s\n"
-    ok, text = siril(w, s + register % "min", log=log)
+    align = f"cd {process}\nseqapplyreg {seq}{strict} -framing=%s\n"
+    ok, text = siril(w, align % "min", log=log)
     if not ok and "The intersection of all images is null or negative" in text:  # Siril's words (applyreg.c). Whatever else went wrong is a failure, not another picture of the same files
-        ok, text = siril(w, register % "current", log=log)
+        ok, text = siril(w, align % "current", log=log)
     if not ok:
         raise Failed("add: " + complaint(text))
-    return together(w, f"{process}/r_{seq}", sets, out + ".fit", log)
+    return together(w, f"{process}/r_{seq}", sets, out + ".fit", log), found
 
 
 def spread(v):

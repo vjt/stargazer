@@ -49,7 +49,7 @@ class Work(unittest.TestCase):
     def add(self, w, out, sets, file, log):
         self.added.append({role: sum(len(s[role]) for s in sets) for role in ("light", "dark", "flat")})
         open(out + ".fit", "w").close()
-        return [s["light"][self.bad:] for s in sets]
+        return [s["light"][self.bad:] for s in sets], [0]
 
     def linear(self, w, total, *a):
         open(w + "/linear.fit", "w").close()

@@ -1,4 +1,4 @@
-"""FITS as Siril writes it, three layers of 32 bits, or 16 as write16 does. read(path) -> header, array (layers, rows, columns); write(path, array, header); size(path) -> width, height.
+"""FITS as Siril writes it, one layer or three of 32 bits, or 16 as write16 does. read(path) -> header, array (layers, rows, columns); write(path, array, header); size(path) -> width, height.
 What came from the camera needs no more than 16 bits: write16(path, array). seen(path, ...) gives a part of either as the page wants it."""
 import re
 
@@ -32,8 +32,9 @@ def read(path):
         head = header(f)
         n = [card(head, b"NAXIS%d" % k) for k in range(card(head, b"NAXIS"), 0, -1)]
         bits = card(head, b"BITPIX")
-        if bits not in (-32, 16) or len(n) != 3:
-            raise ValueError("not a FITS file of three layers")
+        if bits not in (-32, 16) or len(n) not in (2, 3):
+            raise ValueError("not a picture")
+        n = [1] * (3 - len(n)) + n
         a = np.fromfile(f, ">f4" if bits == -32 else ">i2", n[0] * n[1] * n[2]).reshape(n).astype("f4")
         return head, a if bits == -32 else (a + 32768) / 65535
 
