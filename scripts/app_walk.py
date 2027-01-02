@@ -564,6 +564,7 @@ async def hand(i, b):
     await b.call("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y, "id": 0}, {"x": sx, "y": sy, "id": 1}])  # another finger
     await i.until(lambda: not moves() and not i.get(M, "MOUNT_TRACKING", "ON"), 2, "the STOP")
     await lift()
+    await state(b, "Fermo", 5)  # only then the page knows of its own STOP: what it orders before is refused
     print("STOP with a finger on an arrow:", await b.words())
 
     # a game controller: this browser has none, so it is told of one
