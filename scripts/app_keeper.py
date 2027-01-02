@@ -43,8 +43,6 @@ async def up_there(i, b, ra=None, dec=60.0):
     await i.change(K, "COMMAND", {"TAKE": True})  # a phone keeps it when it goes, also the one of a test before this
     await i.change(K, "LIMITS", {"LOWEST": 15.0})
     await i.change(K, "LIMITS", {"BEFORE": 2.0})
-    for alert in json.loads(i.get(K, "ALERTS", "LIST")):
-        await i.change(K, "READ", {"ID": alert["id"]})
     for m in json.loads(i.get(K, "MARKS", "LIST")):  # of a case that failed
         await i.change(K, "UNMARK", {"RA": float(m["ra"]), "DEC": float(m["dec"])})
     await calm(i)
@@ -254,15 +252,17 @@ PARTS = {"two": two, "way": way, "half": half, "sinks": sinks, "marks": marks, "
 
 
 async def main():
-    for name in sys.argv[1:] or PARTS:
-        async with Indigo("app-keeper") as i, Page() as b:
-            await PARTS[name](i, b)
-            errors = [e for e in b.errors if "502" not in e and "WebSocket" not in e]  # of the gate, while nobody is behind it
-            assert not errors, errors
-        print(f"== {name}: good\n", flush=True)
-    # tell() did not say the truth. The simulated mount adds all of it up and forgets it only when INDIGO starts again: until then the
-    # simulated cameras look somewhere else, at the pole for instance, where no pulse moves a star and no calibration ends.
-    docker("restart", "indigo")
+    try:
+        for name in sys.argv[1:] or PARTS:
+            async with Indigo("app-keeper") as i, Page() as b:
+                await PARTS[name](i, b)
+                errors = [e for e in b.errors if not any(w in e for w in ("status of 502", "status of 504", "WebSocket"))]  # of the gate, while nobody is behind it
+                assert not errors, errors
+            print(f"== {name}: good\n", flush=True)
+    finally:
+        # tell() did not say the truth. The simulated mount adds all of it up and forgets it only when INDIGO starts again: until then the
+        # simulated cameras look somewhere else, at the pole for instance, where no pulse moves a star and no calibration ends.
+        docker("restart", "indigo")
 
 
 if __name__ == "__main__":

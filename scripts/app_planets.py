@@ -65,6 +65,7 @@ async def over(b, name):
             best = [best, [stel.convertFrame(core.observer, 'ICRF', 'OBSERVED', [...seen.map(v => v / far), 0])[2], lon]].sort((a, b) => b[0] - a[0])[0];
         }}
         core.observer.longitude = best[1] * D;
+        tick();  // what he has chosen moves in the view when the place does, as the Moon: now, and not a second later
         return best;
     }})()""")
 
@@ -239,6 +240,7 @@ async def main():
     async with Indigo("app-planets") as i, Phone() as b:
         await setup(i)
         await b.go()
+        await b.placed(i)
         for name in wanted:
             print(f"--- {name}")
             await {"numbers": numbers, "sizes": sizes, "spot": spot, "pictures": pictures, "eclipse": eclipse, "finger": finger, "work": work_}[name](b)

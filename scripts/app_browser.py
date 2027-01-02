@@ -115,6 +115,14 @@ class Phone(pages.Browser):
                 await asyncio.sleep(0.1)
             raise TimeoutError("the sky")
 
+    async def placed(self, i):
+        """The sky stands where INDIGO says. The page tells it a moment after the sky is there, and would undo what a test has moved before."""
+        there = i.get("Mount Agent", "GEOGRAPHIC_COORDINATES", "LATITUDE")
+        end = asyncio.get_running_loop().time() + 10
+        while abs(await self.worker("core.observer.latitude / D") - there) > 1e-6:
+            assert asyncio.get_running_loop().time() < end, "the sky was never told where it stands"
+            await asyncio.sleep(0.05)
+
     async def until(self, code, seconds):
         end = asyncio.get_running_loop().time() + seconds
         while asyncio.get_running_loop().time() < end:

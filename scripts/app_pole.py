@@ -24,7 +24,7 @@ CAMERA = "CCD Bahtinov Mask Simulator"  # one that neither guides nor takes the 
 # Before the page's own scripts: what INDIGO's camera shows is changed on its way to the thread that reads it.
 SKY = """(() => {
   delete HTMLCanvasElement.prototype.transferControlToOffscreen;  // no sky behind the page: drawn without a graphics chip it takes all the time that there is
-  const sky = globalThis.fake = { up: 12, right: 5, clouds: false, turned: [], ra: null, lon: null, readers: 0, mute: 0, slow: 0, rings: [], offers: 0, old: 0, titles: [] };
+  const sky = globalThis.fake = { up: 12, right: 5, clouds: false, turned: [], ra: null, lon: null, readers: 0, mute: 0, slow: 0, rings: [], offers: 0, old: 0, path: null, titles: [] };
   setInterval(() => { const now = document.querySelector('.verdict h1')?.innerText; if (now && now !== sky.titles.at(-1)) sky.titles.push(now); }, 50);
   globalThis.Worker = class extends Worker { constructor(url, how) { super(url, how); if (String(url).includes('picture-worker')) sky.readers++; } };
   const ws = new WebSocket(location.origin.replace('http', 'ws') + '/');
@@ -36,6 +36,7 @@ SKY = """(() => {
   const real = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
   function pass(hear, e) {
     const [kind, body] = Object.entries(JSON.parse(e.data))[0];
+    if (body?.device === 'CCD Bahtinov Mask Simulator' && body.name === 'CCD_PREVIEW_IMAGE') sky.path = body.items?.find(i => i.name === 'IMAGE')?.value ?? sky.path;
     // The picture of the time before, offered again after the order for the first exposure, as the true camera's was (MEASURED).
     if (body?.device === 'CCD Bahtinov Mask Simulator' && kind.startsWith('def') && body.name === 'CCD_PREVIEW_IMAGE') return setTimeout(hear, 300, e);
     if (body?.device !== 'CCD Bahtinov Mask Simulator' || !kind.startsWith('set') || body.state !== 'Ok') return hear(e);
@@ -71,7 +72,7 @@ SKY = """(() => {
   CanvasRenderingContext2D.prototype.fillText = function (words, x, y) { sky.rings.push([words, Math.round(-y)]); return write.call(this, words, x, y); };
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (m, ...rest) {
-    if (!m?.path?.startsWith('/blob')) return post.call(this, m, ...rest);
+    if (!sky.path || m?.path?.split('?')[0] !== sky.path) return post.call(this, m, ...rest);  // the main camera may have a picture from before, and the page shows that one too
     if (sky.turned.length >= sky.offers) sky.old++;
     picture().then(jpeg => setTimeout(() => post.call(this, { ...m, jpeg }, ...rest), sky.slow * 1000));
   };
@@ -98,7 +99,7 @@ async def begin(b, **how):
 
 async def opened(b, **how):
     await b.call("Page.navigate", url=URL)
-    await b.until("document.readyState === 'complete' && globalThis.fake?.lon && document.querySelector('#menu').innerText", 20)
+    await b.until("document.readyState === 'complete' && (globalThis.fake?.lon ?? null) !== null && document.querySelector('#menu').innerText", 20)
     for _ in range(50):  # the page has several readers of pictures, and the browser tells of each a moment later: one that is missed here reads what the camera really shows
         if b.readers and len(b.readers) == await b.js("fake.readers"):
             break

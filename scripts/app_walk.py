@@ -672,6 +672,7 @@ async def align(i, b):
 async def here(i, b):
     await calm(i)
     await b.go()
+    await b.until("document.querySelector('#state').innerText === 'Parcheggiato'", 5)  # the sky can be there before the telescope
     await b.js("""globalThis.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
         navigator.getGamepads = () => [null, globalThis.pad]; 0""")
     button = lambda n, on: b.js(f"pad.buttons[{n}].pressed = {json.dumps(on)}; 0")

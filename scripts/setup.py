@@ -4,6 +4,7 @@ devices chosen, agents related to each other, site at 45 N, where it is midnight
 It can run again at any time. Our app will have to do the same.
 """
 import asyncio
+import json
 import time
 
 from indigo import Indigo
@@ -28,6 +29,8 @@ async def setup(i):
     if i.state("Keeper", "LIMITS"):
         await i.change("Keeper", "COMMAND", {"TAKE": True})  # the phone of a test before this one keeps it, and the telescope keeps the lowest height
         await i.change("Keeper", "LIMITS", {"LOWEST": 15.0})
+        for alert in json.loads(i.get("Keeper", "ALERTS", "LIST")):  # app_keeper.py lets INDIGO fall; the page says so over the sky until somebody has read it
+            await i.change("Keeper", "READ", {"ID": alert["id"]})
     for agent, name, device in CHOICES:
         if not i.get(agent, name, device):
             await i.change(agent, name, {device: True})

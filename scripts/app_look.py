@@ -49,6 +49,7 @@ async def drag(b, x, y, leave=True):
 async def shut(i, b):
     await calm(i)
     await b.go()
+    await b.until("document.querySelector('#card').innerText.includes('Togli dal parcheggio')", 5)  # the sky can be there before the telescope
     empty = await b.js("document.querySelector('#card').innerText")
     for word, name in (("45", "Pleiadi"), ("LUNA", "Luna")):  # the second one moves: the sky says it again each second
         await search(b, word, name)
